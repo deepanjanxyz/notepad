@@ -110,6 +110,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.content.ContextCompat
@@ -222,6 +223,7 @@ fun HomeScreen(
     val noteArchivedMessage = stringResource(R.string.note_archived)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val gesturesEnabled = !uiState.isSelectionMode && pendingTrashDrop == null
 
@@ -1221,7 +1223,7 @@ fun HomeScreen(
                     val message = if (trashedIds.size == 1) {
                         singleTrashedMessage
                     } else {
-                        context.getString(R.string.archive_note_trashed_count, trashedIds.size)
+                        resources.getString(R.string.archive_note_trashed_count, trashedIds.size)
                     }
                     scope.launch {
                         homeSnackbarHostState.currentSnackbarData?.dismiss()

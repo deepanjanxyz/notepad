@@ -120,6 +120,7 @@
     <string name="labels_done">हो गया</string><string name="labels_empty">अभी कोई लेबल नहीं है। ऊपर एक बनाएँ!</string>
     <string name="labels_options">लेबल विकल्प</string><string name="labels_rename_action">नाम बदलें</string>
     <string name="labels_delete">हटाएँ</string><string name="labels_select">लेबल चुनें</string>
+    <string name="labels_see_all">सभी देखें</string><string name="labels_show_less">कम दिखाएँ</string>
     <string name="drawing_title_hint">शीर्षक</string><string name="drawing_back">वापस</string>
     <string name="drawing_undo">पूर्ववत करें</string><string name="drawing_redo">फिर से करें</string>
     <string name="drawing_more">और विकल्प</string><string name="drawing_bg_grid">कैनवस की पृष्ठभूमि और ग्रिड</string>

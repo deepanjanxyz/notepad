@@ -120,6 +120,7 @@
     <string name="labels_done">সম্পন্ন</string><string name="labels_empty">এখনও কোনও লেবেল নেই। উপরে একটি তৈরি করুন!</string>
     <string name="labels_options">লেবেলের বিকল্প</string><string name="labels_rename_action">নাম বদলান</string>
     <string name="labels_delete">মুছুন</string><string name="labels_select">লেবেল বেছে নিন</string>
+    <string name="labels_see_all">সব দেখুন</string><string name="labels_show_less">কম দেখান</string>
     <string name="drawing_title_hint">শিরোনাম</string><string name="drawing_back">ফিরে যান</string>
     <string name="drawing_undo">পূর্বাবস্থায়</string><string name="drawing_redo">আবার করুন</string>
     <string name="drawing_more">আরও বিকল্প</string><string name="drawing_bg_grid">ক্যানভাসের পটভূমি ও গ্রিড</string>

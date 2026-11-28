@@ -277,8 +277,10 @@ object DownloadsBackup {
      * beside the backup, and a write for one of them must never land on the other.
      */
     private fun newestFolderCopy(context: Context, name: String): BackupFolder.Child? =
-        BackupFolder.children(context)
-            .filter { BackupFileNames.isNumberedCopy(it.name, name) }
+        newestFolderCopy(BackupFolder.children(context), name)
+
+    private fun newestFolderCopy(children: List<BackupFolder.Child>, name: String): BackupFolder.Child? =
+        children.filter { BackupFileNames.isNumberedCopy(it.name, name) }
             .maxByOrNull { it.lastModified }
 
     /**
@@ -354,6 +356,17 @@ object DownloadsBackup {
             readViaMediaStore(context, target)
         } else {
             legacyFile(target).takeIf { it.exists() }?.readText()
+        }
+    }
+
+    /** Reads the existing backup during adoption. Only a successful lookup may report it absent. */
+    internal fun readForAdoption(context: Context): String? {
+        val children = BackupFolder.childrenForAdoption(context)
+        val file = children.firstOrNull { it.name == FILE_NAME } ?: newestFolderCopy(children, FILE_NAME)
+        return file?.let {
+            context.contentResolver.openInputStream(it.uri)?.use { stream ->
+                stream.readBytes().decodeToString()
+            } ?: throw IOException("Could not open the existing backup")
         }
     }
 

@@ -16,7 +16,6 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
-import android.text.style.URLSpan
 import android.text.style.UnderlineSpan
 import android.util.Log
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
@@ -230,10 +229,6 @@ object NotePdfExport {
             val dstItemStart = builder.length
             builder.append(itemText)
             val dstLineEnd = builder.length
-            if (index < segments.lastIndex) {
-                builder.append('\n')
-            }
-
             val block = doc.blockSpans.firstOrNull { it.lineIndex == index }
             if (block != null && dstLineStart < dstLineEnd) {
                 when (block.kind) {
@@ -283,14 +278,21 @@ object NotePdfExport {
                 }
             }
 
-            perSegmentLinks.getOrNull(index).orEmpty().forEach { linkSpan ->
+            // The PDF canvas draws text spans but does not make them clickable.
+            // Insert destinations from right to left so the remaining offsets stay valid.
+            perSegmentLinks.getOrNull(index).orEmpty().asReversed().forEach { linkSpan ->
                 val s = (dstItemStart + linkSpan.start).coerceIn(dstItemStart, dstLineEnd)
                 val e = (dstItemStart + linkSpan.end).coerceIn(dstItemStart, dstLineEnd)
                 if (s < e) {
-                    builder.setSpan(URLSpan(linkSpan.url), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (builder.substring(s, e) != linkSpan.url) {
+                        builder.insert(e, " (${linkSpan.url})")
+                    }
                     builder.setSpan(ForegroundColorSpan(COLOR_LINK), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     builder.setSpan(UnderlineSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
+            }
+            if (index < segments.lastIndex) {
+                builder.append('\n')
             }
         }
         return builder

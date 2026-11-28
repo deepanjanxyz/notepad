@@ -1,6 +1,9 @@
 package com.deepanjanxyz.notepad.domain.model
 
-private const val STYLES_SEPARATOR = "\n---RICH_STYLES_V1---\n"
+private const val STYLES_MARKER = "---RICH_STYLES_V1---"
+private const val STYLES_SEPARATOR = "\n$STYLES_MARKER\n"
+private const val ESCAPED_STYLES_MARKER = "\\$STYLES_MARKER"
+private const val ESCAPED_TEXT_CODE = "E"
 private const val META_KEY_VALUE_PARTS = 2
 private const val SPAN_BOUND_PARTS = 2
 private const val LINK_CODE = "L"
@@ -67,10 +70,7 @@ data class TextEditDiff(
 @Suppress("TooManyFunctions")
 object RichTextCodec {
 
-    fun extractPlainText(raw: String): String {
-        val idx = raw.lastIndexOf(STYLES_SEPARATOR)
-        return if (idx >= 0) raw.substring(0, idx) else raw
-    }
+    fun extractPlainText(raw: String): String = decode(raw).text
 
     /**
      * Validates and normalizes [rawUrl] to an allowed external link scheme
@@ -108,63 +108,65 @@ object RichTextCodec {
         return "https://$trimmed"
     }
 
-    fun decode(raw: String): RichTextDocument {
-        val idx = raw.lastIndexOf(STYLES_SEPARATOR)
-        if (idx < 0) return RichTextDocument(text = raw)
+    fun decode(raw: String): RichTextDocument =
+        decodeFramed(raw) ?: RichTextDocument(text = raw)
 
-        val text = raw.substring(0, idx)
-        val meta = raw.substring(idx + STYLES_SEPARATOR.length)
+    private fun decodeFramed(raw: String): RichTextDocument? {
+        val idx = raw.lastIndexOf(STYLES_SEPARATOR)
+        if (idx < 0) return null
+
+        val framedText = raw.substring(0, idx)
+        val records = raw.substring(idx + STYLES_SEPARATOR.length).lineSequence()
+            .map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        return when (records.firstOrNull()) {
+            null -> null
+            ESCAPED_TEXT_CODE -> unescapeFramedText(framedText)?.let { decodeSpans(it, records.drop(1)) }
+            else -> decodeSpans(framedText, records)
+        }
+    }
+
+    private fun unescapeFramedText(framedText: String): String? {
+        val text = framedText.replace(ESCAPED_STYLES_MARKER, STYLES_MARKER)
+        return text.takeIf {
+            STYLES_SEPARATOR in it && it.replace(STYLES_MARKER, ESCAPED_STYLES_MARKER) == framedText
+        }
+    }
+
+    private fun decodeSpans(text: String, records: List<String>): RichTextDocument? {
         val lineCount = countLines(text)
         val inlineSpans = mutableListOf<RichInlineSpan>()
         val blockSpans = mutableListOf<RichBlockSpan>()
         val linkSpans = mutableListOf<RichLinkSpan>()
 
-        meta.lineSequence().forEach { rawLine ->
-            val line = rawLine.trim()
-            if (line.isEmpty()) return@forEach
+        val valid = records.all { line ->
             val parts = line.split(":", limit = META_KEY_VALUE_PARTS)
-            if (parts.size != META_KEY_VALUE_PARTS) return@forEach
-
-            val code = parts[0]
-            val payload = parts[1]
-
-            if (code == LINK_CODE) {
-                val linkParts = payload.split(":", limit = META_KEY_VALUE_PARTS)
-                if (linkParts.size == META_KEY_VALUE_PARTS) {
-                    val bounds = linkParts[0].split(",", limit = SPAN_BOUND_PARTS)
-                    val safeUrl = sanitizeLinkUrl(linkParts[1])
-                    if (bounds.size == SPAN_BOUND_PARTS && safeUrl != null) {
-                        val start = bounds[0].toIntOrNull()
-                        val end = bounds[1].toIntOrNull()
-                        if (start != null && end != null && start >= 0 && end > start && end <= text.length) {
-                            linkSpans += RichLinkSpan(start, end, safeUrl)
-                        }
-                    }
-                }
-                return@forEach
-            }
-
+            if (parts.size != META_KEY_VALUE_PARTS) return@all false
+            val (code, payload) = parts
             val inlineKind = RichInlineKind.fromCode(code)
-            if (inlineKind != null) {
-                val bounds = payload.split(",", limit = SPAN_BOUND_PARTS)
-                if (bounds.size == SPAN_BOUND_PARTS) {
-                    val start = bounds[0].toIntOrNull()
-                    val end = bounds[1].toIntOrNull()
-                    if (start != null && end != null && start >= 0 && end > start && end <= text.length) {
-                        inlineSpans += RichInlineSpan(start, end, inlineKind)
-                    }
-                }
-                return@forEach
-            }
-
             val blockKind = RichBlockKind.fromCode(code)
-            if (blockKind != null && blockKind != RichBlockKind.NORMAL) {
-                val lineIndex = payload.toIntOrNull()
-                if (lineIndex != null && lineIndex in 0 until lineCount) {
+
+            when {
+                code == LINK_CODE -> {
+                    val linkParts = payload.split(":", limit = META_KEY_VALUE_PARTS)
+                    if (linkParts.size != META_KEY_VALUE_PARTS) return@all false
+                    val (start, end) = parseBounds(linkParts[0], text.length) ?: return@all false
+                    val safeUrl = sanitizeLinkUrl(linkParts[1]) ?: return@all false
+                    linkSpans += RichLinkSpan(start, end, safeUrl)
+                }
+                inlineKind != null -> {
+                    val (start, end) = parseBounds(payload, text.length) ?: return@all false
+                    inlineSpans += RichInlineSpan(start, end, inlineKind)
+                }
+                blockKind != null && blockKind != RichBlockKind.NORMAL -> {
+                    val lineIndex = payload.toIntOrNull() ?: return@all false
+                    if (lineIndex !in 0 until lineCount) return@all false
                     blockSpans += RichBlockSpan(lineIndex, blockKind)
                 }
+                else -> return@all false
             }
+            true
         }
+        if (!valid) return null
 
         return RichTextDocument(
             text = text,
@@ -174,18 +176,32 @@ object RichTextCodec {
         )
     }
 
+    private fun parseBounds(payload: String, textLength: Int): Pair<Int, Int>? {
+        val bounds = payload.split(",", limit = SPAN_BOUND_PARTS)
+        val start = bounds.first().toIntOrNull()
+        val end = bounds.getOrNull(1)?.toIntOrNull()
+        if (start == null || end == null) return null
+        return if (start >= 0 && end > start && end <= textLength) start to end else null
+    }
+
     fun encode(doc: RichTextDocument): String {
         val inline = normalizeInlineSpans(doc.inlineSpans, doc.text.length)
         val blocks = normalizeBlockSpans(doc.blockSpans, countLines(doc.text))
         val links = normalizeLinkSpans(doc.linkSpans, doc.text.length)
-        if (inline.isEmpty() && blocks.isEmpty() && links.isEmpty()) return doc.text
+        val escapeText = STYLES_SEPARATOR in doc.text
+        val hasFormatting = inline.isNotEmpty() || blocks.isNotEmpty() || links.isNotEmpty()
+        if (!escapeText && !hasFormatting) return doc.text
 
         val metaLines = buildList {
+            if (escapeText) add(ESCAPED_TEXT_CODE)
             blocks.forEach { add("${it.kind.code}:${it.lineIndex}") }
             inline.forEach { add("${it.kind.code}:${it.start},${it.end}") }
             links.forEach { add("$LINK_CODE:${it.start},${it.end}:${it.url}") }
         }
-        return doc.text + STYLES_SEPARATOR + metaLines.joinToString("\n")
+        // Escape every marker token so adding one backslash is reversible even
+        // when the note also contains tokens that already start with a backslash.
+        val text = if (escapeText) doc.text.replace(STYLES_MARKER, ESCAPED_STYLES_MARKER) else doc.text
+        return text + STYLES_SEPARATOR + metaLines.joinToString("\n")
     }
 
     fun inlineKindsCoveringSelection(

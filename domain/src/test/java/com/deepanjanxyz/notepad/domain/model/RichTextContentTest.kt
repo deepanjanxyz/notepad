@@ -17,6 +17,40 @@ class RichTextContentTest {
     }
 
     @Test
+    fun `invalid trailing metadata keeps the entire note as text`() {
+        val prefix = "Note\n---RICH_STYLES_V1---\n"
+        listOf("", "I:0,2\nnot metadata", "B:0,99", "L:0,2:javascript:alert(1)", "E").forEach { suffix ->
+            val raw = prefix + suffix
+            assertEquals(RichTextDocument(text = raw), RichTextCodec.decode(raw))
+            assertEquals(raw, RichTextCodec.extractPlainText(raw))
+        }
+    }
+
+    @Test
+    fun `literal markers survive encoding with or without formatting`() {
+        val text = "Note\n\\---RICH_STYLES_V1---\n---RICH_STYLES_V1---\nB:0,4"
+        val plain = RichTextDocument(text = text)
+        val formatted = plain.copy(
+            inlineSpans = listOf(RichInlineSpan(text.lastIndex - 2, text.length, RichInlineKind.ITALIC)),
+            blockSpans = listOf(RichBlockSpan(3, RichBlockKind.H2))
+        )
+        listOf(plain, formatted).forEach { doc ->
+            val encoded = RichTextCodec.encode(doc)
+            assertEquals(doc, RichTextCodec.decode(encoded))
+            assertEquals(text, RichTextCodec.extractPlainText(encoded))
+        }
+    }
+
+    @Test
+    fun `existing valid metadata still decodes`() {
+        val raw = "Note\n---RICH_STYLES_V1---\nB:0,4\nL:0,4:https://example.com"
+        val doc = RichTextCodec.decode(raw)
+        assertEquals("Note", doc.text)
+        assertEquals(listOf(RichInlineSpan(0, 4, RichInlineKind.BOLD)), doc.inlineSpans)
+        assertEquals(listOf(RichLinkSpan(0, 4, "https://example.com")), doc.linkSpans)
+    }
+
+    @Test
     fun `inline and block spans round trip cleanly`() {
         val doc = RichTextDocument(
             text = "Heading\nHello world",

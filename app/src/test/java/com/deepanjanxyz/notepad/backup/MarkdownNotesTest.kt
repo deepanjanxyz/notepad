@@ -303,6 +303,20 @@ class MarkdownNotesTest {
     }
 
     @Test
+    fun literalLinkDestinationCrossingRichLinkKeepsItsTextAndRichLink() {
+        val text = "[literal](https://example.com/docs) and [ ] task"
+        val start = text.indexOf("docs")
+        val doc = RichTextDocument(
+            text = text,
+            linkSpans = listOf(RichLinkSpan(start, start + "docs".length, "https://example.org/guide"))
+        )
+        val markdown = buildMarkdownNotes(listOf(Note(title = "Mixed", content = RichTextCodec.encode(doc))))
+
+        val restored = parseMarkdownNotes(markdown).single()
+        assertEquals(doc, RichTextCodec.decode(restored.content))
+    }
+
+    @Test
     fun balancedParenthesesInImportedLinkUrlArePreserved() {
         val text = "## Wiki\n\nSee [docs](https://example.com/a(b)c) for details\n"
         val restored = parseMarkdownNotes(text)

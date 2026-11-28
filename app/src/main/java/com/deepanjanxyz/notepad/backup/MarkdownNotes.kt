@@ -199,7 +199,7 @@ private fun escapedWithLinks(line: String, links: List<RichLinkSpan>): String {
     var cursor = 0
     links.sortedBy { it.start }.forEach { link ->
         if (link.start > cursor) {
-            out.append(escapePlainSlice(line.substring(cursor, link.start)))
+            out.append(escapePlainSlice(line.substring(cursor, link.start), beforeRichLink = true))
         }
         val label = line.substring(link.start, link.end)
             .replace(ESCAPE, ESCAPE + ESCAPE)
@@ -222,7 +222,7 @@ private fun escapedWithLinks(line: String, links: List<RichLinkSpan>): String {
  * Doubles literal backslashes in a plain-text slice and escapes any literal
  * `[label](url)` constructs so they round-trip without turning into rich links.
  */
-private fun escapePlainSlice(slice: String): String {
+private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): String {
     val doubled = slice.replace(ESCAPE, ESCAPE + ESCAPE)
     if (!doubled.contains("](")) return doubled
 
@@ -246,6 +246,11 @@ private fun escapePlainSlice(slice: String): String {
                     i = closeParen + 1
                     plainStart = i
                     continue
+                }
+                if (beforeRichLink) {
+                    // A destination can continue across the rich link and consume its markup on import.
+                    out.append(doubled, plainStart, i).append("\\[")
+                    plainStart = i + 1
                 }
             }
         }

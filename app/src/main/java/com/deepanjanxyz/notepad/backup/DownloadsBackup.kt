@@ -109,7 +109,7 @@ object DownloadsBackup {
      * True when the folder already holds a file called [name].
      *
      * An export asks before it writes, so a second note with the same title lands
-     * beside the first instead of replacing it.
+     * beside the first instead of replacing it. A failed listing aborts the export.
      */
     fun exists(context: Context, name: String): Boolean =
         storedNames(context).any { it.equals(name, ignoreCase = true) }
@@ -122,22 +122,26 @@ object DownloadsBackup {
      * a name the listing drops would be a name it writes over.
      */
     private fun storedNames(context: Context): List<String> = when {
-        BackupFolder.hasAccess(context) -> BackupFolder.children(context).map { it.name }
+        BackupFolder.hasAccess(context) -> BackupFolder.childrenOrThrow(context).map { it.name }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> allEntryNames(context)
-        else -> legacyDir().listFiles()?.map { it.name }.orEmpty()
+        else -> legacyDir().let { directory ->
+            directory.list()?.toList()
+                ?: if (!directory.exists()) emptyList() else throw IOException("Could not list the backup folder")
+        }
     }
 
     /** Every display name in the folder, as the media store sees it. */
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun allEntryNames(context: Context): List<String> {
         val names = mutableListOf<String>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
             "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
             arrayOf("$RELATIVE_DIR/"),
             null
-        )?.use { cursor ->
+        ) ?: throw IOException("Could not list the backup folder")
+        cursor.use {
             while (cursor.moveToNext()) {
                 cursor.getString(0)?.let { names += it }
             }
@@ -361,7 +365,7 @@ object DownloadsBackup {
 
     /** Reads the existing backup during adoption. Only a successful lookup may report it absent. */
     internal fun readForAdoption(context: Context): String? {
-        val children = BackupFolder.childrenForAdoption(context)
+        val children = BackupFolder.childrenOrThrow(context)
         val file = children.firstOrNull { it.name == FILE_NAME } ?: newestFolderCopy(children, FILE_NAME)
         return file?.let {
             context.contentResolver.openInputStream(it.uri)?.use { stream ->

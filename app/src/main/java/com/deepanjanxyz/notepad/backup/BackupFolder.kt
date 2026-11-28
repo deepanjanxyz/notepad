@@ -152,8 +152,8 @@ object BackupFolder {
         }.getOrDefault(emptyList())
     }
 
-    /** Lists the granted folder for adoption; a failed query must stop the backup. */
-    internal fun childrenForAdoption(context: Context): List<Child> {
+    /** Lists the granted folder when a failed query must stop the operation. */
+    internal fun childrenOrThrow(context: Context): List<Child> {
         val tree = treeUri(context) ?: throw IOException("Could not reach the backup folder")
         return queryChildren(context, tree)
     }

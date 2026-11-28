@@ -25,6 +25,7 @@ const val MARKDOWN_MIME_TYPE = "text/markdown"
 
 /** The first line of the exported file, and the line that names each note. */
 private const val FILE_HEADING = "# Elite Memo Pro notes"
+private const val FORMAT_VERSION = "<!-- elite-memo-pro-markdown: 2 -->"
 private const val NOTE_HEADING = "## "
 
 /** A line of its own between two notes, and the mark that keeps it out of a body. */
@@ -50,7 +51,7 @@ private const val FENCE_INDENT_MAX = 3
  */
 fun buildMarkdownNotes(notes: List<Note>): String {
     val sections = notes.filter { it.isBackupWorthy() }.map { markdownSection(it) }
-    return (listOf(FILE_HEADING) + sections).joinToString("\n\n", postfix = "\n")
+    return (listOf(FILE_HEADING, FORMAT_VERSION) + sections).joinToString("\n\n", postfix = "\n")
 }
 
 /** One note as a heading line followed by its text. */
@@ -304,9 +305,13 @@ private class MarkdownNotesParser {
     private var title: String? = null
     private val body = mutableListOf<ParsedBodyLine>()
     private var fence: Fence? = null
+    private var legacyExport = false
 
     fun parse(text: String): List<Note> {
-        text.replace("\r\n", "\n").split("\n").forEach(::appendLine)
+        val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").split("\n")
+        legacyExport = lines.firstOrNull() == FILE_HEADING &&
+            lines.asSequence().drop(1).firstOrNull { it.isNotBlank() } != FORMAT_VERSION
+        lines.forEach(::appendLine)
         collect()
         return notes
     }
@@ -359,7 +364,11 @@ private class MarkdownNotesParser {
                 BodyLineKind.FENCE_BODY -> plainBuilder.append(entry.text)
                 BodyLineKind.FENCE_OPENER -> plainBuilder.append(unescapedBackslashes(entry.text))
                 BodyLineKind.PLAIN -> {
-                    val (parsedText, lineLinks) = parseMarkdownLinksInLine(entry.text)
+                    val (parsedText, lineLinks) = if (legacyExport) {
+                        unescapedBackslashes(entry.text) to emptyList()
+                    } else {
+                        parseMarkdownLinksInLine(entry.text)
+                    }
                     plainBuilder.append(parsedText)
                     lineLinks.forEach { link ->
                         linkSpans += link.copy(
@@ -375,17 +384,11 @@ private class MarkdownNotesParser {
         }
 
         val content = plainBuilder.toString().trimEnd()
-        val encodedContent = if (linkSpans.isEmpty()) {
-            content
-        } else {
-            val trimmedLinks = linkSpans.mapNotNull { span ->
-                val e = minOf(span.end, content.length)
-                if (span.start < e) span.copy(end = e) else null
-            }
-            RichTextCodec.encode(
-                RichTextDocument(text = content, linkSpans = trimmedLinks)
-            )
+        val trimmedLinks = linkSpans.mapNotNull { span ->
+            val e = minOf(span.end, content.length)
+            if (span.start < e) span.copy(end = e) else null
         }
+        val encodedContent = RichTextCodec.encode(RichTextDocument(text = content, linkSpans = trimmedLinks))
 
         val note = Note(title = heading, content = encodedContent)
         if (note.isBackupWorthy()) notes += note

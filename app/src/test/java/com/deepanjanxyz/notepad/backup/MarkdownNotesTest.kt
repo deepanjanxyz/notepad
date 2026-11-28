@@ -94,6 +94,15 @@ class MarkdownNotesTest {
     }
 
     @Test
+    fun legacyExportKeepsLiteralLinksAndBracketEscapes() {
+        val body = """[x](https://example.com) and \[y\](https://example.org)"""
+        val legacy = "# Elite Memo Pro notes\r\n\r\n## Legacy\r\n\r\n" +
+            body.replace("\\", "\\\\")
+        val restored = parseMarkdownNotes(legacy).single()
+        assertEquals(RichTextDocument(text = body), RichTextCodec.decode(restored.content))
+    }
+
+    @Test
     fun windowsLineEndingsAreRead() {
         val text = "## Windows\r\n\r\nwritten elsewhere\r\n"
 

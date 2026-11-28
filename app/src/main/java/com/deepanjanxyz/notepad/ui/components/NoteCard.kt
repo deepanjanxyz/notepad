@@ -292,7 +292,7 @@ fun NoteCard(
                     else -> false
                 }
             }
-            .semantics(mergeDescendants = false) {
+            .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onClick(label = null) {
                     onClick()

@@ -147,39 +147,48 @@ object BackupFolder {
     /** Every file in the granted folder. */
     fun children(context: Context): List<Child> {
         val tree = treeUri(context) ?: return emptyList()
-        return runCatching {
-            val children = mutableListOf<Child>()
-            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                tree,
-                DocumentsContract.getTreeDocumentId(tree)
-            )
-            context.contentResolver.query(
-                childrenUri,
-                arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
-                ),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val id = cursor.getString(0)
-                    val name = cursor.getString(1)
-                    if (id != null && name != null) {
-                        children += Child(
-                            uri = DocumentsContract.buildDocumentUriUsingTree(tree, id),
-                            name = name,
-                            lastModified = cursor.getLong(2)
-                        )
-                    }
-                }
-            }
-            children
-        }.onFailure { error ->
+        return runCatching { queryChildren(context, tree) }.onFailure { error ->
             if (error is SecurityException) release(context)
         }.getOrDefault(emptyList())
+    }
+
+    /** Lists the granted folder for adoption; a failed query must stop the backup. */
+    internal fun childrenForAdoption(context: Context): List<Child> {
+        val tree = treeUri(context) ?: throw IOException("Could not reach the backup folder")
+        return queryChildren(context, tree)
+    }
+
+    private fun queryChildren(context: Context, tree: Uri): List<Child> {
+        val children = mutableListOf<Child>()
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree,
+            DocumentsContract.getTreeDocumentId(tree)
+        )
+        val cursor = context.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            ),
+            null,
+            null,
+            null
+        ) ?: throw IOException("Could not list the backup folder")
+        cursor.use {
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val name = cursor.getString(1)
+                if (id != null && name != null) {
+                    children += Child(
+                        uri = DocumentsContract.buildDocumentUriUsingTree(tree, id),
+                        name = name,
+                        lastModified = cursor.getLong(2)
+                    )
+                }
+            }
+        }
+        return children
     }
 
     /** True when the granted folder is still there and can be read. */

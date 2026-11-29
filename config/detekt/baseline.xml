@@ -1,24 +1,43 @@
-<?xml version="1.0" ?>
+<?xml version='1.0' encoding='UTF-8'?>
 <SmellBaseline>
-  <ManuallySuppressedIssues/>
+  <ManuallySuppressedIssues />
   <CurrentIssues>
     <ID>ComplexCondition:DrawingCanvas.kt:initB.width &gt; 2f &amp;&amp; initB.height &gt; 2f &amp;&amp; newB.width &gt; 2f &amp;&amp; newB.height &gt; 2f</ID>
     <ID>ComplexCondition:DrawingScreen.kt:isLoaded &amp;&amp; (strokes.isNotEmpty() || title.isNotBlank() || noteDescription.isNotBlank())</ID>
     <ID>ComplexCondition:NoteEditorScreen.kt:isLoaded &amp;&amp; (title.isNotBlank() || content.isNotBlank() || drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null)</ID>
     <ID>ComplexCondition:NoteEditorScreen.kt:isLoaded &amp;&amp; (title.isNotBlank() || effectiveText.isNotBlank() || drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null)</ID>
+    <ID>ComplexCondition:NoteFilter.kt:NoteFilter$titleLower.contains(cleanQuery) || contentLower.contains(cleanQuery) || linkUrlsLower.contains(cleanQuery) || tagsLower.any { it.contains(cleanQuery) }</ID>
+    <ID>ComplexCondition:RichTextContent.kt:RichTextCodec$start != null &amp;&amp; end != null &amp;&amp; start &gt;= 0 &amp;&amp; end &gt; start &amp;&amp; end &lt;= text.length</ID>
+    <ID>ComplexCondition:SettingsScreen.kt:enabled &amp;&amp; folderPermissionLost &amp;&amp; !folderGranted &amp;&amp; !showRestoreDialog</ID>
+    <ID>ComplexCondition:SettingsScreen.kt:permissionLost &amp;&amp; uiState.autoBackup &amp;&amp; !promptDismissedThisVisit &amp;&amp; !showRestoreDialog</ID>
     <ID>CyclomaticComplexMethod:DrawingCanvas.kt:@Composable fun DrawingCanvas</ID>
     <ID>CyclomaticComplexMethod:DrawingColorPaletteSheet.kt:@Composable fun DrawingColorPaletteSheet</ID>
     <ID>CyclomaticComplexMethod:DrawingScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DrawingScreen</ID>
     <ID>CyclomaticComplexMethod:EditLabelsDialog.kt:@Composable fun EditLabelsDialog</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun HomeScreen</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
+    <ID>CyclomaticComplexMethod:MarkdownTextFormatter.kt:private fun TextFieldBuffer.applyDecorationsToBuffer</ID>
     <ID>CyclomaticComplexMethod:NoteCard.kt:@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) @Composable fun NoteCard</ID>
+    <ID>CyclomaticComplexMethod:NoteCard.kt:private fun buildStyledCardContent: AnnotatedString</ID>
     <ID>CyclomaticComplexMethod:NoteEditorScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun NoteEditorScreen</ID>
+    <ID>CyclomaticComplexMethod:NoteFilter.kt:NoteFilter$fun filterNotes: List&lt;Note&gt;</ID>
+    <ID>CyclomaticComplexMethod:NoteGestureSupport.kt:@Composable internal fun NoteTouchGestureBox</ID>
+    <ID>CyclomaticComplexMethod:NotePdfExport.kt:NotePdfExport$internal fun formatStyledBodyText: CharSequence</ID>
+    <ID>CyclomaticComplexMethod:NotePdfExport.kt:NotePdfExport$private fun paginateToSeparatePdfs: List&lt;PdfPageSpec&gt;</ID>
     <ID>CyclomaticComplexMethod:ReminderDialog.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun ReminderDialog</ID>
+    <ID>CyclomaticComplexMethod:RichTextContent.kt:RichTextCodec$fun decode: RichTextDocument</ID>
+    <ID>CyclomaticComplexMethod:RichTextContent.kt:RichTextCodec$fun sanitizeLinkUrl: String?</ID>
     <ID>CyclomaticComplexMethod:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen</ID>
     <ID>CyclomaticComplexMethod:SetupRepository.kt:SetupRepository$suspend fun verify: SetupResult</ID>
+    <ID>CyclomaticComplexMethod:TrashDropOverlay.kt:@Composable internal fun TrashDropOverlay</ID>
+    <ID>LargeClass:NotesViewModel.kt:NotesViewModel : AndroidViewModel</ID>
+    <ID>LargeClass:RichTextContent.kt:RichTextCodec</ID>
     <ID>LongMethod:AppDrawerContent.kt:@Composable fun AppDrawerContent</ID>
+    <ID>LongMethod:AppDrawerContent.kt:@Composable private fun DrawerLabelsSection</ID>
     <ID>LongMethod:ArchiveScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ArchiveScreen</ID>
+    <ID>LongMethod:ArchiveScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun ArchiveSelectionTopBar</ID>
+    <ID>LongMethod:BulkNoteActionSheets.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun BulkLabelsSheet</ID>
+    <ID>LongMethod:BulkNoteActionSheets.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun BulkColorPickerSheet</ID>
     <ID>LongMethod:CanvasBackgroundDialog.kt:@Composable fun CanvasBackgroundDialog</ID>
     <ID>LongMethod:DrawingCanvas.kt:@Composable fun DrawingCanvas</ID>
     <ID>LongMethod:DrawingColorPaletteSheet.kt:@Composable fun DrawingColorPaletteSheet</ID>
@@ -27,23 +46,43 @@
     <ID>LongMethod:DrawingTopBar.kt:@Composable fun DrawingTopBar</ID>
     <ID>LongMethod:EditLabelsDialog.kt:@Composable fun EditLabelsDialog</ID>
     <ID>LongMethod:EditLabelsDialog.kt:@Composable private fun LabelListItem</ID>
+    <ID>LongMethod:EditorAddSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EditorAddSheet</ID>
     <ID>LongMethod:EditorChecklistContent.kt:@Composable fun EditorChecklistContent</ID>
     <ID>LongMethod:EditorColorPickerSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun EditorColorPickerSheet</ID>
     <ID>LongMethod:EditorDrawingPreview.kt:@Composable fun EmbeddedDrawingCard</ID>
+    <ID>LongMethod:EditorFindBar.kt:@Composable internal fun EditorFindBar</ID>
+    <ID>LongMethod:EditorFormattingBar.kt:@Composable internal fun EditorFormattingBar</ID>
+    <ID>LongMethod:EditorLabelsSheet.kt:@Composable private fun CreateLabelField</ID>
     <ID>LongMethod:EditorLabelsSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun EditorLabelsSheet</ID>
+    <ID>LongMethod:EditorLinesContent.kt:@Suppress("LongParameterList") @Composable private fun EditorLine</ID>
+    <ID>LongMethod:EditorLinesContent.kt:@Suppress("LongParameterList") @Composable private fun RowScope.NewLineField</ID>
+    <ID>LongMethod:EditorLinkDialog.kt:@Composable internal fun ActiveLinkPill</ID>
+    <ID>LongMethod:EditorLinkDialog.kt:@Composable internal fun EditorLinkDialog</ID>
+    <ID>LongMethod:EditorMoreSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EditorMoreSheet</ID>
     <ID>LongMethod:EditorTopBar.kt:@Composable fun EditorTopBar</ID>
     <ID>LongMethod:HomeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun HomeScreen</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
+    <ID>LongMethod:MarkdownExportSheet.kt:@Composable private fun ExportOption</ID>
+    <ID>LongMethod:MarkdownExportSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun MarkdownExportSheet</ID>
     <ID>LongMethod:NoteCard.kt:@Composable fun buildHighlightedText: AnnotatedString</ID>
     <ID>LongMethod:NoteCard.kt:@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) @Composable fun NoteCard</ID>
+    <ID>LongMethod:NoteCard.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun NoteTagChips</ID>
+    <ID>LongMethod:NoteCard.kt:private fun buildStyledCardContent: AnnotatedString</ID>
     <ID>LongMethod:NoteEditorScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun NoteEditorScreen</ID>
+    <ID>LongMethod:NoteGestureSupport.kt:@Composable internal fun NoteTouchGestureBox</ID>
+    <ID>LongMethod:NoteGestureSupport.kt:@Composable internal fun ReorderDragOverlay</ID>
+    <ID>LongMethod:NoteGestureSupport.kt:@Composable private fun ArchiveSwipeBackground</ID>
+    <ID>LongMethod:NotePdfExport.kt:NotePdfExport$internal fun formatStyledBodyText: CharSequence</ID>
     <ID>LongMethod:NoteReminderWorker.kt:NoteReminderWorker$override suspend fun doWork: Result</ID>
     <ID>LongMethod:ReminderDialog.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun ReminderDialog</ID>
     <ID>LongMethod:SearchBar.kt:@Composable fun FloatingSearchBar</ID>
     <ID>LongMethod:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen</ID>
+    <ID>LongMethod:TrashDropOverlay.kt:@Composable internal fun TrashDropOverlay</ID>
+    <ID>LongMethod:TrashDropOverlay.kt:@Composable private fun AnimatedTrashBinGlyph</ID>
     <ID>LongMethod:TrashScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun TrashScreen</ID>
     <ID>LoopWithTooManyJumpStatements:DownloadsBackup.kt:DownloadsBackup$while</ID>
     <ID>LoopWithTooManyJumpStatements:DrawingCanvas.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:NoteGestureSupport.kt:while</ID>
     <ID>MagicNumber:CanvasBackgroundDialog.kt:0xFF202124</ID>
     <ID>MagicNumber:CanvasBackgroundDialog.kt:0xFF2196F3</ID>
     <ID>MagicNumber:CanvasBackgroundDialog.kt:0xFF2C2C32</ID>
@@ -134,15 +173,33 @@
     <ID>MagicNumber:HomeScreen.kt:0xFF1B1B1F</ID>
     <ID>MagicNumber:HomeScreen.kt:0xFF2196F3</ID>
     <ID>MagicNumber:HomeScreen.kt:0xFFFFB300</ID>
+    <ID>MagicNumber:HomeScreen.kt:180</ID>
+    <ID>MagicNumber:HomeScreen.kt:600L</ID>
     <ID>MagicNumber:MainActivity.kt:MainActivity$300L</ID>
     <ID>MagicNumber:NoteCard.kt:1.5f</ID>
     <ID>MagicNumber:NoteEditorScreen.kt:0xFF2C2C32</ID>
     <ID>MagicNumber:NoteEditorScreen.kt:0xFF42434D</ID>
+    <ID>MagicNumber:NoteEditorScreen.kt:150L</ID>
     <ID>MagicNumber:NoteEditorScreen.kt:500</ID>
+    <ID>MagicNumber:NoteGestureSupport.kt:0.55f</ID>
+    <ID>MagicNumber:NoteGestureSupport.kt:0.5f</ID>
+    <ID>MagicNumber:NoteGestureSupport.kt:1.5f</ID>
+    <ID>MagicNumber:NoteGestureSupport.kt:130</ID>
     <ID>MagicNumber:NotesViewModel.kt:NotesViewModel$600</ID>
     <ID>MagicNumber:SetupRepository.kt:SetupRepository$12</ID>
     <ID>MagicNumber:SetupRepository.kt:SetupRepository$200</ID>
     <ID>MagicNumber:SetupRepository.kt:SetupRepository$299</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.02f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.3f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.41f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.42f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.4f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.58f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.59f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.6f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:0.84f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:1.13f</ID>
+    <ID>MagicNumber:TrashDropOverlay.kt:1.4f</ID>
     <ID>MaxLineLength:AppDrawerContent.kt:imageVector = if (currentScreen is Screen.Archive) Icons.Filled.Archive else Icons.Outlined.Archive</ID>
     <ID>MaxLineLength:AppDrawerContent.kt:imageVector = if (currentScreen is Screen.Home &amp;&amp; selectedTagFilter == null) Icons.Filled.Description else Icons.Outlined.Description</ID>
     <ID>MaxLineLength:AppDrawerContent.kt:imageVector = if (currentScreen is Screen.Settings) Icons.Filled.Settings else Icons.Outlined.Settings</ID>
@@ -173,6 +230,7 @@
     <ID>MaxLineLength:MainActivity.kt:MainActivity$onSaveNote</ID>
     <ID>MaxLineLength:MainActivity.kt:MainActivity$viewModel.saveNote(id, title, content, colorIndex, tags, isPinned, inArchive).id</ID>
     <ID>MaxLineLength:MainActivity.kt:MainActivity$viewModel.saveNote(id, title, content, colorIndex, tags, isPinned, inArchive, reminderTime).id</ID>
+    <ID>MaxLineLength:MarkdownNotesTest.kt:MarkdownNotesTest$val content = "Read [docs](https://example.com) and \\[raw\\](https://example.com)\n[ ] Task [sub](https://x.com)"</ID>
     <ID>MaxLineLength:NoteCard.kt:border = BorderStroke(1.dp, if (isPast) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))</ID>
     <ID>MaxLineLength:NoteCard.kt:color = if (isPast) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onPrimaryContainer</ID>
     <ID>MaxLineLength:NoteCard.kt:color = if (isPast) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)</ID>
@@ -199,17 +257,37 @@
     <ID>MaxLineLength:SearchBar.kt:contentDescription = if (isGridLayout) "Switch to Single Column List" else "Switch to Grid View"</ID>
     <ID>MaxLineLength:SettingsScreen.kt:" and stay there even if you clear the app's data, so you can restore your notes afterwards."</ID>
     <ID>MaxLineLength:SettingsScreen.kt:text = "Crafted with Kotlin Coroutines, Jetpack Compose Material 3, and Room local persistence."</ID>
+    <ID>NestedBlockDepth:MarkdownNotes.kt:private fun parseMarkdownLinksInLine: Pair&lt;String, List&lt;RichLinkSpan&gt;&gt;</ID>
+    <ID>NestedBlockDepth:RichTextContent.kt:RichTextCodec$fun decode: RichTextDocument</ID>
     <ID>ReturnCount:BackupJson.kt:fun parseBackupJson: BackupParseResult</ID>
+    <ID>ReturnCount:BackupWriter.kt:BackupWriter$private suspend fun writeLocked</ID>
     <ID>ReturnCount:DownloadsBackup.kt:DownloadsBackup$fun info: Info?</ID>
     <ID>ReturnCount:DrawingMath.kt:fun getSelectionBounds: Rect?</ID>
     <ID>ReturnCount:DrawingMath.kt:fun isStrokeHit: Boolean</ID>
+    <ID>ReturnCount:HomeScreen.kt:fun handleMoveReorder</ID>
+    <ID>ReturnCount:HomeScreen.kt:fun hasLeftNeighbor: Boolean</ID>
+    <ID>ReturnCount:HomeScreen.kt:fun innerRect: Rect?</ID>
+    <ID>ReturnCount:MarkdownNotes.kt:private fun escapePlainSlice: String</ID>
+    <ID>ReturnCount:MarkdownNotes.kt:private fun findClosingBracket: Int</ID>
+    <ID>ReturnCount:MarkdownNotes.kt:private fun findClosingParen: Int</ID>
+    <ID>ReturnCount:MarkdownTextFormatter.kt:internal fun detectInlineFormats: InlineFormatState</ID>
+    <ID>ReturnCount:NoteEditorScreen.kt:fun effectiveContent: String</ID>
+    <ID>ReturnCount:NoteEditorScreen.kt:fun launchSerializedSave: Job?</ID>
+    <ID>ReturnCount:NoteEditorScreen.kt:fun toggleInlineFormatting</ID>
+    <ID>ReturnCount:NotePdfExport.kt:NotePdfExport$private fun paginateToSeparatePdfs: List&lt;PdfPageSpec&gt;</ID>
     <ID>ReturnCount:NoteReminderWorker.kt:NoteReminderWorker$override suspend fun doWork: Result</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$fun applyLink: Pair&lt;RichTextDocument, Int&gt;</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$fun computeTextDiff: TextEditDiff</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$fun sanitizeLinkUrl: String?</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$private fun lineStartOf: Int</ID>
     <ID>ReturnCount:SettingsScreen.kt:private fun backupStatusText: String</ID>
     <ID>SwallowedException:NoteReminderWorker.kt:NoteReminderWorker$e: SecurityException</ID>
     <ID>TooGenericExceptionCaught:AuthRepositoryImpl.kt:AuthRepositoryImpl$error: Throwable</ID>
     <ID>TooGenericExceptionCaught:SetupRepository.kt:SetupRepository$error: Exception</ID>
     <ID>TooManyFunctions:BackupFolder.kt:BackupFolder</ID>
     <ID>TooManyFunctions:DownloadsBackup.kt:DownloadsBackup</ID>
+    <ID>TooManyFunctions:MarkdownNotes.kt:com.deepanjanxyz.notepad.backup.MarkdownNotes.kt</ID>
+    <ID>TooManyFunctions:MarkdownTextFormatter.kt:com.deepanjanxyz.notepad.ui.feature_editor.model.MarkdownTextFormatter.kt</ID>
     <ID>TooManyFunctions:NoteDao.kt:NoteDao</ID>
     <ID>TooManyFunctions:NoteRepository.kt:NoteRepository</ID>
     <ID>TooManyFunctions:NoteRepositoryImpl.kt:NoteRepositoryImpl : NoteRepository</ID>

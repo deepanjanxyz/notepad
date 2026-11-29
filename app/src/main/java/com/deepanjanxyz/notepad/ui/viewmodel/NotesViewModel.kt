@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.deepanjanxyz.notepad.NotepadApplication
 import com.deepanjanxyz.notepad.backup.DownloadsBackup
 import com.deepanjanxyz.notepad.backup.MarkdownCopy
+import com.deepanjanxyz.notepad.domain.model.AppSettings
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.usecase.label.LabelUseCases
@@ -112,18 +113,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var isFirstEmission = true
             settingsUseCases.getSettings().collect { settings ->
-                val persistedSort = NoteSortOption.entries
-                    .firstOrNull { it.name == settings.sortOption }
-                    ?: NoteSortOption.LAST_MODIFIED
-                _sortOption.value = persistedSort
-                _customOrder.value = settings.customOrder
+                // A settings emission can describe an older write while a newer order is pending.
+                if (pendingNoteOrderSave == null) applyPersistedNoteOrder(settings)
                 _uiState.update { current ->
                     current.copy(
                         themeMode = settings.themeMode,
                         isGridLayout = settings.isGridLayout,
                         lockEnabled = settings.lockEnabled,
                         autoBackup = settings.autoBackup,
-                        sortOption = persistedSort,
                         isLocked = if (isFirstEmission) settings.lockEnabled else current.isLocked
                     )
                 }
@@ -144,6 +141,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _sortOption = MutableStateFlow(NoteSortOption.LAST_MODIFIED)
     private val _customOrder = MutableStateFlow<List<Long>>(emptyList())
+    private var pendingNoteOrderSave: Any? = null
 
     // Ids of the notes most recently moved to Trash or Archive, so the home
     // screen's Undo action can restore exactly that batch.
@@ -250,7 +248,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun setSortOption(option: NoteSortOption) {
         _sortOption.value = option
         _uiState.update { it.copy(sortOption = option) }
-        persistSetting("sortOption") {
+        persistNoteOrder("sortOption") {
             settingsUseCases.saveSettings.setSortOption(option.name)
         }
     }
@@ -283,9 +281,31 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _customOrder.value = finalOrder
         _sortOption.value = NoteSortOption.CUSTOM
         _uiState.update { it.copy(sortOption = NoteSortOption.CUSTOM) }
-        persistSetting("customOrder") {
+        persistNoteOrder("customOrder") {
             settingsUseCases.saveSettings.setCustomOrderAndSort(finalOrder, NoteSortOption.CUSTOM.name)
         }
+    }
+
+    private fun applyPersistedNoteOrder(settings: AppSettings) {
+        val sort = NoteSortOption.entries.firstOrNull { it.name == settings.sortOption }
+            ?: NoteSortOption.LAST_MODIFIED
+        _customOrder.value = settings.customOrder
+        _sortOption.value = sort
+        _uiState.update { it.copy(sortOption = sort) }
+    }
+
+    private fun persistNoteOrder(label: String, save: suspend () -> Unit) {
+        val request = Any()
+        pendingNoteOrderSave = request
+        suspend fun syncPersistedOrder() {
+            if (pendingNoteOrderSave !== request) return
+            val settings = settingsUseCases.getSettings().first()
+            // Reading settings can suspend while the user starts another save.
+            if (pendingNoteOrderSave !== request) return
+            pendingNoteOrderSave = null
+            applyPersistedNoteOrder(settings)
+        }
+        persistSetting(label, onSuccess = ::syncPersistedOrder, onFailure = ::syncPersistedOrder, block = save)
     }
 
     fun toggleLayoutView() {
@@ -406,7 +426,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun persistSetting(
         label: String,
-        onSuccess: () -> Unit = {},
+        onSuccess: suspend () -> Unit = {},
         onFailure: suspend () -> Unit = {},
         block: suspend () -> Unit
     ) {

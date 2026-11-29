@@ -70,6 +70,7 @@ internal fun AppRoot(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val homeSnackbarHostState = remember { SnackbarHostState() }
+    val archiveSnackbarHostState = remember { SnackbarHostState() }
     val snackbarHeight = remember { mutableStateOf(0.dp) }
 
     AppBackHandler(
@@ -92,6 +93,7 @@ internal fun AppRoot(
         importOutcome = importOutcome,
         markdownCopy = viewModel.markdownCopy,
         homeSnackbarHostState = homeSnackbarHostState,
+        archiveSnackbarHostState = archiveSnackbarHostState,
         snackbarHeight = snackbarHeight,
         drawerState = drawerState,
         scope = scope

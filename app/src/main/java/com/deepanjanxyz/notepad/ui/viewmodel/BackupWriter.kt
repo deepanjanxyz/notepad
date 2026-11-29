@@ -9,6 +9,7 @@ import com.deepanjanxyz.notepad.backup.buildBackupJson
 import com.deepanjanxyz.notepad.backup.isBackupWorthy
 import com.deepanjanxyz.notepad.backup.parseBackupJson
 import com.deepanjanxyz.notepad.domain.model.Note
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,6 +95,17 @@ class BackupWriter(
     }
 
     private suspend fun writeLocked(name: String) {
+        val folderLost = withContext(Dispatchers.IO) {
+            !BackupFolder.hasAccess(context) && BackupFolder.isPermissionLost(context)
+        }
+        if (folderLost) {
+            _status.value = AutoBackupStatus(
+                location = DownloadsBackup.locationLabel(name),
+                lastModified = null,
+                error = "The backup folder could not be reached; allow access to it again"
+            )
+            return
+        }
         // A folder just handed over may already hold a backup written by an earlier
         // installation. Its notes come in before the file is replaced, and the write
         // is held back while they cannot be read.
@@ -102,8 +114,7 @@ class BackupWriter(
                 _status.value = AutoBackupStatus(
                     location = DownloadsBackup.locationLabel(name),
                     lastModified = null,
-                    error = "The backup already in the folder could not be read; " +
-                        "delete it in Downloads to back up again"
+                    error = "The backup folder or its existing backup could not be read"
                 )
                 return
             }
@@ -139,28 +150,22 @@ class BackupWriter(
      * cannot be read, which is the one case where the write has to wait.
      */
     private suspend fun adoptExistingBackup(): Boolean {
-        // The file the earlier installation left, not the newest one: the newest may
-        // be a copy this app wrote itself.
-        val name = DownloadsBackup.FILE_NAME
-        val present = withContext(Dispatchers.IO) {
-            DownloadsBackup.list(context).any { it.name == name }
+        val result = runCatching { withContext(Dispatchers.IO) { DownloadsBackup.readForAdoption(context) } }
+        val text = result.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Could not look up or read the existing backup", error)
+            return true
         }
-        val text = withContext(Dispatchers.IO) { DownloadsBackup.read(context, name) }
-        return when {
-            // Nothing under the name and nothing under a numbered copy: no backup.
-            text == null && !present -> false
-            // There but unreadable: writing over it would throw away notes this app
-            // cannot see, so the write is held back.
-            text == null -> true
-            else -> when (val parsed = parseBackupJson(text)) {
-                is BackupParseResult.Success -> {
-                    importNotes(parsed.notes)
-                    false
-                }
-                is BackupParseResult.Failure -> {
-                    Log.w(TAG, "The backup already in the folder was not read: ${parsed.reason}")
-                    true
-                }
+
+        return when (val parsed = text?.let(::parseBackupJson)) {
+            null -> false
+            is BackupParseResult.Success -> {
+                importNotes(parsed.notes)
+                false
+            }
+            is BackupParseResult.Failure -> {
+                Log.w(TAG, "The backup already in the folder was not read: ${parsed.reason}")
+                true
             }
         }
     }

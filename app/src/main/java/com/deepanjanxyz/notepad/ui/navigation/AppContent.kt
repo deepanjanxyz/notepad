@@ -2,6 +2,7 @@ package com.deepanjanxyz.notepad.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -68,6 +70,7 @@ internal fun AppRoot(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val homeSnackbarHostState = remember { SnackbarHostState() }
+    val archiveSnackbarHostState = remember { SnackbarHostState() }
     val snackbarHeight = remember { mutableStateOf(0.dp) }
 
     AppBackHandler(
@@ -90,6 +93,7 @@ internal fun AppRoot(
         importOutcome = importOutcome,
         markdownCopy = viewModel.markdownCopy,
         homeSnackbarHostState = homeSnackbarHostState,
+        archiveSnackbarHostState = archiveSnackbarHostState,
         snackbarHeight = snackbarHeight,
         drawerState = drawerState,
         scope = scope
@@ -215,7 +219,11 @@ private fun AppDrawerLayout(
                 targetState = routes.uiState.currentScreen,
                 transitionSpec = screenTransitionSpec(),
                 label = "screen_transition",
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(MaterialTheme.colorScheme.background)
+                    .clipToBounds()
             ) { screen ->
                 ScreenRoutes(routes = routes, screen = screen)
             }

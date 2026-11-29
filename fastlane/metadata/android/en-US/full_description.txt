@@ -1,13 +1,45 @@
-Elite Memo Pro brings text notes and freehand drawings together in one place.
+Your notes. Your ideas. One simple place.
 
-Write notes with titles and checklist items, or sketch on a drawing canvas with pen, marker, highlighter, selection, and eraser tools. Choose a canvas background and use blank, ruled, grid, or dotted guides. Undo and redo drawing changes.
+Elite Memo Pro brings notes, checklists and freehand sketches together in one easy-to-use app. Write things down, organise your thoughts and keep track of what matters.
 
-Keep notes organized with labels, colors, and pins. Search note titles, text, and tags, with colorful match highlighting, or filter by label and color. Switch between grid and list layouts, and sort notes by last modified, created date, title, or color. Archive notes to set them aside, or move them to Trash where they can be restored or permanently deleted; trashed notes are cleared automatically after 30 days.
+WRITE IT YOUR WAY
 
-Set a reminder for a note to receive a notification at the scheduled time. Choose light, dark, or system appearance. An optional app lock can request biometric authentication or the device credential when the app opens.
+- Plain text notes with titles and a body
+- Checklists with individual items you can tick off
+- Bulleted and numbered lists that automatically renumber as you edit
+- Switch between text, checklist, bulleted and numbered formats whenever you need
 
-Pin checklist notes to your home screen with a widget and tick items off without opening the app. Add a shortcut widget for any single note: one tap opens it, and a larger cell shows the note's text or a preview of its drawing, in the note's own colour.
+SKETCH IT OUT
 
-Share a note as plain text, or move notes in and out as Markdown: export one note, a selection, or every note as separate .md files in a ZIP, and import Markdown or ZIP files back. Back up or restore all your notes to a JSON file in Downloads.
+- Freehand drawing with pen, marker, highlighter, selection and eraser tools
+- Choose between blank, ruled, grid and dotted canvases
+- Undo, redo and select individual strokes to recolour, duplicate or delete them
+- Each drawing tool remembers its own colour and thickness settings
 
-Notes and labels are stored in the app's local Room database.
+FIND WHAT YOU NEED
+
+- Search note titles, content and labels, with matching text highlighted as you type
+- Filter notes by label or colour
+- Sort by date, title or colour
+- Switch between grid and list layouts
+- Archive notes you want to keep out of the way, or move them to Trash, where deleted notes stay for 30 days
+
+STAY ON TOP OF THINGS
+
+- Set reminders for individual notes and receive notifications that open the relevant note
+- Add notes and checklists to your home screen as widgets
+- Tick checklist items directly from your home screen without opening the app
+
+YOUR NOTES, YOUR CONTROL
+
+- Back up all your notes to a JSON file in Downloads
+- Enable automatic backups to keep your data backed up
+- Import and export notes as Markdown, individually, in selected groups or all at once
+- Share individual notes as plain text
+- Protect the app with optional biometric or device credential authentication
+- Choose light, dark or system theme
+- Use the app in English, Bengali or Hindi
+
+PRIVATE BY DESIGN
+
+Built around privacy from the ground up. Your notes are stored locally on your device, with no accounts, remote servers or internet permission. Your personal data stays under your control.

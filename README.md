@@ -56,10 +56,10 @@ The app is **local-first**: notes, labels and settings live in an on-device Room
 ## Screenshots
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-home-grid-dark.png" width="180" alt="Home (grid)"/>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-note-editor-dark.png" width="180" alt="Note editor"/>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/09-drawing-note-dark.png" width="180" alt="Drawing note"/>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/12-settings-dark.png" width="180" alt="Settings"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home_notes_grid.png" width="180" alt="Home (grid)"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/14_note_simple_text.png" width="180" alt="Note editor"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_note_drawing_layout.png" width="180" alt="Drawing note"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/10_settings.png" width="180" alt="Settings"/>
 </p>
 
 <details>
@@ -67,20 +67,20 @@ The app is **local-first**: notes, labels and settings live in an on-device Room
 
 | Screen | Preview |
 |---|---|
-| Home (grid) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/01-home-grid-dark.png) |
-| Home (list) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/02-home-list-dark.png) |
-| Search results | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03-search-results-dark.png) |
-| Navigation drawer | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/04-navigation-drawer-dark.png) |
-| Note editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/05-note-editor-dark.png) |
-| Labels sheet | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/06-labels-sheet-dark.png) |
-| Colour picker | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/07-color-picker-dark.png) |
-| Checklist editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/08-checklist-editor-dark.png) |
-| Drawing note | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/09-drawing-note-dark.png) |
-| Archive | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/10-archive-dark.png) |
-| Trash | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/11-trash-dark.png) |
-| Settings | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/12-settings-dark.png) |
-| Reminder dialog | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/13-reminder-dialog-dark.png) |
-| Reminder applied | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/14-reminder-applied-dark.png) |
+| Home (grid) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/01_home_notes_grid.png) |
+| Home (list) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/02_home_notes_grid_alt.png) |
+| Search results | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03_note_checklist_grocery.png) |
+| Navigation drawer | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/06_navigation_drawer.png) |
+| Note editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/14_note_simple_text.png) |
+| Labels sheet | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/07_edit_labels.png) |
+| Colour picker | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/12_note_action_menu.png) |
+| Checklist editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03_note_checklist_grocery.png) |
+| Drawing note | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/04_note_drawing_layout.png) |
+| Archive | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/08_archive_screen.png) |
+| Trash | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/09_trash_recycler.png) |
+| Settings | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/10_settings.png) |
+| Reminder dialog | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/13_note_editing_keyboard.png) |
+| Reminder applied | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/15_home_widgets.png) |
 
 </details>
 

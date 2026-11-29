@@ -108,7 +108,12 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
             routes.viewModel.moveToTrash(id)
             routes.scope.launch {
                 delay(EDITOR_TRASH_SNACKBAR_DELAY_MS)
-                val result = routes.homeSnackbarHostState.showSnackbar(
+                val snackbarHostState = if (screen.returnTo == Screen.Archive) {
+                    routes.archiveSnackbarHostState
+                } else {
+                    routes.homeSnackbarHostState
+                }
+                val result = snackbarHostState.showSnackbar(
                     message = trashedMessage,
                     actionLabel = undoLabel,
                     withDismissAction = true,
@@ -158,6 +163,7 @@ private fun DrawingRoute(routes: ScreenRouteState, screen: Screen.Drawing) {
 private fun ArchiveRoute(routes: ScreenRouteState) {
     ArchiveScreen(
         notes = routes.archiveNotes,
+        snackbarHostState = routes.archiveSnackbarHostState,
         isGridLayout = routes.uiState.isGridLayout,
         allTags = routes.allTags,
         onOpenDrawer = { routes.scope.launch { routes.drawerState.open() } },

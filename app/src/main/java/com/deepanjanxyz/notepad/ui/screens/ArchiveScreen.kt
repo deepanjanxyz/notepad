@@ -89,14 +89,14 @@ fun ArchiveScreen(
     onSetSelectedLabel: (List<Long>, String, Boolean) -> Unit = { _, _, _ -> },
     onCreateAndApplyLabel: (List<Long>, String) -> Unit = { _, _ -> },
     onNoteClick: (Note) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val undoLabel = stringResource(R.string.undo)
     var selectedNoteIds by remember { mutableStateOf(setOf<Long>()) }
     var showBulkColorSheet by remember { mutableStateOf(false) }
     var showBulkLabelsSheet by remember { mutableStateOf(false) }
     val isSelectionMode = selectedNoteIds.isNotEmpty()
-    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val trashMessage = if (selectedNoteIds.size == 1) {
         stringResource(R.string.archive_note_trashed)

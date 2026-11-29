@@ -1012,6 +1012,7 @@ fun HomeScreen(
                             duration = SnackbarDuration.Indefinite
                         )
                         if (result == SnackbarResult.ActionPerformed) {
+                            archivingNoteIds.remove(archivedId)
                             onUndoMoveToArchive(listOf(archivedId))
                         }
                     }

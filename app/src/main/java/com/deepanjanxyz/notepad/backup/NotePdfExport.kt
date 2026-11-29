@@ -127,14 +127,14 @@ object NotePdfExport {
                     isContentScrollable = isContentScrollable
                 )
                 val baseName = baseNameFor(title)
-                val takenNames = mutableSetOf<String>()
+                val takenNames = DownloadsBackup.storedNames(context).mapTo(mutableSetOf()) { it.lowercase() }
                 val writtenNames = mutableListOf<String>()
                 renderedPdfs.forEach { bytes ->
-                    val fileName = nextAvailableFileName(baseName, takenNames) { candidate ->
-                        DownloadsBackup.exists(context, candidate)
-                    }
-                    DownloadsBackup.writeBytes(context, bytes, fileName, PDF_MIME_TYPE)
-                    takenNames += fileName.lowercase()
+                    var fileName: String
+                    do {
+                        fileName = nextAvailableFileName(baseName, takenNames)
+                        takenNames += fileName.lowercase()
+                    } while (!DownloadsBackup.tryCreateBytes(context, bytes, fileName, PDF_MIME_TYPE))
                     writtenNames += fileName
                 }
                 writtenNames
@@ -178,15 +178,14 @@ object NotePdfExport {
 
     internal fun nextAvailableFileName(
         base: String,
-        takenNames: Set<String> = emptySet(),
-        existsOnDisk: (String) -> Boolean
+        takenNames: Set<String>
     ): String {
         val first = "$base$PDF_SUFFIX"
-        if (first.lowercase() !in takenNames && !existsOnDisk(first)) return first
+        if (first.lowercase() !in takenNames) return first
         var index = 2
         while (true) {
             val candidate = "$base $index$PDF_SUFFIX"
-            if (candidate.lowercase() !in takenNames && !existsOnDisk(candidate)) return candidate
+            if (candidate.lowercase() !in takenNames) return candidate
             index++
         }
     }

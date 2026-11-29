@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -270,8 +271,10 @@ fun NoteCard(
 
     val effectiveInteractionSource = gestureInteractionSource ?: remember { MutableInteractionSource() }
     val interactionModifier = if (customGestureEnabled) {
+        val acceptedPresses = remember(note.id) { mutableSetOf<Key>() }
         Modifier
             .indication(effectiveInteractionSource, LocalIndication.current)
+            .onFocusChanged { if (!it.isFocused) acceptedPresses.clear() }
             .focusable(interactionSource = effectiveInteractionSource)
             .onKeyEvent { event ->
                 val isActivationKey = event.key == Key.Enter ||
@@ -282,12 +285,21 @@ fun NoteCard(
                     event.isCtrlPressed ||
                     event.isMetaPressed ||
                     event.isShiftPressed
-                if (!isActivationKey || hasModifier) return@onKeyEvent false
+                if (!isActivationKey) return@onKeyEvent false
                 when (event.type) {
-                    KeyEventType.KeyDown -> event.nativeKeyEvent.repeatCount == 0
+                    KeyEventType.KeyDown -> {
+                        if (event.nativeKeyEvent.repeatCount != 0) return@onKeyEvent false
+                        acceptedPresses.remove(event.key)
+                        !hasModifier && acceptedPresses.add(event.key)
+                    }
                     KeyEventType.KeyUp -> {
-                        onClick()
-                        true
+                        val accepted = acceptedPresses.remove(event.key)
+                        if (accepted && !hasModifier && !event.nativeKeyEvent.isCanceled) {
+                            onClick()
+                            true
+                        } else {
+                            false
+                        }
                     }
                     else -> false
                 }

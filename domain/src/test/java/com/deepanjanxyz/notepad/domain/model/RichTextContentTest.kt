@@ -9,6 +9,18 @@ import org.junit.Test
 class RichTextContentTest {
 
     @Test
+    fun `saving a formatted body with leading whitespace keeps span offsets`() {
+        val doc = RichTextDocument(
+            text = " \n Bold",
+            inlineSpans = listOf(RichInlineSpan(3, 7, RichInlineKind.BOLD))
+        )
+        listOf("", DrawingSerializer.PREFIX).forEach { drawing ->
+            val saved = DrawingSerializer.combine(drawing, RichTextCodec.encode(doc))
+            assertEquals(doc, RichTextCodec.decode(DrawingSerializer.extractTextPart(saved)))
+        }
+    }
+
+    @Test
     fun `unformatted text encodes verbatim without separator`() {
         val doc = RichTextDocument(text = "Plain note body")
         val encoded = RichTextCodec.encode(doc)

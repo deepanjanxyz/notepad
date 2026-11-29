@@ -4,6 +4,8 @@ import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.RichLinkSpan
 import com.deepanjanxyz.notepad.domain.model.RichTextCodec
 import com.deepanjanxyz.notepad.domain.model.RichTextDocument
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 /**
  * Name of the Markdown file the export writes and the import reads.
@@ -25,7 +27,11 @@ const val MARKDOWN_MIME_TYPE = "text/markdown"
 
 /** The first line of the exported file, and the line that names each note. */
 private const val FILE_HEADING = "# Elite Memo Pro notes"
-private const val FORMAT_VERSION = "<!-- elite-memo-pro-markdown: 2 -->"
+private const val FORMAT_VERSION = "<!-- elite-memo-pro-markdown: 3 -->"
+private const val LINK_FORMAT_VERSION = "<!-- elite-memo-pro-markdown: 2 -->"
+private const val FENCE_LINK_PREFIX = "<!-- elite-memo-pro-fence-link: "
+private const val COMMENT_END = " -->"
+private const val FENCE_LINK_FIELDS = 4
 private const val NOTE_HEADING = "## "
 
 /** A line of its own between two notes, and the mark that keeps it out of a body. */
@@ -65,38 +71,28 @@ private fun markdownSection(note: Note): String {
     // `C:\Users` path must not come back as `C:\\Users` in another editor.
     var fence: Fence? = null
     var lineStart = 0
+    var fenceLine = 0
+    val fenceLinks = mutableListOf<String>()
     val lines = normalizedText
         .split("\n")
         .map { line ->
             val lineEnd = lineStart + line.length
+            val lineLinks = normalizedLinks.mapNotNull { span ->
+                val start = maxOf(span.start, lineStart)
+                val end = minOf(span.end, lineEnd)
+                if (start < end) RichLinkSpan(start - lineStart, end - lineStart, span.url) else null
+            }
             val open = fence
-            val result = when {
-                open != null -> {
-                    if (closesFence(line, open)) fence = null
-                    line
-                }
-                else -> {
-                    val opened = openingFence(line)
-                    if (opened != null) {
-                        fence = opened
-                        escapedFenceOpener(line)
-                    } else {
-                        val lineLinks = normalizedLinks.mapNotNull { span ->
-                            val s = maxOf(span.start, lineStart)
-                            val e = minOf(span.end, lineEnd)
-                            if (s < e) {
-                                RichLinkSpan(s - lineStart, e - lineStart, span.url)
-                            } else {
-                                null
-                            }
-                        }
-                        if (lineLinks.isEmpty()) {
-                            escaped(line)
-                        } else {
-                            escapedWithLinks(line, lineLinks)
-                        }
-                    }
-                }
+            val opened = if (open == null) openingFence(line) else null
+            val result = if (open != null || opened != null) {
+                lineLinks.forEach { span -> fenceLinks += encodeFenceLink(fenceLine, span) }
+                fenceLine++
+                fence = if (open != null && closesFence(line, open)) null else open ?: opened
+                if (opened != null) escapedFenceOpener(line) else line
+            } else if (lineLinks.isEmpty()) {
+                escaped(line)
+            } else {
+                escapedWithLinks(line, lineLinks)
             }
             lineStart = lineEnd + 1
             result
@@ -111,8 +107,32 @@ private fun markdownSection(note: Note): String {
         // preserves the original note content.
         lines += FENCE_CLOSURE_MARKER
     }
-    val body = lines.joinToString("\n").trim('\n').trimEnd()
+    val text = lines.joinToString("\n").trim('\n').trimEnd()
+    val body = if (fenceLinks.isEmpty()) text else text + "\n\n" + fenceLinks.joinToString("\n")
     return if (body.isEmpty()) NOTE_HEADING + title else NOTE_HEADING + title + "\n\n" + body
+}
+
+// Fence link offsets are relative to the original code line. Comments following
+// the fence let Markdown render the code as-is while restore keeps the links.
+private fun encodeFenceLink(line: Int, span: RichLinkSpan): String {
+    val url = URLEncoder.encode(span.url, "UTF-8").replace("-", "%2D")
+    return "$FENCE_LINK_PREFIX$line ${span.start} ${span.end} $url$COMMENT_END"
+}
+
+private fun decodeFenceLink(line: String): Pair<Int, RichLinkSpan>? {
+    val fields = line.removePrefix(FENCE_LINK_PREFIX).removeSuffix(COMMENT_END)
+        .split(' ', limit = FENCE_LINK_FIELDS)
+    if (fields.size != FENCE_LINK_FIELDS) return null
+    val lineIndex = fields[0].toIntOrNull() ?: -1
+    val start = fields[1].toIntOrNull() ?: -1
+    val end = fields[2].toIntOrNull() ?: -1
+    val url = runCatching { URLDecoder.decode(fields.last(), "UTF-8") }.getOrNull()
+        ?.let(RichTextCodec::sanitizeLinkUrl)
+    return if (lineIndex >= 0 && start in 0 until end && url != null) {
+        lineIndex to RichLinkSpan(start, end, url)
+    } else {
+        null
+    }
 }
 
 /** A fenced code block that is open: its marker and the length of the opening run. */
@@ -206,8 +226,9 @@ private fun escapedWithLinks(line: String, links: List<RichLinkSpan>): String {
             .replace("[", "\\[")
             .replace("]", "\\]")
         val safeUrl = link.url
-            .replace("(", "%28")
-            .replace(")", "%29")
+            .replace(ESCAPE, ESCAPE + ESCAPE)
+            .replace("(", "\\(")
+            .replace(")", "\\)")
         out.append('[').append(label).append("](").append(safeUrl).append(')')
         cursor = link.end
     }
@@ -239,10 +260,7 @@ private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): St
                 val closeParen = findClosingParen(doubled, closeBracket + 2)
                 if (closeParen > closeBracket + 2) {
                     out.append(doubled, plainStart, i)
-                    out.append("\\[")
-                    out.append(doubled, i + 1, closeBracket)
-                    out.append("\\]")
-                    out.append(doubled, closeBracket + 1, closeParen + 1)
+                    out.append(doubled.substring(i, closeParen + 1).replace("[", "\\[").replace("]", "\\]"))
                     i = closeParen + 1
                     plainStart = i
                     continue
@@ -281,7 +299,10 @@ private fun isFenceClosingLine(line: String): Boolean {
 private fun isStructural(line: String): Boolean =
     line.trim() == NOTE_BREAK ||
         line.trimStart().startsWith(NOTE_HEADING) ||
-        line == FENCE_CLOSURE_MARKER
+        line == FENCE_CLOSURE_MARKER || isFenceLinkComment(line)
+
+private fun isFenceLinkComment(line: String): Boolean =
+    line.startsWith(FENCE_LINK_PREFIX) && line.endsWith(COMMENT_END)
 
 /** True when [line] carries the mark that says it is a line of the note. */
 private fun isMarkedAsContent(line: String): Boolean =
@@ -311,11 +332,16 @@ private class MarkdownNotesParser {
     private val body = mutableListOf<ParsedBodyLine>()
     private var fence: Fence? = null
     private var legacyExport = false
+    private var currentExport = false
+    private val fenceLinks = mutableMapOf<Int, MutableList<RichLinkSpan>>()
 
     fun parse(text: String): List<Note> {
         val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").split("\n")
-        legacyExport = lines.firstOrNull() == FILE_HEADING &&
-            lines.asSequence().drop(1).firstOrNull { it.isNotBlank() } != FORMAT_VERSION
+        if (lines.firstOrNull() == FILE_HEADING) {
+            val version = lines.asSequence().drop(1).firstOrNull { it.isNotBlank() }
+            currentExport = version == FORMAT_VERSION
+            legacyExport = !currentExport && version != LINK_FORMAT_VERSION
+        }
         lines.forEach(::appendLine)
         collect()
         return notes
@@ -334,6 +360,11 @@ private class MarkdownNotesParser {
                 title = line.removePrefix(NOTE_HEADING).trim()
             }
             title == null -> Unit
+            isStoredFenceLink(line) -> {
+                decodeFenceLink(line)?.let { (lineIndex, span) ->
+                    fenceLinks.getOrPut(lineIndex) { mutableListOf() }.add(span)
+                }
+            }
             line.trim() == NOTE_BREAK -> collect()
             isMarkedAsContent(line) -> body += ParsedBodyLine(
                 line.removePrefix(ESCAPE),
@@ -351,6 +382,8 @@ private class MarkdownNotesParser {
         }
     }
 
+    private fun isStoredFenceLink(line: String): Boolean = currentExport && isFenceLinkComment(line)
+
     private fun removeSyntheticFence() {
         if (body.lastOrNull()?.text?.let(::isFenceClosingLine) == true) {
             body.removeAt(body.lastIndex)
@@ -363,16 +396,28 @@ private class MarkdownNotesParser {
         val plainBuilder = StringBuilder()
         val linkSpans = mutableListOf<RichLinkSpan>()
 
+        var fenceLine = 0
         keptLines.forEachIndexed { index, entry ->
             val lineStart = plainBuilder.length
             when (entry.kind) {
-                BodyLineKind.FENCE_BODY -> plainBuilder.append(entry.text)
-                BodyLineKind.FENCE_OPENER -> plainBuilder.append(unescapedBackslashes(entry.text))
+                BodyLineKind.FENCE_BODY, BodyLineKind.FENCE_OPENER -> {
+                    val text = if (entry.kind == BodyLineKind.FENCE_OPENER) {
+                        unescapedBackslashes(entry.text)
+                    } else {
+                        entry.text
+                    }
+                    plainBuilder.append(text)
+                    fenceLinks[fenceLine++]?.forEach { span ->
+                        if (span.end <= text.length) {
+                            linkSpans += span.copy(start = lineStart + span.start, end = lineStart + span.end)
+                        }
+                    }
+                }
                 BodyLineKind.PLAIN -> {
                     val (parsedText, lineLinks) = if (legacyExport) {
                         unescapedBackslashes(entry.text) to emptyList()
                     } else {
-                        parseMarkdownLinksInLine(entry.text)
+                        parseMarkdownLinksInLine(entry.text, currentExport)
                     }
                     plainBuilder.append(parsedText)
                     lineLinks.forEach { link ->
@@ -399,10 +444,14 @@ private class MarkdownNotesParser {
         if (note.isBackupWorthy()) notes += note
         title = null
         body.clear()
+        fenceLinks.clear()
     }
 }
 
-private fun parseMarkdownLinksInLine(line: String): Pair<String, List<RichLinkSpan>> {
+private fun parseMarkdownLinksInLine(
+    line: String,
+    escapedDestinations: Boolean
+): Pair<String, List<RichLinkSpan>> {
     if (!line.contains("](")) return unescapeMarkdownText(line) to emptyList()
 
     val out = StringBuilder()
@@ -416,11 +465,11 @@ private fun parseMarkdownLinksInLine(line: String): Pair<String, List<RichLinkSp
                 closeBracket + 1 < line.length &&
                 line[closeBracket + 1] == '('
             ) {
-                val closeParen = findClosingParen(line, closeBracket + 2)
+                val closeParen = findClosingParen(line, closeBracket + 2, escapedDestinations)
                 if (closeParen > closeBracket + 2) {
                     val rawLabel = line.substring(i + 1, closeBracket)
                     val rawUrl = line.substring(closeBracket + 2, closeParen)
-                    val safeUrl = RichTextCodec.sanitizeLinkUrl(rawUrl)
+                    val safeUrl = parseLinkDestination(rawUrl, escapedDestinations)
                     val cleanLabel = unescapeMarkdownText(rawLabel)
                     if (safeUrl != null && cleanLabel.isNotEmpty()) {
                         if (i > plainStart) {
@@ -458,10 +507,22 @@ private fun findClosingBracket(line: String, startIndex: Int): Int {
     return -1
 }
 
-private fun findClosingParen(line: String, startIndex: Int): Int {
+private val URL_ESCAPE_CHARS = setOf('\\', '(', ')')
+private val URL_ESCAPE = Regex("""\\([\\()])""")
+
+private fun parseLinkDestination(rawUrl: String, escapedDestinations: Boolean): String? {
+    val url = if (escapedDestinations) URL_ESCAPE.replace(rawUrl) { it.groupValues[1] } else rawUrl
+    return RichTextCodec.sanitizeLinkUrl(url)
+}
+
+private fun findClosingParen(line: String, startIndex: Int, escapedDestinations: Boolean = false): Int {
     var depth = 1
     var idx = startIndex
     while (idx < line.length) {
+        if (escapedDestinations && line[idx] == '\\' && line.getOrNull(idx + 1) in URL_ESCAPE_CHARS) {
+            idx += 2
+            continue
+        }
         when (line[idx]) {
             '(' -> depth++
             ')' -> {

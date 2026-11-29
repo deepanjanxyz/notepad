@@ -40,11 +40,11 @@ object DrawingSerializer {
 
     fun combine(drawingPart: String, textPart: String): String {
         val cleanDrawing = drawingPart.trim()
-        val cleanText = textPart.trim()
+        // The body can contain formatting offsets relative to its original text.
         return when {
-            cleanDrawing.isEmpty() -> cleanText
-            cleanText.isEmpty() -> cleanDrawing
-            else -> "$cleanDrawing$TEXT_SEPARATOR$cleanText"
+            textPart.isBlank() -> cleanDrawing
+            cleanDrawing.isEmpty() -> textPart
+            else -> "$cleanDrawing$TEXT_SEPARATOR$textPart"
         }
     }
 

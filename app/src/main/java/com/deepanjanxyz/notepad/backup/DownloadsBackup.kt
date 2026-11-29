@@ -8,8 +8,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 private const val MILLIS_PER_SECOND = 1000L
@@ -121,7 +125,7 @@ object DownloadsBackup {
      * lists: a zip export has to see an earlier zip to avoid taking its name, and
      * a name the listing drops would be a name it writes over.
      */
-    private fun storedNames(context: Context): List<String> = when {
+    internal fun storedNames(context: Context): List<String> = when {
         BackupFolder.hasAccess(context) -> BackupFolder.childrenOrThrow(context).map { it.name }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> allEntryNames(context)
         else -> legacyDir().let { directory ->
@@ -208,6 +212,81 @@ object DownloadsBackup {
         } else {
             legacyFile(name).writeBytes(bytes)
         }
+    }
+
+    /** Creates a fresh file, returning false only when the requested name is taken. */
+    internal fun tryCreateBytes(context: Context, bytes: ByteArray, name: String, mimeType: String): Boolean =
+        when {
+            BackupFolder.hasAccess(context) -> {
+                val uri = BackupFolder.create(context, name, mimeType)
+                if (uri == null) {
+                    nameCollisionOrThrow(context, name)
+                } else {
+                    var written = false
+                    try {
+                        BackupFolder.writeBytes(context, uri, bytes)
+                        written = true
+                    } finally {
+                        if (!written) BackupFolder.delete(context, uri)
+                    }
+                    true
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> createBytesViaMediaStore(context, bytes, name, mimeType)
+            else -> createLegacyBytes(bytes, name)
+        }
+
+    private fun createLegacyBytes(bytes: ByteArray, name: String): Boolean {
+        val target = legacyFile(name)
+        target.parentFile?.mkdirs()
+        val descriptor = try {
+            Os.open(
+                target.path,
+                OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL,
+                OsConstants.S_IRUSR or OsConstants.S_IWUSR
+            )
+        } catch (error: ErrnoException) {
+            if (error.errno == OsConstants.EEXIST) return false
+            throw error
+        }
+        var written = false
+        try {
+            try {
+                FileOutputStream(descriptor).use { it.write(bytes) }
+            } finally {
+                Os.close(descriptor)
+            }
+            written = true
+        } finally {
+            if (!written) target.delete()
+        }
+        return true
+    }
+
+    private fun nameCollisionOrThrow(context: Context, name: String): Boolean {
+        if (exists(context, name)) return false
+        throw IOException("Could not create the file in Downloads")
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun createBytesViaMediaStore(context: Context, bytes: ByteArray, name: String, mimeType: String): Boolean {
+        val resolver = context.contentResolver
+        val created = insertPendingFile(resolver, MediaStore.Downloads.EXTERNAL_CONTENT_URI, name, mimeType)
+            ?: return nameCollisionOrThrow(context, name)
+        var keep = false
+        try {
+            if (displayName(resolver, created) == name) {
+                writeBytesTo(resolver, created, bytes)
+                val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                if (resolver.update(created, published, null, null) != 1) {
+                    throw IOException("Could not publish the file in Downloads")
+                }
+                keep = displayName(resolver, created) == name
+            }
+        } finally {
+            if (!keep) runCatching { resolver.delete(created, null, null) }
+        }
+        return keep || nameCollisionOrThrow(context, name)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

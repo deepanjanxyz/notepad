@@ -132,7 +132,6 @@ import com.deepanjanxyz.notepad.ui.theme.PrimaryDark
 import com.deepanjanxyz.notepad.worker.NoteReminderScheduler
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -235,7 +234,6 @@ fun NoteEditorScreen(
     var linkDialogState by remember { mutableStateOf<EditorLinkDialogState?>(null) }
     var lastSavedSnapshot by remember { mutableStateOf<String?>(null) }
     val saveMutex = remember { Mutex() }
-    var activeSaveJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(noteId) {
         if (noteId > 0L) {
@@ -567,75 +565,73 @@ fun NoteEditorScreen(
         noteReminderTime?.toString().orEmpty()
     ).joinToString("\u0001")
 
-    fun launchSerializedSave(): Job? {
-        if (isDeleting || !isLoaded) return null
-        val effectiveText = effectiveContent()
-        val hasSomethingToSave = title.isNotBlank() || effectiveText.isNotBlank() ||
+    // Call with saveMutex held so reading editor state and writing its snapshot stay ordered.
+    suspend fun saveCurrentRevision(allowEmpty: Boolean = false) {
+        val latestEffective = effectiveContent()
+        val latestHasContent = title.isNotBlank() || latestEffective.isNotBlank() ||
             drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null
-        if (!hasSomethingToSave) return null
+        if (!latestHasContent && !allowEmpty) return
 
-        val job = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        val targetId = currentNoteId
+        val noteTitle = title
+        val combined = getCombinedContent(latestEffective)
+        val noteColorIndex = colorIndex
+        val noteTags = tags
+        val noteIsPinned = isPinned
+        val noteInArchive = inArchive
+        val noteReminderTime = reminderTime
+
+        val snapshot = buildSnapshotFor(
+            id = targetId,
+            noteTitle = noteTitle,
+            combinedContent = combined,
+            noteColorIndex = noteColorIndex,
+            noteTags = noteTags,
+            noteIsPinned = noteIsPinned,
+            noteInArchive = noteInArchive,
+            noteReminderTime = noteReminderTime
+        )
+        if (snapshot == lastSavedSnapshot) return
+
+        val savedId = onSaveNote(
+            targetId,
+            noteTitle,
+            combined,
+            noteColorIndex,
+            noteTags,
+            noteIsPinned,
+            noteInArchive,
+            noteReminderTime
+        )
+        val resolvedId = if (targetId <= 0L && savedId > 0L) {
+            currentNoteId = savedId
+            savedId
+        } else {
+            targetId
+        }
+        editedAtMillis = System.currentTimeMillis()
+        lastSavedSnapshot = buildSnapshotFor(
+            id = resolvedId,
+            noteTitle = noteTitle,
+            combinedContent = combined,
+            noteColorIndex = noteColorIndex,
+            noteTags = noteTags,
+            noteIsPinned = noteIsPinned,
+            noteInArchive = noteInArchive,
+            noteReminderTime = noteReminderTime
+        )
+    }
+
+    fun launchSerializedSave() {
+        if (isDeleting || !isLoaded) return
+
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) {
                 saveMutex.withLock {
-                    if (isDeleting) return@withLock
-                    val latestEffective = effectiveContent()
-                    val latestHasContent = title.isNotBlank() || latestEffective.isNotBlank() ||
-                        drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null
-                    if (!latestHasContent) return@withLock
-
-                    val targetId = currentNoteId
-                    val noteTitle = title
-                    val combined = getCombinedContent(latestEffective)
-                    val noteColorIndex = colorIndex
-                    val noteTags = tags
-                    val noteIsPinned = isPinned
-                    val noteInArchive = inArchive
-                    val noteReminderTime = reminderTime
-
-                    val snapshot = buildSnapshotFor(
-                        id = targetId,
-                        noteTitle = noteTitle,
-                        combinedContent = combined,
-                        noteColorIndex = noteColorIndex,
-                        noteTags = noteTags,
-                        noteIsPinned = noteIsPinned,
-                        noteInArchive = noteInArchive,
-                        noteReminderTime = noteReminderTime
-                    )
-                    if (snapshot == lastSavedSnapshot) return@withLock
-
-                    val savedId = onSaveNote(
-                        targetId,
-                        noteTitle,
-                        combined,
-                        noteColorIndex,
-                        noteTags,
-                        noteIsPinned,
-                        noteInArchive,
-                        noteReminderTime
-                    )
-                    val resolvedId = if (targetId <= 0L && savedId > 0L) {
-                        currentNoteId = savedId
-                        savedId
-                    } else {
-                        targetId
-                    }
-                    editedAtMillis = System.currentTimeMillis()
-                    lastSavedSnapshot = buildSnapshotFor(
-                        id = resolvedId,
-                        noteTitle = noteTitle,
-                        combinedContent = combined,
-                        noteColorIndex = noteColorIndex,
-                        noteTags = noteTags,
-                        noteIsPinned = noteIsPinned,
-                        noteInArchive = noteInArchive,
-                        noteReminderTime = noteReminderTime
-                    )
+                    if (!isDeleting) saveCurrentRevision()
                 }
             }
         }
-        activeSaveJob = job
-        return job
     }
 
     LaunchedEffect(
@@ -1295,6 +1291,7 @@ fun NoteEditorScreen(
                 onTogglePin = { isPinned = !isPinned },
                 onArchive = {
                     inArchive = true
+                    isPinned = false
                     forceSave()
                     val existingId = currentNoteId
                     val hasContent = title.isNotBlank() || effectiveContent().isNotBlank() ||
@@ -1850,10 +1847,12 @@ fun NoteEditorScreen(
                     coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
                             withContext(NonCancellable) {
-                                activeSaveJob?.join()
-                                val idToTrash = currentNoteId
-                                if (idToTrash > 0L) {
-                                    onMoveToTrash(idToTrash)
+                                saveMutex.withLock {
+                                    val idToTrash = currentNoteId
+                                    if (idToTrash > 0L) {
+                                        if (isLoaded) saveCurrentRevision(allowEmpty = true)
+                                        onMoveToTrash(idToTrash)
+                                    }
                                 }
                             }
                             runCatching { moreSheetState.hide() }

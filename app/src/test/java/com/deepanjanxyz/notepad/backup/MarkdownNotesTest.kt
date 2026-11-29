@@ -203,14 +203,14 @@ class MarkdownNotesTest {
             text = "Visit Kotlin and Android [v2] today\n[ ] Read Guide",
             linkSpans = listOf(
                 RichLinkSpan(6, 12, "https://kotlinlang.org"),
-                RichLinkSpan(17, 29, "https://developer.android.com/(v2)"),
+                RichLinkSpan(17, 29, "https://developer.android.com/(v2)%28literal%29)"),
                 RichLinkSpan(45, 50, "https://example.com/guide")
             )
         )
         val markdown = buildMarkdownNotes(listOf(Note(title = "Links", content = RichTextCodec.encode(doc))))
 
         assertTrue(markdown.contains("[Kotlin](https://kotlinlang.org)"))
-        assertTrue(markdown.contains("[Android \\[v2\\]](https://developer.android.com/%28v2%29)"))
+        assertTrue(markdown.contains("[Android \\[v2\\]](https://developer.android.com/\\(v2\\)%28literal%29\\))"))
         assertTrue(markdown.contains("[ ] Read [Guide](https://example.com/guide)"))
         assertFalse(markdown.contains("RICH_STYLES_V1"))
 
@@ -220,7 +220,7 @@ class MarkdownNotesTest {
         assertEquals(
             listOf(
                 RichLinkSpan(6, 12, "https://kotlinlang.org"),
-                RichLinkSpan(17, 29, "https://developer.android.com/%28v2%29"),
+                RichLinkSpan(17, 29, "https://developer.android.com/(v2)%28literal%29)"),
                 RichLinkSpan(45, 50, "https://example.com/guide")
             ),
             restoredDoc.linkSpans
@@ -358,4 +358,45 @@ class MarkdownNotesTest {
         assertEquals(content, restoredDoc.text)
         assertTrue(restoredDoc.linkSpans.isEmpty())
     }
+    @Test
+    fun versionTwoExportPreservesPreviouslyEncodedUrl() {
+        val markdown = "# Elite Memo Pro notes\n\n<!-- elite-memo-pro-markdown: 2 -->\n\n" +
+            "## Docs\n\n[link](https://example.com/%28encoded%29)"
+        val restored = RichTextCodec.decode(parseMarkdownNotes(markdown).single().content)
+
+        assertEquals("link", restored.text)
+        assertEquals(listOf(RichLinkSpan(0, 4, "https://example.com/%28encoded%29")), restored.linkSpans)
+    }
+
+    @Test
+    fun fencedLinksRoundTripWithoutChangingCodeMarkup() {
+        val text = "Before\n~~~ docs\n[example](literal)\n~~~\nAfter\n```\ncode"
+        val doc = RichTextDocument(
+            text = text,
+            linkSpans = listOf(
+                RichLinkSpan(text.indexOf("docs"), text.indexOf("docs") + 4, "https://example.com/open"),
+                RichLinkSpan(text.indexOf("example"), text.indexOf("example") + 7, "https://example.com/a)%29"),
+                RichLinkSpan(text.lastIndexOf("code"), text.length, "https://example.com/code")
+            )
+        )
+        val markdown = buildMarkdownNotes(listOf(Note(title = "Code", content = RichTextCodec.encode(doc))))
+
+        assertTrue(markdown.contains("~~~ docs\n[example](literal)\n~~~"))
+        assertTrue(markdown.contains("```\ncode\n```\n"))
+        assertEquals(doc, RichTextCodec.decode(parseMarkdownNotes(markdown).single().content))
+    }
+
+    @Test
+    fun literalNestedLinkInDestinationDoesNotBecomeRichLink() {
+        val text = "[outer](https://example.com/[inner](https://example.org)) Genuine"
+        val doc = RichTextDocument(
+            text = text,
+            linkSpans = listOf(RichLinkSpan(text.indexOf("Genuine"), text.length, "https://example.net"))
+        )
+        val markdown = buildMarkdownNotes(listOf(Note(title = "Nested", content = RichTextCodec.encode(doc))))
+
+        assertTrue(markdown.contains("/\\[inner\\]("))
+        assertEquals(doc, RichTextCodec.decode(parseMarkdownNotes(markdown).single().content))
+    }
+
 }

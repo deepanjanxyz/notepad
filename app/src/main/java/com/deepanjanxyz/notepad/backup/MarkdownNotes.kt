@@ -219,7 +219,9 @@ private fun escapedWithLinks(line: String, links: List<RichLinkSpan>): String {
     var cursor = 0
     links.sortedBy { it.start }.forEach { link ->
         if (link.start > cursor) {
-            out.append(escapePlainSlice(line.substring(cursor, link.start), beforeRichLink = true))
+            val plain = line.substring(cursor, link.start)
+            out.append(escapePlainSlice(plain, beforeRichLink = true).removeSuffix("!"))
+            if (plain.endsWith('!')) out.append("\\!")
         }
         val label = line.substring(link.start, link.end)
             .replace(ESCAPE, ESCAPE + ESCAPE)
@@ -473,7 +475,7 @@ private fun parseMarkdownLinksInLine(
                     val cleanLabel = unescapeMarkdownText(rawLabel)
                     if (safeUrl != null && cleanLabel.isNotEmpty()) {
                         if (i > plainStart) {
-                            out.append(unescapeMarkdownText(line.substring(plainStart, i)))
+                            out.append(unescapeMarkdownText(line.substring(plainStart, i), beforeRichLink = true))
                         }
                         val linkStart = out.length
                         out.append(cleanLabel)
@@ -546,7 +548,7 @@ private fun hasEvenPrecedingBackslashes(s: String, idx: Int): Boolean {
     return backslashes % 2 == 0
 }
 
-private fun unescapeMarkdownText(rawText: String): String {
+private fun unescapeMarkdownText(rawText: String, beforeRichLink: Boolean = false): String {
     if (!rawText.contains('\\')) return rawText
     val out = StringBuilder(rawText.length)
     var i = 0
@@ -554,7 +556,8 @@ private fun unescapeMarkdownText(rawText: String): String {
         val c = rawText[i]
         if (c == '\\' && i + 1 < rawText.length) {
             val next = rawText[i + 1]
-            if (next == '\\' || next == '[' || next == ']') {
+            val escapedImageMarker = beforeRichLink && next == '!' && i + 2 == rawText.length
+            if (next in "\\[]" || escapedImageMarker) {
                 out.append(next)
                 i += 2
                 continue

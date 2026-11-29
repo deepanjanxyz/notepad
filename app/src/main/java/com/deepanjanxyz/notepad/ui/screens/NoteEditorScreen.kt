@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +35,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -76,6 +80,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -134,6 +139,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -172,7 +178,7 @@ private data class LineFindMatch(
  * flow behind them - would not make any of it simpler.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun NoteEditorScreen(
     noteId: Long,
@@ -226,6 +232,7 @@ fun NoteEditorScreen(
     var segments by remember { mutableStateOf(listOf<NoteSegment>()) }
     var segmentInlineSpans by remember { mutableStateOf<List<List<RichInlineSpan>>>(emptyList()) }
     var segmentLinkSpans by remember { mutableStateOf<List<List<RichLinkSpan>>>(emptyList()) }
+    val newItemState = rememberTextFieldState()
     var newItemText by remember { mutableStateOf("") }
     var newItemSpans by remember { mutableStateOf<List<RichInlineSpan>>(emptyList()) }
     var newItemLinkSpans by remember { mutableStateOf<List<RichLinkSpan>>(emptyList()) }
@@ -278,29 +285,25 @@ fun NoteEditorScreen(
         isLoaded = true
     }
 
+    fun syncPlainBody() {
+        val liveText = bodyTextFieldState.text.toString()
+        if (liveText == richDoc.text) return
+        val selection = bodyTextFieldState.selection
+        richDoc = RichTextCodec.adjustForTextEdit(richDoc, liveText, selection.end, activeTypingKinds)
+        lastPlainSelection = selection
+    }
+
     LaunchedEffect(bodyTextFieldState) {
         snapshotFlow { bodyTextFieldState.text.toString() to bodyTextFieldState.selection }
-            .collect { (liveText, liveSelection) ->
+            .collect {
                 if (isLoaded && !editorFormat.isLinesMode) {
-                    if (liveText != richDoc.text) {
-                        richDoc = RichTextCodec.adjustForTextEdit(
-                            oldDoc = richDoc,
-                            newText = liveText,
-                            cursorAfterEdit = liveSelection.end,
-                            activeTypingKinds = activeTypingKinds
+                    syncPlainBody()
+                    val selection = bodyTextFieldState.selection
+                    if (selection != lastPlainSelection) {
+                        activeTypingKinds = RichTextCodec.inlineKindsCoveringSelection(
+                            richDoc, selection.start, selection.end
                         )
-                        lastPlainSelection = liveSelection
-                    } else if (liveSelection != lastPlainSelection) {
-                        activeTypingKinds = if (liveSelection.collapsed) {
-                            RichTextCodec.inlineKindsAtCursor(richDoc, liveSelection.start)
-                        } else {
-                            RichTextCodec.inlineKindsCoveringSelection(
-                                richDoc,
-                                liveSelection.start,
-                                liveSelection.end
-                            )
-                        }
-                        lastPlainSelection = liveSelection
+                        lastPlainSelection = selection
                     }
                 }
             }
@@ -311,7 +314,7 @@ fun NoteEditorScreen(
         newSegments: List<NoteSegment>,
         newSpans: List<List<RichInlineSpan>>,
         newLinks: List<List<RichLinkSpan>> = segmentLinkSpans,
-        blockSpans: List<RichBlockSpan> = emptyList()
+        blockSpans: List<RichBlockSpan> = richDoc.blockSpans
     ) {
         segments = newSegments
         segmentInlineSpans = newSpans
@@ -334,7 +337,16 @@ fun NoteEditorScreen(
             index -> null
             else -> if (currentFocus > index) currentFocus - 1 else currentFocus
         }
-        updateSegmentsWithSpans(renumberNumberedSegments(updatedSegments), updatedSpans, updatedLinks)
+        val updatedBlocks = richDoc.blockSpans.mapNotNull { span ->
+            when {
+                span.lineIndex == index -> null
+                span.lineIndex > index -> span.copy(lineIndex = span.lineIndex - 1)
+                else -> span
+            }
+        }
+        updateSegmentsWithSpans(
+            renumberNumberedSegments(updatedSegments), updatedSpans, updatedLinks, updatedBlocks
+        )
     }
 
     /** Flips one task, leaving every other line and all inline formatting untouched. */
@@ -408,7 +420,12 @@ fun NoteEditorScreen(
             while (size < segments.size) add(emptyList())
             add(index + 1, emptyList())
         }
-        updateSegmentsWithSpans(renumberNumberedSegments(updatedSegments), updatedSpans, updatedLinks)
+        val updatedBlocks = richDoc.blockSpans.map { span ->
+            if (span.lineIndex > index) span.copy(lineIndex = span.lineIndex + 1) else span
+        }
+        updateSegmentsWithSpans(
+            renumberNumberedSegments(updatedSegments), updatedSpans, updatedLinks, updatedBlocks
+        )
     }
 
     fun trimLeadingSpans(raw: String, spans: List<RichInlineSpan>): Pair<String, List<RichInlineSpan>> {
@@ -435,8 +452,29 @@ fun NoteEditorScreen(
         return RichTextCodec.normalizeLinkSpans(adjusted, trimmed.length)
     }
 
+    fun syncNewItem() {
+        val liveText = newItemState.text.toString()
+        if (liveText == newItemText) return
+        val cursor = newItemState.selection.end
+        newItemSpans = RichTextCodec.adjustLocalSpansForEdit(
+            newItemSpans, newItemText, liveText, cursor, activeTypingKinds
+        )
+        newItemLinkSpans = RichTextCodec.adjustLocalLinkSpansForEdit(
+            newItemLinkSpans, newItemText, liveText, cursor
+        )
+        newItemText = liveText
+    }
+
+    fun clearNewItem() {
+        newItemText = ""
+        newItemSpans = emptyList()
+        newItemLinkSpans = emptyList()
+        newItemState.setTextAndPlaceCursorAtEnd("")
+    }
+
     /** Appends the line typed into the add row, preserving any inline formatting on it. */
     fun addItem() {
+        syncNewItem()
         val (trimmed, trimmedSpans) = trimLeadingSpans(newItemText, newItemSpans)
         if (trimmed.isBlank()) return
         val trimmedLinks = trimLeadingLinkSpans(newItemText, newItemLinkSpans)
@@ -449,9 +487,7 @@ fun NoteEditorScreen(
             while (size < segments.size) add(emptyList())
             add(trimmedLinks)
         }
-        newItemText = ""
-        newItemSpans = emptyList()
-        newItemLinkSpans = emptyList()
+        clearNewItem()
         updateSegmentsWithSpans(renumberNumberedSegments(appended), appendedSpans, appendedLinks)
     }
 
@@ -462,10 +498,12 @@ fun NoteEditorScreen(
         val sourceSpans: List<List<RichInlineSpan>>
         val sourceLinks: List<List<RichLinkSpan>>
         if (!editorFormat.isLinesMode) {
+            syncPlainBody()
             sourceSegments = parseNoteSegments(richDoc.text)
             sourceSpans = RichTextCodec.extractSegmentInlineSpans(richDoc)
             sourceLinks = RichTextCodec.extractSegmentLinkSpans(richDoc)
         } else {
+            syncNewItem()
             sourceSegments = segments
             sourceSpans = segmentInlineSpans
             sourceLinks = segmentLinkSpans
@@ -476,14 +514,12 @@ fun NoteEditorScreen(
         val combinedSegments: List<NoteSegment>
         val combinedSpans: List<List<RichInlineSpan>>
         val combinedLinks: List<List<RichLinkSpan>>
+        if (format == EditorFormat.PlainText || draft.isNotEmpty()) clearNewItem()
         if (draft.isEmpty()) {
             combinedSegments = sourceSegments
             combinedSpans = sourceSpans
             combinedLinks = sourceLinks
         } else {
-            newItemText = ""
-            newItemSpans = emptyList()
-            newItemLinkSpans = emptyList()
             combinedSegments = renumberNumberedSegments(sourceSegments + editorFormat.asSegment(draft))
             combinedSpans = sourceSpans.toMutableList().apply {
                 while (size < sourceSegments.size) add(emptyList())
@@ -522,7 +558,11 @@ fun NoteEditorScreen(
 
     /** The serialized body (text plus any encoded formatting spans), add-row draft included. */
     fun effectiveContent(): String {
-        if (!editorFormat.isLinesMode) return RichTextCodec.encode(richDoc)
+        if (!editorFormat.isLinesMode) {
+            syncPlainBody()
+            return RichTextCodec.encode(richDoc)
+        }
+        syncNewItem()
         if (newItemText.isBlank()) return RichTextCodec.encode(richDoc)
 
         val (trimmed, trimmedSpans) = trimLeadingSpans(newItemText, newItemSpans)
@@ -540,6 +580,7 @@ fun NoteEditorScreen(
             RichTextCodec.assembleFromSegments(
                 segments = pendingSegments,
                 perSegmentSpans = pendingSpans,
+                blockSpans = richDoc.blockSpans,
                 perSegmentLinkSpans = pendingLinks
             )
         )
@@ -629,6 +670,21 @@ fun NoteEditorScreen(
             withContext(NonCancellable) {
                 saveMutex.withLock {
                     if (!isDeleting) saveCurrentRevision()
+                }
+            }
+        }
+    }
+
+    fun clearReminder() {
+        reminderTime = null
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                saveMutex.withLock {
+                    val idToClear = currentNoteId
+                    if (idToClear > 0L) {
+                        onClearReminder(idToClear)
+                        lastSavedSnapshot = null
+                    }
                 }
             }
         }
@@ -990,6 +1046,7 @@ fun NoteEditorScreen(
                 displayText = displayText
             )
             newItemText = updated.text
+            newItemState.setTextAndPlaceCursorAtEnd(updated.text)
             newItemSpans = updated.inlineSpans
             newItemLinkSpans = updated.linkSpans
             focusedSegmentIndex = NEW_LINE_FOCUS_INDEX
@@ -1061,17 +1118,8 @@ fun NoteEditorScreen(
         }
     }
 
-    fun removeCurrentActiveLink() {
-        if (!editorFormat.isLinesMode) {
-            val sel = bodyTextFieldState.selection
-            removeLinkAtTarget(null, sel.start, sel.end)
-        } else {
-            removeLinkAtTarget(
-                focusedSegmentIndex,
-                focusedSegmentSelection.start,
-                focusedSegmentSelection.end
-            )
-        }
+    fun removeCurrentActiveLink(targetSegmentIndex: Int?, link: RichLinkSpan) {
+        removeLinkAtTarget(targetSegmentIndex, link.start, link.end)
     }
 
     fun toggleInlineFormatting(kind: RichInlineKind) {
@@ -1233,13 +1281,24 @@ fun NoteEditorScreen(
         lastPlainSelection = bodyTextFieldState.selection
     }
 
-    fun jumpToMatch(index: Int) {
-        val count = if (editorFormat.isLinesMode) lineMatches.size else matchRanges.size
-        if (index !in 0 until count) return
-        activeMatchIndex = index
-        activeMatchJumpToken++
-        if (!editorFormat.isLinesMode) {
-            val range = matchRanges[index]
+    val plainBodyBringIntoView = remember { BringIntoViewRequester() }
+    var plainBodyLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var plainMatchToReveal by remember { mutableStateOf<IntRange?>(null) }
+
+    LaunchedEffect(activeMatchJumpToken, plainMatchToReveal, editorFormat) {
+        val range = plainMatchToReveal ?: return@LaunchedEffect
+        if (editorFormat.isLinesMode) return@LaunchedEffect
+        val text = bodyTextFieldState.text.toString()
+        if (range.first !in text.indices) return@LaunchedEffect
+        val layout = snapshotFlow { plainBodyLayout }
+            .first { it?.layoutInput?.text?.text == text } ?: return@LaunchedEffect
+        plainBodyBringIntoView.bringIntoView(layout.getCursorRect(range.first))
+        plainMatchToReveal = null
+    }
+
+    fun revealPlainMatch(range: IntRange?) {
+        plainMatchToReveal = range
+        if (range != null) {
             bodyTextFieldState.edit {
                 selection = TextRange(
                     range.first.coerceIn(0, length),
@@ -1247,6 +1306,14 @@ fun NoteEditorScreen(
                 )
             }
         }
+    }
+
+    fun jumpToMatch(index: Int) {
+        val count = if (editorFormat.isLinesMode) lineMatches.size else matchRanges.size
+        if (index !in 0 until count) return
+        activeMatchIndex = index
+        activeMatchJumpToken++
+        if (!editorFormat.isLinesMode) revealPlainMatch(matchRanges[index])
     }
 
     val copiedMessage = stringResource(R.string.editor_note_copied)
@@ -1329,6 +1396,10 @@ fun NoteEditorScreen(
                         findQuery = it
                         activeMatchIndex = 0
                         activeMatchJumpToken++
+                        if (!editorFormat.isLinesMode) {
+                            syncPlainBody()
+                            revealPlainMatch(findMatchRanges(richDoc.text, it).firstOrNull())
+                        }
                     },
                     onPreviousMatch = {
                         if (matchCount > 0) {
@@ -1349,6 +1420,7 @@ fun NoteEditorScreen(
                     onClose = {
                         showFindBar = false
                         findQuery = ""
+                        plainMatchToReveal = null
                         activeMatchIndex = 0
                     }
                 )
@@ -1448,13 +1520,7 @@ fun NoteEditorScreen(
                                 },
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .clickable {
-                                        reminderTime = null
-                                        val idToClear = currentNoteId
-                                        if (idToClear > 0L) {
-                                            coroutineScope.launch { onClearReminder(idToClear) }
-                                        }
-                                    }
+                                    .clickable { clearReminder() }
                                     .testTag("remove_reminder_icon")
                             )
                         }
@@ -1499,6 +1565,7 @@ fun NoteEditorScreen(
                         segmentInlineSpans = segmentInlineSpans,
                         segmentLinkSpans = segmentLinkSpans,
                         newItemText = newItemText,
+                        newItemState = newItemState,
                         newItemSpans = newItemSpans,
                         newItemLinkSpans = newItemLinkSpans,
                         newItemFormat = editorFormat,
@@ -1509,28 +1576,11 @@ fun NoteEditorScreen(
                         activeMatchRange = activeLineMatch?.range,
                         activeMatchJumpToken = activeMatchJumpToken,
                         newLineFocusIndex = NEW_LINE_FOCUS_INDEX,
-                        onNewItemTextChange = { updatedText, cursorOffset ->
-                            val oldText = newItemText
-                            if (oldText != updatedText) {
-                                newItemSpans = RichTextCodec.adjustLocalSpansForEdit(
-                                    oldSpans = newItemSpans,
-                                    oldText = oldText,
-                                    newText = updatedText,
-                                    cursorAfterEdit = cursorOffset,
-                                    activeTypingKinds = activeTypingKinds
-                                )
-                                newItemLinkSpans = RichTextCodec.adjustLocalLinkSpansForEdit(
-                                    oldLinks = newItemLinkSpans,
-                                    oldText = oldText,
-                                    newText = updatedText,
-                                    cursorAfterEdit = cursorOffset
-                                )
-                                newItemText = updatedText
-                            }
-                        },
-                        onNewItemSelectionChange = { sel ->
-                            if (focusedSegmentIndex == NEW_LINE_FOCUS_INDEX) {
-                                focusedSegmentSelection = sel
+                        onNewItemTextChange = { syncNewItem() },
+                        onNewItemSelectionChange = { liveText, sel ->
+                            // The selection can arrive before the edit that determines its formatting.
+                            if (focusedSegmentIndex == NEW_LINE_FOCUS_INDEX) focusedSegmentSelection = sel
+                            if (focusedSegmentIndex == NEW_LINE_FOCUS_INDEX && liveText == newItemText) {
                                 activeTypingKinds = if (sel.collapsed) {
                                     RichTextCodec.inlineKindsAtCursor(
                                         RichTextDocument(newItemText, newItemSpans),
@@ -1566,10 +1616,10 @@ fun NoteEditorScreen(
                         onSegmentTextChange = { index, text, cursorOffset ->
                             setSegmentText(index, text, cursorOffset)
                         },
-                        onSegmentSelectionChange = { index, sel ->
-                            if (focusedSegmentIndex == index) {
-                                focusedSegmentSelection = sel
-                                val lineText = segments.getOrNull(index)?.lineText().orEmpty()
+                        onSegmentSelectionChange = { index, liveText, sel ->
+                            val lineText = segments.getOrNull(index)?.lineText()
+                            if (focusedSegmentIndex == index) focusedSegmentSelection = sel
+                            if (focusedSegmentIndex == index && lineText != null && liveText == lineText) {
                                 val lineSpans = segmentInlineSpans.getOrNull(index).orEmpty()
                                 val lineDoc = RichTextDocument(lineText, lineSpans)
                                 activeTypingKinds = if (sel.collapsed) {
@@ -1600,11 +1650,10 @@ fun NoteEditorScreen(
                         onAccentColor = onAccentColor
                     )
                 } else {
-                    StatefulBasicTextField(
-                        value = richDoc.text,
-                        onValueChange = {},
-                        externalState = bodyTextFieldState,
+                    BasicTextField(
+                        state = bodyTextFieldState,
                         outputTransformation = bodyOutputTransformation,
+                        onTextLayout = { getResult -> plainBodyLayout = getResult() },
                         lineLimits = TextFieldLineLimits.MultiLine(),
                         textStyle = TextStyle(
                             fontSize = 18.sp,
@@ -1630,6 +1679,7 @@ fun NoteEditorScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewRequester(plainBodyBringIntoView)
                             .testTag("note_content_input")
                     )
                 }
@@ -1732,6 +1782,7 @@ fun NoteEditorScreen(
                 }
 
                 val activeLink = currentActiveLink()
+                val linkSegmentIndex = focusedSegmentIndex.takeIf { editorFormat.isLinesMode }
                 AnimatedVisibility(visible = activeLink != null) {
                     activeLink?.let { link ->
                         ActiveLinkPill(
@@ -1741,7 +1792,7 @@ fun NoteEditorScreen(
                             hasCustomNoteColor = hasCustomColor,
                             onOpen = { openExternalUrl(link.url) },
                             onEdit = { openLinkDialog() },
-                            onRemove = { removeCurrentActiveLink() }
+                            onRemove = { removeCurrentActiveLink(linkSegmentIndex, link) }
                         )
                     }
                 }
@@ -1906,13 +1957,7 @@ fun NoteEditorScreen(
                 reminderTime = newMillis
                 launchSerializedSave()
             },
-            onClearReminder = {
-                reminderTime = null
-                val idToClear = currentNoteId
-                if (idToClear > 0L) {
-                    coroutineScope.launch { onClearReminder(idToClear) }
-                }
-            },
+            onClearReminder = { clearReminder() },
             onDismiss = { showReminderDialog = false }
         )
     }

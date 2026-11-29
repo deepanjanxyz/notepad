@@ -89,7 +89,7 @@ internal fun RowScope.LineItemText(
     accentColor: Color,
     outputTransformation: OutputTransformation?,
     onTextChange: (segmentIndex: Int, text: String, cursorOffset: Int) -> Unit,
-    onSelectionChange: (segmentIndex: Int, selection: TextRange) -> Unit,
+    onSelectionChange: (segmentIndex: Int, text: String, selection: TextRange) -> Unit,
     onFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
     onSplitSegment: (segmentIndex: Int) -> Unit
 ) {
@@ -98,8 +98,8 @@ internal fun RowScope.LineItemText(
     val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
 
     LaunchedEffect(itemState) {
-        snapshotFlow { itemState.selection }.collect { sel ->
-            currentOnSelectionChange(currentIndex, sel)
+        snapshotFlow { itemState.text.toString() to itemState.selection }.collect { (text, sel) ->
+            currentOnSelectionChange(currentIndex, text, sel)
         }
     }
 

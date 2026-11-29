@@ -749,19 +749,18 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         return saved
     }
 
-    fun setNoteReminder(noteId: Long, reminderTime: Long?) {
-        viewModelScope.launch {
-            noteUseCases.setNoteReminder(noteId, reminderTime)
-            val context = getApplication<Application>()
-            if (reminderTime != null) {
-                NoteReminderScheduler.scheduleReminder(
-                    context = context,
-                    noteId = noteId,
-                    triggerAtMillis = reminderTime
-                )
-            } else {
-                NoteReminderScheduler.cancelReminder(context, noteId)
-            }
+    /** Persists the reminder and updates its alarm before returning. */
+    suspend fun setNoteReminder(noteId: Long, reminderTime: Long?) {
+        noteUseCases.setNoteReminder(noteId, reminderTime)
+        val context = getApplication<Application>()
+        if (reminderTime != null) {
+            NoteReminderScheduler.scheduleReminder(
+                context = context,
+                noteId = noteId,
+                triggerAtMillis = reminderTime
+            )
+        } else {
+            NoteReminderScheduler.cancelReminder(context, noteId)
         }
     }
 

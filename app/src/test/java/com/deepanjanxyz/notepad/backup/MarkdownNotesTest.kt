@@ -303,6 +303,22 @@ class MarkdownNotesTest {
     }
 
     @Test
+    fun richLinkAfterLiteralBangExportsAsLinkAndRoundTrips() {
+        val doc = RichTextDocument(
+            text = "!docs and \\!help",
+            linkSpans = listOf(
+                RichLinkSpan(1, 5, "https://example.com/docs"),
+                RichLinkSpan(12, 16, "https://example.com/help")
+            )
+        )
+        val markdown = buildMarkdownNotes(listOf(Note(title = "Links", content = RichTextCodec.encode(doc))))
+
+        assertTrue(markdown.contains("\\![docs](https://example.com/docs)"))
+        assertTrue(markdown.contains("\\\\\\![help](https://example.com/help)"))
+        assertEquals(doc, RichTextCodec.decode(parseMarkdownNotes(markdown).single().content))
+    }
+
+    @Test
     fun literalLinkDestinationCrossingRichLinkKeepsItsTextAndRichLink() {
         val text = "[literal](https://example.com/docs) and [ ] task"
         val start = text.indexOf("docs")

@@ -14,7 +14,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.byValue
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
@@ -71,6 +71,7 @@ fun EditorLinesContent(
     segmentInlineSpans: List<List<RichInlineSpan>>,
     segmentLinkSpans: List<List<RichLinkSpan>>,
     newItemText: String,
+    newItemState: TextFieldState,
     newItemSpans: List<RichInlineSpan>,
     newItemLinkSpans: List<RichLinkSpan>,
     newItemFormat: EditorFormat,
@@ -81,13 +82,13 @@ fun EditorLinesContent(
     activeMatchRange: IntRange? = null,
     activeMatchJumpToken: Int = 0,
     newLineFocusIndex: Int = -1,
-    onNewItemTextChange: (String, Int) -> Unit,
-    onNewItemSelectionChange: (TextRange) -> Unit,
+    onNewItemTextChange: () -> Unit,
+    onNewItemSelectionChange: (String, TextRange) -> Unit,
     onNewItemFocusChange: (TextRange) -> Unit,
     onAddItem: () -> Unit,
     onToggleTask: (segmentIndex: Int) -> Unit,
     onSegmentTextChange: (segmentIndex: Int, text: String, cursorOffset: Int) -> Unit,
-    onSegmentSelectionChange: (segmentIndex: Int, selection: TextRange) -> Unit,
+    onSegmentSelectionChange: (segmentIndex: Int, text: String, selection: TextRange) -> Unit,
     onSegmentFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
     onSplitSegment: (segmentIndex: Int) -> Unit,
     onDeleteSegment: (segmentIndex: Int) -> Unit,
@@ -129,6 +130,7 @@ fun EditorLinesContent(
 
         NewLineRow(
             newItemText = newItemText,
+            newItemState = newItemState,
             newItemSpans = newItemSpans,
             newItemLinkSpans = newItemLinkSpans,
             newItemFormat = newItemFormat,
@@ -171,7 +173,7 @@ private fun EditorLine(
     onAccentColor: Color,
     onToggleTask: (segmentIndex: Int) -> Unit,
     onSegmentTextChange: (segmentIndex: Int, text: String, cursorOffset: Int) -> Unit,
-    onSegmentSelectionChange: (segmentIndex: Int, selection: TextRange) -> Unit,
+    onSegmentSelectionChange: (segmentIndex: Int, text: String, selection: TextRange) -> Unit,
     onSegmentFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
     onSplitSegment: (segmentIndex: Int) -> Unit,
     onDeleteSegment: (segmentIndex: Int) -> Unit
@@ -307,7 +309,7 @@ private fun EditorItemRow(
     textPlaceholder: Color,
     accentColor: Color,
     onSegmentTextChange: (segmentIndex: Int, text: String, cursorOffset: Int) -> Unit,
-    onSegmentSelectionChange: (segmentIndex: Int, selection: TextRange) -> Unit,
+    onSegmentSelectionChange: (segmentIndex: Int, text: String, selection: TextRange) -> Unit,
     onSegmentFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
     onSplitSegment: (segmentIndex: Int) -> Unit,
     onDeleteSegment: ((segmentIndex: Int) -> Unit)?
@@ -354,6 +356,7 @@ private fun EditorItemRow(
 @Composable
 private fun NewLineRow(
     newItemText: String,
+    newItemState: TextFieldState,
     newItemSpans: List<RichInlineSpan>,
     newItemLinkSpans: List<RichLinkSpan>,
     newItemFormat: EditorFormat,
@@ -363,8 +366,8 @@ private fun NewLineRow(
     activeMatchRange: IntRange?,
     findActiveColor: Color,
     activeMatchJumpToken: Int,
-    onNewItemTextChange: (String, Int) -> Unit,
-    onNewItemSelectionChange: (TextRange) -> Unit,
+    onNewItemTextChange: () -> Unit,
+    onNewItemSelectionChange: (String, TextRange) -> Unit,
     onNewItemFocusChange: (TextRange) -> Unit,
     onAddItem: () -> Unit,
     textPrimary: Color,
@@ -396,6 +399,7 @@ private fun NewLineRow(
         )
         NewLineField(
             newItemText = newItemText,
+            newItemState = newItemState,
             newItemSpans = newItemSpans,
             newItemLinkSpans = newItemLinkSpans,
             newItemFormat = newItemFormat,
@@ -458,6 +462,7 @@ private fun NewLineMarker(
 @Composable
 private fun RowScope.NewLineField(
     newItemText: String,
+    newItemState: TextFieldState,
     newItemSpans: List<RichInlineSpan>,
     newItemLinkSpans: List<RichLinkSpan>,
     newItemFormat: EditorFormat,
@@ -465,20 +470,19 @@ private fun RowScope.NewLineField(
     findHighlightColor: Color,
     activeMatchRange: IntRange?,
     findActiveColor: Color,
-    onNewItemTextChange: (String, Int) -> Unit,
-    onNewItemSelectionChange: (TextRange) -> Unit,
+    onNewItemTextChange: () -> Unit,
+    onNewItemSelectionChange: (String, TextRange) -> Unit,
     onNewItemFocusChange: (TextRange) -> Unit,
     onAddItem: () -> Unit,
     textPrimary: Color,
     textPlaceholder: Color,
     accentColor: Color
 ) {
-    val newItemState = rememberTextFieldState(initialText = newItemText)
     val currentOnSelectionChange by rememberUpdatedState(onNewItemSelectionChange)
 
     LaunchedEffect(newItemState) {
-        snapshotFlow { newItemState.selection }.collect { sel ->
-            currentOnSelectionChange(sel)
+        snapshotFlow { newItemState.text.toString() to newItemState.selection }.collect { (text, sel) ->
+            currentOnSelectionChange(text, sel)
         }
     }
 
@@ -506,7 +510,7 @@ private fun RowScope.NewLineField(
     StatefulBasicTextField(
         value = newItemText,
         externalState = newItemState,
-        onValueChange = { text -> onNewItemTextChange(text, newItemState.selection.end) },
+        onValueChange = { onNewItemTextChange() },
         lineLimits = TextFieldLineLimits.SingleLine,
         // Keep pasted multi-line text on one item so lines and span indices stay aligned.
         inputTransformation = InputTransformation.byValue { _, proposed ->

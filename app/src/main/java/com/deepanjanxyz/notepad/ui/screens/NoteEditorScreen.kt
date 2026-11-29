@@ -1046,7 +1046,12 @@ fun NoteEditorScreen(
                 displayText = displayText
             )
             newItemText = updated.text
-            newItemState.setTextAndPlaceCursorAtEnd(updated.text)
+            newItemState.edit {
+                if (toString() != updated.text) {
+                    replace(0, length, updated.text)
+                }
+                selection = TextRange(newCursor.coerceIn(0, updated.text.length))
+            }
             newItemSpans = updated.inlineSpans
             newItemLinkSpans = updated.linkSpans
             focusedSegmentIndex = NEW_LINE_FOCUS_INDEX

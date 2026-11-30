@@ -91,9 +91,6 @@ data class NotesUiState(
  * Kept as one class: these functions share the same repositories, the same
  * dispatcher and the same state, and the screens read that state as one object.
  */
-/** How many archived notes keep their pinned state for a later Undo. */
-private const val MAX_REMEMBERED_PINS = 64
-
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val noteUseCases: NoteUseCases = (application as NotepadApplication).container.noteUseCases
@@ -151,12 +148,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private var lastTrashedIds: List<Long> = emptyList()
     private var lastArchivedIds: List<Long> = emptyList()
 
-    // Archiving clears the pin, so Undo has to put it back per note, batch by batch. Bounded,
-    // because an archive that is never undone leaves nothing to remove its entry.
-    private val archivedPinnedIds = object : LinkedHashMap<Long, Boolean>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Boolean>?): Boolean =
-            size > MAX_REMEMBERED_PINS
-    }
+    // Archiving clears the pin, so Undo has to put it back per note, batch by batch.
+    private val archivedPins = ArchivedPinMemory()
 
     // One-shot result of the most recent import, surfaced to the Settings screen.
     private val _importOutcome = MutableStateFlow<ImportOutcome?>(null)
@@ -645,7 +638,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun rememberPinnedState(ids: List<Long>) {
-        rawActiveNotes.value.filter { it.id in ids }.forEach { archivedPinnedIds[it.id] = it.isPinned }
+        archivedPins.remember(rawActiveNotes.value.filter { it.id in ids }.map { it.id to it.isPinned })
+    }
+
+    /** Drops the remembered pin state once an archive's Undo is no longer offered. */
+    fun forgetArchivedPins(ids: List<Long>) {
+        archivedPins.forget(ids)
     }
 
     // Archive / Unarchive
@@ -676,8 +674,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (lastArchivedIds == ids) {
             lastArchivedIds = emptyList()
         }
-        val pinnedToRestore = ids.filter { archivedPinnedIds[it] == true }
-        ids.forEach { archivedPinnedIds.remove(it) }
+        val pinnedToRestore = archivedPins.pinnedToRestore(ids)
+        archivedPins.forget(ids)
         viewModelScope.launch {
             noteUseCases.archiveNote.restoreNotesFromArchive(ids)
             pinnedToRestore.forEach { id -> noteUseCases.togglePin(id, true) }

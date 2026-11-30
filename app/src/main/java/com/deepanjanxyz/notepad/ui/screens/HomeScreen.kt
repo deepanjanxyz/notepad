@@ -185,6 +185,7 @@ fun HomeScreen(
     onArchiveNote: (Long) -> Unit = {},
     onUndoMoveToTrash: (List<Long>) -> Unit,
     onUndoMoveToArchive: (List<Long>) -> Unit = {},
+    onArchiveUndoClosed: (List<Long>) -> Unit = {},
     onSortOptionChange: (NoteSortOption) -> Unit,
     onCommitCustomOrder: (List<Long>) -> Unit = {},
     onSetSelectedColor: (List<Long>, Int) -> Unit = { _, _ -> },
@@ -1016,6 +1017,8 @@ fun HomeScreen(
                         if (result == SnackbarResult.ActionPerformed) {
                             archivingNoteIds.remove(archivedId)
                             onUndoMoveToArchive(listOf(archivedId))
+                        } else {
+                            onArchiveUndoClosed(listOf(archivedId))
                         }
                     }
                 }

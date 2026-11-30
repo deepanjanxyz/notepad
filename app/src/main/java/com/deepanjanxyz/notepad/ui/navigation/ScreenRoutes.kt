@@ -69,6 +69,7 @@ private fun HomeRoute(routes: ScreenRouteState) {
         onArchiveNote = { noteId -> routes.viewModel.moveToArchive(noteId) },
         onUndoMoveToTrash = { ids -> routes.viewModel.undoMoveToTrash(ids) },
         onUndoMoveToArchive = { ids -> routes.viewModel.undoMoveToArchive(ids) },
+        onArchiveUndoClosed = { ids -> routes.viewModel.forgetArchivedPins(ids) },
         onSortOptionChange = { routes.viewModel.setSortOption(it) },
         onCommitCustomOrder = { orderedIds -> routes.viewModel.commitCustomOrder(orderedIds) },
         onSetSelectedColor = { ids, color -> routes.viewModel.setNotesColor(ids, color) },

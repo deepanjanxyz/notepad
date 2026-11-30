@@ -241,6 +241,9 @@ private fun escapedWithLinks(line: String, links: List<RichLinkSpan>): String {
     return if (isStructural(built)) ESCAPE + built else built
 }
 
+/** Marks a position that does not open a literal link. */
+private const val NO_LINK = -1
+
 /**
  * Doubles literal backslashes in a plain-text slice and escapes any literal
  * `[label](url)` constructs so they round-trip without turning into rich links.
@@ -253,36 +256,24 @@ private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): St
     var plainStart = 0
     var i = 0
     while (i < doubled.length) {
-        if (doubled[i] == '[' && hasEvenPrecedingBackslashes(doubled, i)) {
-            val closeBracket = findClosingBracket(doubled, i + 1)
-            if (closeBracket > i + 1 &&
-                closeBracket + 1 < doubled.length &&
-                doubled[closeBracket + 1] == '('
-            ) {
-                val closeParen = findClosingParen(doubled, closeBracket + 2)
-                if (closeParen > closeBracket + 2) {
-                    out.append(doubled, plainStart, i)
-                    val slice = doubled.substring(i, closeParen + 1)
-                    out.append(slice.replace("[", "\\[").replace("]", "\\]"))
-                    var next = closeParen + 1
-                    if (slice.count { it == '[' } > 1 &&
-                        next + 1 < doubled.length &&
-                        doubled[next] == ']' &&
-                        doubled[next + 1] == '('
-                    ) {
-                        out.append("\\]")
-                        next++
-                    }
-                    i = next
-                    plainStart = i
-                    continue
-                }
-                if (beforeRichLink) {
-                    // A destination can continue across the rich link and consume its markup on import.
-                    out.append(doubled, plainStart, i).append("\\[")
-                    plainStart = i + 1
-                }
+        val opensLink = doubled[i] == '[' && hasEvenPrecedingBackslashes(doubled, i)
+        val linkEnd = if (opensLink) linkEndAt(doubled, i) else NO_LINK
+        if (linkEnd != NO_LINK) {
+            out.append(doubled, plainStart, i)
+            val link = doubled.substring(i, linkEnd)
+            out.append(link.replace("[", "\\[").replace("]", "\\]"))
+            i = linkEnd
+            if (outerBracketFollows(doubled, link, linkEnd)) {
+                out.append("\\]")
+                i++
             }
+            plainStart = i
+            continue
+        }
+        if (opensLink && beforeRichLink) {
+            // A destination can continue across the rich link and consume its markup on import.
+            out.append(doubled, plainStart, i).append("\\[")
+            plainStart = i + 1
         }
         i++
     }
@@ -293,7 +284,24 @@ private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): St
     return out.toString()
 }
 
-/** Puts back the backslashes [escapedFenceOpener] doubled. */
+/** Index just past the literal `[label](url)` starting at [start], or [NO_LINK]. */
+private fun linkEndAt(text: String, start: Int): Int {
+    val closeBracket = findClosingBracket(text, start + 1)
+    if (closeBracket <= start + 1) return NO_LINK
+    if (closeBracket + 1 >= text.length) return NO_LINK
+    if (text[closeBracket + 1] != '(') return NO_LINK
+    val closeParen = findClosingParen(text, closeBracket + 2)
+    if (closeParen <= closeBracket + 2) return NO_LINK
+    return closeParen + 1
+}
+
+/** True when an escaped label left an outer `](` behind that would read as a link. */
+private fun outerBracketFollows(text: String, link: String, after: Int): Boolean {
+    if (link.count { it == '[' } <= 1) return false
+    if (after + 1 >= text.length) return false
+    return text[after] == ']' && text[after + 1] == '('
+}
+
 private fun unescapedBackslashes(line: String): String = line.replace(ESCAPE + ESCAPE, ESCAPE)
 
 /** True when [line] is a standalone closing fence, regardless of marker. */

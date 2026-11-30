@@ -956,7 +956,7 @@ fun NoteEditorScreen(
             val spanStart = existing?.start ?: s
             val spanEnd = existing?.end ?: e
             val initialText = if (spanStart < spanEnd) {
-                richDoc.text.substring(spanStart, spanEnd).replace('\n', ' ')
+                richDoc.text.substring(spanStart, spanEnd)
             } else {
                 ""
             }

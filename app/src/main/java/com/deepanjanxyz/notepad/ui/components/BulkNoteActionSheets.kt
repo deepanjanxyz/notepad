@@ -184,7 +184,7 @@ fun BulkLabelsSheet(
 
     fun submitNewLabel() {
         val cleaned = newLabelText.replace("#", "").trim().take(MAX_LABEL_LENGTH).trim()
-        if (cleaned.isEmpty()) return
+        if (cleaned.isEmpty() || cleaned.contains(',')) return
         val existing = mergedLabels.firstOrNull { it.equals(cleaned, ignoreCase = true) }
         if (existing != null) {
             onSetLabelForSelected(existing, true)

@@ -8,8 +8,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 private const val MILLIS_PER_SECOND = 1000L
@@ -109,7 +113,7 @@ object DownloadsBackup {
      * True when the folder already holds a file called [name].
      *
      * An export asks before it writes, so a second note with the same title lands
-     * beside the first instead of replacing it.
+     * beside the first instead of replacing it. A failed listing aborts the export.
      */
     fun exists(context: Context, name: String): Boolean =
         storedNames(context).any { it.equals(name, ignoreCase = true) }
@@ -121,23 +125,27 @@ object DownloadsBackup {
      * lists: a zip export has to see an earlier zip to avoid taking its name, and
      * a name the listing drops would be a name it writes over.
      */
-    private fun storedNames(context: Context): List<String> = when {
-        BackupFolder.hasAccess(context) -> BackupFolder.children(context).map { it.name }
+    internal fun storedNames(context: Context): List<String> = when {
+        BackupFolder.hasAccess(context) -> BackupFolder.childrenOrThrow(context).map { it.name }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> allEntryNames(context)
-        else -> legacyDir().listFiles()?.map { it.name }.orEmpty()
+        else -> legacyDir().let { directory ->
+            directory.list()?.toList()
+                ?: if (!directory.exists()) emptyList() else throw IOException("Could not list the backup folder")
+        }
     }
 
     /** Every display name in the folder, as the media store sees it. */
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun allEntryNames(context: Context): List<String> {
         val names = mutableListOf<String>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
             "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
             arrayOf("$RELATIVE_DIR/"),
             null
-        )?.use { cursor ->
+        ) ?: throw IOException("Could not list the backup folder")
+        cursor.use {
             while (cursor.moveToNext()) {
                 cursor.getString(0)?.let { names += it }
             }
@@ -204,6 +212,81 @@ object DownloadsBackup {
         } else {
             legacyFile(name).writeBytes(bytes)
         }
+    }
+
+    /** Creates a fresh file, returning false only when the requested name is taken. */
+    internal fun tryCreateBytes(context: Context, bytes: ByteArray, name: String, mimeType: String): Boolean =
+        when {
+            BackupFolder.hasAccess(context) -> {
+                val uri = BackupFolder.create(context, name, mimeType)
+                if (uri == null) {
+                    nameCollisionOrThrow(context, name)
+                } else {
+                    var written = false
+                    try {
+                        BackupFolder.writeBytes(context, uri, bytes)
+                        written = true
+                    } finally {
+                        if (!written) BackupFolder.delete(context, uri)
+                    }
+                    true
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> createBytesViaMediaStore(context, bytes, name, mimeType)
+            else -> createLegacyBytes(bytes, name)
+        }
+
+    private fun createLegacyBytes(bytes: ByteArray, name: String): Boolean {
+        val target = legacyFile(name)
+        target.parentFile?.mkdirs()
+        val descriptor = try {
+            Os.open(
+                target.path,
+                OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL,
+                OsConstants.S_IRUSR or OsConstants.S_IWUSR
+            )
+        } catch (error: ErrnoException) {
+            if (error.errno == OsConstants.EEXIST) return false
+            throw error
+        }
+        var written = false
+        try {
+            try {
+                FileOutputStream(descriptor).use { it.write(bytes) }
+            } finally {
+                Os.close(descriptor)
+            }
+            written = true
+        } finally {
+            if (!written) target.delete()
+        }
+        return true
+    }
+
+    private fun nameCollisionOrThrow(context: Context, name: String): Boolean {
+        if (exists(context, name)) return false
+        throw IOException("Could not create the file in Downloads")
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun createBytesViaMediaStore(context: Context, bytes: ByteArray, name: String, mimeType: String): Boolean {
+        val resolver = context.contentResolver
+        val created = insertPendingFile(resolver, MediaStore.Downloads.EXTERNAL_CONTENT_URI, name, mimeType)
+            ?: return nameCollisionOrThrow(context, name)
+        var keep = false
+        try {
+            if (displayName(resolver, created) == name) {
+                writeBytesTo(resolver, created, bytes)
+                val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                if (resolver.update(created, published, null, null) != 1) {
+                    throw IOException("Could not publish the file in Downloads")
+                }
+                keep = displayName(resolver, created) == name
+            }
+        } finally {
+            if (!keep) runCatching { resolver.delete(created, null, null) }
+        }
+        return keep || nameCollisionOrThrow(context, name)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -277,8 +360,10 @@ object DownloadsBackup {
      * beside the backup, and a write for one of them must never land on the other.
      */
     private fun newestFolderCopy(context: Context, name: String): BackupFolder.Child? =
-        BackupFolder.children(context)
-            .filter { BackupFileNames.isNumberedCopy(it.name, name) }
+        newestFolderCopy(BackupFolder.children(context), name)
+
+    private fun newestFolderCopy(children: List<BackupFolder.Child>, name: String): BackupFolder.Child? =
+        children.filter { BackupFileNames.isNumberedCopy(it.name, name) }
             .maxByOrNull { it.lastModified }
 
     /**
@@ -354,6 +439,17 @@ object DownloadsBackup {
             readViaMediaStore(context, target)
         } else {
             legacyFile(target).takeIf { it.exists() }?.readText()
+        }
+    }
+
+    /** Reads the existing backup during adoption. Only a successful lookup may report it absent. */
+    internal fun readForAdoption(context: Context): String? {
+        val children = BackupFolder.childrenOrThrow(context)
+        val file = children.firstOrNull { it.name == FILE_NAME } ?: newestFolderCopy(children, FILE_NAME)
+        return file?.let {
+            context.contentResolver.openInputStream(it.uri)?.use { stream ->
+                stream.readBytes().decodeToString()
+            } ?: throw IOException("Could not open the existing backup")
         }
     }
 

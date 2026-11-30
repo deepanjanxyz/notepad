@@ -56,10 +56,10 @@ The app is **local-first**: notes, labels and settings live in an on-device Room
 ## Screenshots
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01-home-grid-dark.png" width="180" alt="Home (grid)"/>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-note-editor-dark.png" width="180" alt="Note editor"/>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/09-drawing-note-dark.png" width="180" alt="Drawing note"/>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/12-settings-dark.png" width="180" alt="Settings"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home_notes_grid.png" width="180" alt="Home (grid)"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/14_note_simple_text.png" width="180" alt="Note editor"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_note_drawing_layout.png" width="180" alt="Drawing note"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/10_settings.png" width="180" alt="Settings"/>
 </p>
 
 <details>
@@ -67,36 +67,41 @@ The app is **local-first**: notes, labels and settings live in an on-device Room
 
 | Screen | Preview |
 |---|---|
-| Home (grid) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/01-home-grid-dark.png) |
-| Home (list) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/02-home-list-dark.png) |
-| Search results | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03-search-results-dark.png) |
-| Navigation drawer | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/04-navigation-drawer-dark.png) |
-| Note editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/05-note-editor-dark.png) |
-| Labels sheet | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/06-labels-sheet-dark.png) |
-| Colour picker | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/07-color-picker-dark.png) |
-| Checklist editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/08-checklist-editor-dark.png) |
-| Drawing note | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/09-drawing-note-dark.png) |
-| Archive | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/10-archive-dark.png) |
-| Trash | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/11-trash-dark.png) |
-| Settings | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/12-settings-dark.png) |
-| Reminder dialog | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/13-reminder-dialog-dark.png) |
-| Reminder applied | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/14-reminder-applied-dark.png) |
+| Home (grid) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/01_home_notes_grid.png) |
+| Home (list) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/02_home_notes_grid_alt.png) |
+| Search results | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03_note_checklist_grocery.png) |
+| Navigation drawer | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/06_navigation_drawer.png) |
+| Note editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/14_note_simple_text.png) |
+| Labels sheet | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/07_edit_labels.png) |
+| Colour picker | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/12_note_action_menu.png) |
+| Checklist editor | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03_note_checklist_grocery.png) |
+| Drawing note | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/04_note_drawing_layout.png) |
+| Archive | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/08_archive_screen.png) |
+| Trash | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/09_trash_recycler.png) |
+| Settings | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/10_settings.png) |
+| Reminder dialog | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/13_note_editing_keyboard.png) |
+| Reminder applied | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/15_home_widgets.png) |
 
 </details>
 
 ## Install
 
-Download the signed APK from the [latest release](https://github.com/deepanjanxyz/notepad/releases/latest) and open it on your device. Elite Memo Pro runs on Android 7.0 (API 24) and newer.
+<p align="center">
+  <a href="https://f-droid.org/packages/com.deepanjanxyz.notepad/"><img src="docs/badges/fdroid.png" alt="Get it on F-Droid" height="56"></a>
+  <a href="https://apt.izzysoft.de/packages/com.deepanjanxyz.notepad/"><img src="docs/badges/izzyondroid.png" alt="Get it on IzzyOnDroid" height="56"></a>
+</p>
+
+<p align="center">Or download the signed APK from the <a href="https://github.com/deepanjanxyz/notepad/releases/latest">latest release</a>. Runs on Android 7.0 and newer.</p>
 
 ## Roadmap
 
 Planned work, roughly in order. Priorities can shift, and issues or pull requests on any of these are welcome.
 
 - [x] **Bulleted and numbered lists** — shipped in 1.0.28: lists without checkboxes, a format menu, and a Checklist card in the create sheet.
-- [ ] **Rich-text formatting** *(high priority)* — bold, italic, underline, headings and links inside a note.
+- [x] **Rich-text formatting** *(high priority)* — bold, italic, underline, headings and links inside a note.
 - [ ] **Calendar view** — see which days have notes and open a day's notes from a calendar, keeping the created date and the reminder date separate.
 - [x] **Bulk archive, trash and pin** — select several notes and archive, delete or pin them together.
-- [ ] **Bulk note actions** — re-label, recolour or export several notes together.
+- [x] **Bulk note actions** — re-label, recolour or export several notes together.
 - [x] **Stroke thickness control** — a slider and preset sizes for the active tool, in the colour sheet.
 - [ ] **Drawing improvements** — custom colours, canvas zoom and pan, and stylus-pressure pen width where the device supports it.
 - [ ] **Encrypted backup** — a password-protected, encrypted backup file beside the JSON one, restorable on another device, with no cloud or server.

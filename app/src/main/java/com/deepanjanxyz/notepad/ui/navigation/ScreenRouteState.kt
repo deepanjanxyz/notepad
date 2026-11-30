@@ -25,6 +25,7 @@ internal data class ScreenRouteState(
     val importOutcome: ImportOutcome?,
     val markdownCopy: MarkdownCopy,
     val homeSnackbarHostState: SnackbarHostState,
+    val archiveSnackbarHostState: SnackbarHostState,
     val snackbarHeight: MutableState<Dp>,
     val drawerState: DrawerState,
     val scope: CoroutineScope

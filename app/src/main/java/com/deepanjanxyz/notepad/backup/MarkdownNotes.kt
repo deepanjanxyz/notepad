@@ -263,7 +263,7 @@ private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): St
             val link = doubled.substring(i, linkEnd)
             out.append(link.replace("[", "\\[").replace("]", "\\]"))
             i = linkEnd
-            if (outerBracketFollows(doubled, link, linkEnd)) {
+            if (outerBracketFollows(doubled, linkEnd)) {
                 out.append("\\]")
                 i++
             }
@@ -295,13 +295,9 @@ private fun linkEndAt(text: String, start: Int): Int {
     return if (closeParen > closeBracket + 2) closeParen + 1 else NO_LINK
 }
 
-/** True when an escaped label left an outer `](` behind that would read as a link. */
-private fun outerBracketFollows(text: String, link: String, after: Int): Boolean {
-    val hasNestedLabel = link.count { it == '[' } > 1
-    val bracketThenDestination = after + 1 < text.length &&
-        text[after] == ']' &&
-        text[after + 1] == '('
-    return hasNestedLabel && bracketThenDestination
+/** True when an escaped link is followed by `](`, which would read as an outer link. */
+private fun outerBracketFollows(text: String, after: Int): Boolean {
+    return after + 1 < text.length && text[after] == ']' && text[after + 1] == '('
 }
 
 private fun unescapedBackslashes(line: String): String = line.replace(ESCAPE + ESCAPE, ESCAPE)

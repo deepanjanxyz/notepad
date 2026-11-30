@@ -155,7 +155,7 @@ class NoteRepositoryImpl(
     }
 
     override suspend fun setTagForNotes(ids: List<Long>, tag: String, enabled: Boolean) = withContext(ioDispatcher) {
-        val cleanTag = tag.replace("#", "").trim().take(30).trim()
+        val cleanTag = tag.replace("#", "").replace(",", "").trim().take(30).trim()
         if (ids.isEmpty() || cleanTag.isEmpty()) return@withContext
         if (enabled) {
             registerTags(listOf(cleanTag))
@@ -169,7 +169,7 @@ class NoteRepositoryImpl(
     }
 
     override suspend fun insertLabel(name: String) = withContext(ioDispatcher) {
-        val trimmed = name.replace("#", "").trim().take(30).trim()
+        val trimmed = name.replace("#", "").replace(",", "").trim().take(30).trim()
         if (trimmed.isNotEmpty()) {
             val existing = labelDao.getLabelByName(trimmed)
             if (existing == null) {

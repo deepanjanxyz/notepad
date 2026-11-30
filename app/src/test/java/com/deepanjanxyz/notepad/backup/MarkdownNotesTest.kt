@@ -415,4 +415,12 @@ class MarkdownNotesTest {
         assertEquals(doc, RichTextCodec.decode(parseMarkdownNotes(markdown).single().content))
     }
 
+    @Test
+    fun aLiteralLinkWithBracketsInItsLabelSurvivesTheRoundTrip() {
+        val content = "[a [b](inner.test)](outer.test)"
+
+        val restored = parseMarkdownNotes(buildMarkdownNotes(listOf(Note(title = "Nested", content = content))))
+
+        assertEquals(content, restored.first().content)
+    }
 }

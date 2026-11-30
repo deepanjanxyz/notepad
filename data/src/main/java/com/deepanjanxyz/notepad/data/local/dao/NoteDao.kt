@@ -166,10 +166,12 @@ interface NoteDao {
                 val currentTags = entity.tags.split(",")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
-                val hasTag = currentTags.any { it.equals(tag, ignoreCase = true) }
+                fun sameTag(stored: String) =
+                    stored.removePrefix("#").equals(tag.removePrefix("#"), ignoreCase = true)
+                val hasTag = currentTags.any(::sameTag)
                 val nextTags = when {
                     enabled && !hasTag -> currentTags + tag
-                    !enabled && hasTag -> currentTags.filterNot { it.equals(tag, ignoreCase = true) }
+                    !enabled && hasTag -> currentTags.filterNot(::sameTag)
                     else -> null
                 }
                 if (nextTags != null) {

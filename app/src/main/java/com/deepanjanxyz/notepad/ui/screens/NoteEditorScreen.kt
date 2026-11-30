@@ -1249,7 +1249,8 @@ fun NoteEditorScreen(
                 while (size <= targetIdx) add(emptyList())
                 this[targetIdx] = clearedDoc.linkSpans
             }
-            updateSegmentsWithSpans(segments, nextList, nextLinks)
+            val nextBlocks = richDoc.blockSpans.filterNot { it.lineIndex == targetIdx }
+            updateSegmentsWithSpans(segments, nextList, nextLinks, nextBlocks)
         }
     }
 

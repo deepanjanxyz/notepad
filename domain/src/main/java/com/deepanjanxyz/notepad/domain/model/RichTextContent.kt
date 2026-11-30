@@ -823,19 +823,30 @@ object RichTextCodec {
         val lineDelta = insertedNewlines - removedNewlines
         val lineStartOffset = lineStartOf(oldText, startLine)
         val insertedAtLineStart = removedNewlines == 0 && insertedNewlines > 0 && diff.editStart == lineStartOffset
+        val deletesWholeLine = removedNewlines > 0 &&
+            diff.editStart == lineStartOffset &&
+            isLineStart(oldText, diff.oldEditEnd)
 
         val updated = oldBlocks.mapNotNull { span ->
             when {
                 span.lineIndex < startLine -> span
                 span.lineIndex == startLine -> {
-                    if (insertedAtLineStart) span.copy(lineIndex = span.lineIndex + insertedNewlines) else span
+                    when {
+                        deletesWholeLine -> null
+                        insertedAtLineStart -> span.copy(lineIndex = span.lineIndex + insertedNewlines)
+                        else -> span
+                    }
                 }
+                deletesWholeLine -> span.copy(lineIndex = span.lineIndex + lineDelta)
                 span.lineIndex <= startLine + removedNewlines -> null
                 else -> span.copy(lineIndex = span.lineIndex + lineDelta)
             }
         }
         return normalizeBlockSpans(updated, countLines(newText))
     }
+
+    private fun isLineStart(text: String, offset: Int): Boolean =
+        offset <= 0 || (offset <= text.length && text[offset - 1] == '\n')
 
     private fun countLines(text: String): Int =
         if (text.isEmpty()) 1 else text.count { it == '\n' } + 1

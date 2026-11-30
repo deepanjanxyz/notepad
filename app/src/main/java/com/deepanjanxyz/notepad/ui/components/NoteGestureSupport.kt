@@ -139,7 +139,7 @@ internal fun NoteTouchGestureBox(
     onLongClick: () -> Unit,
     onStartReorderDrag: (Note, Offset, Offset, IntSize) -> Unit,
     onMoveReorderDrag: (Offset) -> Unit,
-    onEndReorderDrag: () -> Unit,
+    onEndReorderDrag: (cancelled: Boolean) -> Unit,
     onArchiveCommitted: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -385,7 +385,7 @@ internal fun NoteTouchGestureBox(
 
                     if (!releasedNormally) {
                         if (phase == NoteGesturePhase.REORDER_DRAG) {
-                            currentOnEndReorder()
+                            currentOnEndReorder(true)
                         }
                         if (swipeOffsetAnim.value != 0f) {
                             scope.launch {
@@ -443,7 +443,7 @@ internal fun NoteTouchGestureBox(
                                     }
                                 }
                             }
-                            NoteGesturePhase.REORDER_DRAG -> currentOnEndReorder()
+                            NoteGesturePhase.REORDER_DRAG -> currentOnEndReorder(false)
                             NoteGesturePhase.IDLE -> Unit
                         }
                     }

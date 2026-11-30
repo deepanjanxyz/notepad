@@ -982,19 +982,21 @@ fun HomeScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
 
-                fun handleEndReorder() {
+                fun handleEndReorder(cancelled: Boolean) {
                     val session = reorderSession ?: return
                     if (session.isSettling) return
-                    val finalPinned = liveReorderPinned ?: visiblePinnedNotes
-                    val finalOther = liveReorderOther ?: visibleOtherNotes
-                    val newIds = (finalPinned + finalOther).map { it.id }
-                    val oldIds = (pinnedNotes + otherNotes).map { it.id }
-                    if (newIds != oldIds || dragStartedFromPendingOrder) {
-                        pendingCommittedOrderIds = if (newIds != oldIds) newIds else null
-                        if (uiState.sortOption != NoteSortOption.CUSTOM) {
-                            suppressSortResetScroll = true
+                    if (!cancelled) {
+                        val finalPinned = liveReorderPinned ?: visiblePinnedNotes
+                        val finalOther = liveReorderOther ?: visibleOtherNotes
+                        val newIds = (finalPinned + finalOther).map { it.id }
+                        val oldIds = (pinnedNotes + otherNotes).map { it.id }
+                        if (newIds != oldIds || dragStartedFromPendingOrder) {
+                            pendingCommittedOrderIds = if (newIds != oldIds) newIds else null
+                            if (uiState.sortOption != NoteSortOption.CUSTOM) {
+                                suppressSortResetScroll = true
+                            }
+                            onCommitCustomOrder(newIds)
                         }
-                        onCommitCustomOrder(newIds)
                     }
                     dragStartedFromPendingOrder = false
                     session.isSettling = true

@@ -13,9 +13,12 @@
 - **Bulk recolour & re-label**: Change the colour or manage labels (with tri-state checkboxes and inline new-label creation) across multiple selected notes from both the Home and Archive screens.
 - **Streamlined Home selection bar**: Kept **Select all** and **Pin** directly on the selection bar while organizing **Archive**, **Change color**, **Labels**, **Export as Markdown**, and **Delete** into the overflow (`⋮`) menu.
 - **Redesigned Markdown export sheet**: Updated the multi-note Markdown export bottom sheet with clearer layout and typography for exporting separate files (`.zip`) or one combined `.md` document.
-- **Localized "New" badges**: Added compact **New** indicators (localized in English, Bengali, and Hindi) beside newly added options.
+- **Localized "New" badges**: Added compact **New** indicators (localized in English, Bengali, Hindi, and Spanish) beside newly added options.
 
 ### Touch Gestures, Custom Order & Animations
 - **Drag-and-drop note reordering**: Long-press and drag notes on the home screen to arrange them freely within their section (**Pinned** or **Others**) with smooth finger tracking and slot transitions. Automatically switches to and persists a **Custom** sort option across restarts.
 - **Long-press swipe-to-archive**: Long-press and swipe left to reveal a smooth finger-tracked green archive indicator, moving the note to Archive on release with Undo support.
 - **Drop-into-bin delete animation**: Replaced the abrupt home-screen delete behavior with an animation that drops deleted note cards into a trash bin icon before starting the Undo countdown snackbar.
+
+### Languages
+- **Spanish support**: Added a complete Spanish (`values-es`) translation covering every interface string, selectable from **Settings → App language** and marked with a **New** badge.

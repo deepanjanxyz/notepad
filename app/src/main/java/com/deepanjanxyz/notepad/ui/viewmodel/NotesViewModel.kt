@@ -637,11 +637,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun pinnedIdsIn(ids: List<Long>): Set<Long> =
+        rawActiveNotes.value.filter { it.id in ids && it.isPinned }.map { it.id }.toSet()
+
     // Archive / Unarchive
     fun moveToArchive(noteId: Long) {
         if (noteId <= 0L) return
         lastArchivedIds = listOf(noteId)
-        lastArchivedPinnedIds = rawActiveNotes.value.filter { it.id == noteId && it.isPinned }.map { it.id }.toSet()
+        lastArchivedPinnedIds = pinnedIdsIn(lastArchivedIds)
         viewModelScope.launch {
             noteUseCases.archiveNote.moveToArchive(noteId)
         }
@@ -651,7 +654,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val ids = _uiState.value.selectedNoteIds.toList()
         if (ids.isEmpty()) return
         lastArchivedIds = ids
-        lastArchivedPinnedIds = rawActiveNotes.value.filter { it.id in ids && it.isPinned }.map { it.id }.toSet()
+        lastArchivedPinnedIds = pinnedIdsIn(ids)
         viewModelScope.launch {
             noteUseCases.archiveNote.moveNotesToArchive(ids)
             clearSelection()

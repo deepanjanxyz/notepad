@@ -94,6 +94,7 @@ import com.deepanjanxyz.notepad.backup.BackupParseResult
 import com.deepanjanxyz.notepad.backup.parseBackupJson
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
+import com.deepanjanxyz.notepad.ui.components.NewFeatureBadge
 import com.deepanjanxyz.notepad.ui.viewmodel.AutoBackupStatus
 import com.deepanjanxyz.notepad.ui.viewmodel.ImportOutcome
 import com.deepanjanxyz.notepad.ui.viewmodel.NotesUiState
@@ -566,7 +567,13 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(label, modifier = Modifier.weight(1f))
-                                    if (selectedLanguage == tag) Text("✓", color = MaterialTheme.colorScheme.primary)
+                                    if (tag == NEW_LANGUAGE_TAG) {
+                                        NewFeatureBadge()
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    if (selectedLanguage == tag) {
+                                        Text("✓", color = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }
@@ -1090,3 +1097,6 @@ private fun backupStatusText(
         context.getString(R.string.backup_last_saved, stamp, count, where)
     }
 }
+
+/** The most recently added language, marked with the New badge in the picker. */
+private const val NEW_LANGUAGE_TAG = "es"

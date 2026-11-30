@@ -423,4 +423,16 @@ class MarkdownNotesTest {
 
         assertEquals(content, restored.first().content)
     }
+
+    @Test
+    fun aRichLinkInsideLiteralLinkTextKeepsItsDestination() {
+        val text = "[abc Genuine](https://outer.test)"
+        val doc = RichTextDocument(
+            text = text,
+            linkSpans = listOf(RichLinkSpan(text.indexOf("Genuine"), text.indexOf("]"), "https://example.net"))
+        )
+        val markdown = buildMarkdownNotes(listOf(Note(title = "Outer", content = RichTextCodec.encode(doc))))
+
+        assertEquals(doc, RichTextCodec.decode(parseMarkdownNotes(markdown).single().content))
+    }
 }

@@ -186,14 +186,14 @@ private fun TextFieldBuffer.applyBlockSpansToBuffer(
     val lineRanges = computeLineRanges(text)
     blockSpans.forEach { block ->
         val range = lineRanges.getOrNull(block.lineIndex) ?: return@forEach
-        if (range.first < range.last) {
+        if (range.first <= range.last) {
             val style = when (block.kind) {
                 RichBlockKind.H1 -> SpanStyle(fontSize = H1_FONT_SIZE, fontWeight = FontWeight.Bold)
                 RichBlockKind.H2 -> SpanStyle(fontSize = H2_FONT_SIZE, fontWeight = FontWeight.SemiBold)
                 RichBlockKind.NORMAL -> null
             }
             if (style != null) {
-                addStyle(style, range.first, range.last)
+                addStyle(style, range.first, range.last + 1)
             }
         }
     }

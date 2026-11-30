@@ -117,7 +117,11 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
                     message = trashedMessage,
                     actionLabel = undoLabel,
                     withDismissAction = true,
-                    duration = SnackbarDuration.Indefinite
+                    duration = if (screen.returnTo == Screen.Archive) {
+                        SnackbarDuration.Long
+                    } else {
+                        SnackbarDuration.Indefinite
+                    }
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     routes.viewModel.undoMoveToTrash(listOf(id))

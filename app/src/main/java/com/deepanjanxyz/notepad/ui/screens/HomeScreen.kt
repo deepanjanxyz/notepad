@@ -1269,7 +1269,7 @@ fun HomeScreen(
         BulkColorPickerSheet(
             selectedNotes = selectedNotes,
             onColorSelected = { colorIndex ->
-                onSetSelectedColor(uiState.selectedNoteIds.toList(), colorIndex)
+                onSetSelectedColor(selectedNotes.map { it.id }, colorIndex)
             },
             onDismiss = { showBulkColorSheet = false }
         )
@@ -1281,10 +1281,10 @@ fun HomeScreen(
             selectedNotes = selectedNotes,
             allUniqueLabels = allTags,
             onSetLabelForSelected = { label, enabled ->
-                onSetSelectedLabel(uiState.selectedNoteIds.toList(), label, enabled)
+                onSetSelectedLabel(selectedNotes.map { it.id }, label, enabled)
             },
             onCreateAndApplyLabel = { newLabel ->
-                onCreateAndApplyLabel(uiState.selectedNoteIds.toList(), newLabel)
+                onCreateAndApplyLabel(selectedNotes.map { it.id }, newLabel)
             },
             onDismiss = { showBulkLabelsSheet = false }
         )

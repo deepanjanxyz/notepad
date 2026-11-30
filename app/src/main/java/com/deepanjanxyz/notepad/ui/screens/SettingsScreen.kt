@@ -527,7 +527,12 @@ fun SettingsScreen(
                         Text(stringResource(R.string.app_language), style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                         Text(
-                            when (selectedLanguage) { "bn" -> "বাংলা"; "hi" -> "हिन्दी"; else -> "English" },
+                            when (selectedLanguage) {
+                                "bn" -> "বাংলা"
+                                "hi" -> "हिन्दी"
+                                "es" -> "Español"
+                                else -> "English"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -542,7 +547,13 @@ fun SettingsScreen(
                     title = { Text(stringResource(R.string.choose_language)) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("en" to "English", "bn" to "বাংলা", "hi" to "हिन्दी").forEach { (tag, label) ->
+                            val languages = listOf(
+                                "en" to "English",
+                                "bn" to "বাংলা",
+                                "hi" to "हिन्दी",
+                                "es" to "Español"
+                            )
+                            languages.forEach { (tag, label) ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         .clickable {

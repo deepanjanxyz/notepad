@@ -287,19 +287,21 @@ private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): St
 /** Index just past the literal `[label](url)` starting at [start], or [NO_LINK]. */
 private fun linkEndAt(text: String, start: Int): Int {
     val closeBracket = findClosingBracket(text, start + 1)
-    if (closeBracket <= start + 1) return NO_LINK
-    if (closeBracket + 1 >= text.length) return NO_LINK
-    if (text[closeBracket + 1] != '(') return NO_LINK
+    val opensDestination = closeBracket > start + 1 &&
+        closeBracket + 1 < text.length &&
+        text[closeBracket + 1] == '('
+    if (!opensDestination) return NO_LINK
     val closeParen = findClosingParen(text, closeBracket + 2)
-    if (closeParen <= closeBracket + 2) return NO_LINK
-    return closeParen + 1
+    return if (closeParen > closeBracket + 2) closeParen + 1 else NO_LINK
 }
 
 /** True when an escaped label left an outer `](` behind that would read as a link. */
 private fun outerBracketFollows(text: String, link: String, after: Int): Boolean {
-    if (link.count { it == '[' } <= 1) return false
-    if (after + 1 >= text.length) return false
-    return text[after] == ']' && text[after + 1] == '('
+    val hasNestedLabel = link.count { it == '[' } > 1
+    val bracketThenDestination = after + 1 < text.length &&
+        text[after] == ']' &&
+        text[after + 1] == '('
+    return hasNestedLabel && bracketThenDestination
 }
 
 private fun unescapedBackslashes(line: String): String = line.replace(ESCAPE + ESCAPE, ESCAPE)

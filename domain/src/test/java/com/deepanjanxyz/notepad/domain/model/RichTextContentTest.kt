@@ -284,4 +284,42 @@ class RichTextContentTest {
         assertEquals(1, NoteFilter.filterNotes(listOf(note), "developer.android.com").size)
         assertTrue(NoteFilter.filterNotes(listOf(note), "RICH_STYLES_V1").isEmpty())
     }
+
+    @Test
+    fun `a heading on a deleted line is dropped instead of moving up`() {
+        val old = RichTextDocument(
+            text = "keep\none\ntwo\nlast",
+            blockSpans = listOf(
+                RichBlockSpan(lineIndex = 2, kind = RichBlockKind.H1),
+                RichBlockSpan(lineIndex = 3, kind = RichBlockKind.H2)
+            )
+        )
+
+        val updated = RichTextCodec.adjustForTextEdit(
+            oldDoc = old,
+            newText = "keep\nlast",
+            cursorAfterEdit = 5,
+            activeTypingKinds = emptySet()
+        )
+
+        assertEquals(listOf(1), updated.blockSpans.map { it.lineIndex })
+        assertEquals(listOf(RichBlockKind.H2), updated.blockSpans.map { it.kind })
+    }
+
+    @Test
+    fun `deleting a whole line keeps the heading on the line below`() {
+        val old = RichTextDocument(
+            text = "plain\nHeading",
+            blockSpans = listOf(RichBlockSpan(lineIndex = 1, kind = RichBlockKind.H1))
+        )
+
+        val updated = RichTextCodec.adjustForTextEdit(
+            oldDoc = old,
+            newText = "Heading",
+            cursorAfterEdit = 0,
+            activeTypingKinds = emptySet()
+        )
+
+        assertEquals(listOf(0), updated.blockSpans.map { it.lineIndex })
+    }
 }

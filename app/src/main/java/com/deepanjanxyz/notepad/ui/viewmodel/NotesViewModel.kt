@@ -91,6 +91,9 @@ data class NotesUiState(
  * Kept as one class: these functions share the same repositories, the same
  * dispatcher and the same state, and the screens read that state as one object.
  */
+/** How many archived notes keep their pinned state for a later Undo. */
+private const val MAX_REMEMBERED_PINS = 64
+
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val noteUseCases: NoteUseCases = (application as NotepadApplication).container.noteUseCases
@@ -148,8 +151,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private var lastTrashedIds: List<Long> = emptyList()
     private var lastArchivedIds: List<Long> = emptyList()
 
-    // Archiving clears the pin, so Undo has to put it back per note, batch by batch.
-    private val archivedPinnedIds = mutableMapOf<Long, Boolean>()
+    // Archiving clears the pin, so Undo has to put it back per note, batch by batch. Bounded,
+    // because an archive that is never undone leaves nothing to remove its entry.
+    private val archivedPinnedIds = object : LinkedHashMap<Long, Boolean>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Boolean>?): Boolean =
+            size > MAX_REMEMBERED_PINS
+    }
 
     // One-shot result of the most recent import, surfaced to the Settings screen.
     private val _importOutcome = MutableStateFlow<ImportOutcome?>(null)

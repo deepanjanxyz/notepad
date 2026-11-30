@@ -199,12 +199,12 @@
     <string name="archive_restore">Restaurar</string>
     <string name="archive_open_drawer">Abrir panel</string>
     <string name="archive_note_trashed">Nota movida a la papelera</string>
-    <string name="archive_notes_trashed">%1$d notas movidas a la papelera</string>
+    <string name="archive_notes_trashed">Notas movidas a la papelera: %1$d</string>
     <string name="undo">Deshacer</string>
     <string name="trash_empty_title">La papelera está vacía</string>
     <string name="trash_empty_body">Las notas eliminadas aparecerán aquí para que puedas restaurarlas.</string>
     <string name="trash_expiry">Las notas de la papelera se eliminan de forma permanente tras 30 días. Antes de eso puedes restaurarlas o eliminarlas manualmente.</string>
-    <string name="trash_title">Papelera y reciclaje</string>
+    <string name="trash_title">Papelera</string>
     <string name="trash_empty_action">Vaciar papelera</string>
     <string name="trash_empty_confirm_title">¿Vaciar la papelera?</string>
     <string name="trash_empty_confirm_body">Todos los elementos de la papelera se eliminarán de forma permanente. Esta acción no se puede deshacer.</string>
@@ -221,15 +221,15 @@
     <string name="backup_failed">La última copia falló: %1$s</string>
     <string name="backup_none_status">Aún no hay copia guardada</string>
     <string name="backup_last_saved">Última copia: %1$s%2$s%3$s</string>
-    <string name="backup_files_count"> · %1$d archivos</string>
-    <string name="selection_count">%1$d seleccionadas</string>
-    <string name="archive_note_trashed_count">%1$d notas movidas a la papelera</string>
+    <string name="backup_files_count"> · Archivos: %1$d</string>
+    <string name="selection_count">Seleccionadas: %1$d</string>
+    <string name="archive_note_trashed_count">Notas movidas a la papelera: %1$d</string>
     <string name="app_unlock_title">Elite Memo Pro está bloqueado</string>
     <string name="app_unlock_body">Autentícate para acceder a tus notas personales</string>
     <string name="app_unlock_biometric">Desbloquear con biometría</string>
     <string name="biometric_title">Desbloquear Elite Memo Pro</string>
     <string name="biometric_subtitle">Confirma tu biometría o el código del dispositivo</string>
-    <string name="drawing_selection_count">%1$d seleccionados</string>
+    <string name="drawing_selection_count">Seleccionados: %1$d</string>
     <string name="drawing_recolor_selected">Cambiar color de la selección</string>
     <string name="drawing_duplicate_selected">Duplicar selección</string>
     <string name="drawing_delete_selected">Eliminar selección</string>
@@ -257,7 +257,7 @@
     <string name="home_deselect_all">Deseleccionar todo</string>
     <string name="home_export_markdown">Exportar como Markdown</string>
     <string name="markdown_export_subtitle">Elige cómo guardar las notas seleccionadas</string>
-    <string name="markdown_export_count">%1$d notas</string>
+    <string name="markdown_export_count">Notas: %1$d</string>
     <string name="markdown_export_separate_title">Archivos separados</string>
     <string name="markdown_export_separate_desc">Un archivo .zip con un .md por nota</string>
     <string name="markdown_export_single_title">Un solo archivo combinado</string>
@@ -282,9 +282,9 @@
     <string name="active_link_edit">Editar enlace</string>
     <string name="active_link_remove">Quitar enlace</string>
     <string name="bulk_color_action">Cambiar color</string>
-    <string name="bulk_color_sheet_title">COLOR PARA %1$d NOTAS</string>
+    <string name="bulk_color_sheet_title">COLOR DE NOTAS (%1$d)</string>
     <string name="bulk_labels_action">Etiquetas</string>
-    <string name="bulk_labels_sheet_title">ETIQUETAS PARA %1$d NOTAS</string>
+    <string name="bulk_labels_sheet_title">ETIQUETAS DE NOTAS (%1$d)</string>
     <string name="settings_backup_access_lost">Se perdió el acceso a la carpeta de copias. Permite el acceso a la carpeta %1$s en Descargas para seguir haciendo copias.</string>
     <string name="settings_backup_access_lost_dialog">Se perdió o revocó el acceso a la carpeta de copias. Permite el acceso a la carpeta %1$s en Descargas para seguir haciendo copias y restaurando notas.</string>
 </resources>

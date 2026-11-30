@@ -262,8 +262,18 @@ private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): St
                 val closeParen = findClosingParen(doubled, closeBracket + 2)
                 if (closeParen > closeBracket + 2) {
                     out.append(doubled, plainStart, i)
-                    out.append(doubled.substring(i, closeParen + 1).replace("[", "\\[").replace("]", "\\]"))
-                    i = closeParen + 1
+                    val slice = doubled.substring(i, closeParen + 1)
+                    out.append(slice.replace("[", "\\[").replace("]", "\\]"))
+                    var next = closeParen + 1
+                    if (slice.count { it == '[' } > 1 &&
+                        next + 1 < doubled.length &&
+                        doubled[next] == ']' &&
+                        doubled[next + 1] == '('
+                    ) {
+                        out.append("\\]")
+                        next++
+                    }
+                    i = next
                     plainStart = i
                     continue
                 }

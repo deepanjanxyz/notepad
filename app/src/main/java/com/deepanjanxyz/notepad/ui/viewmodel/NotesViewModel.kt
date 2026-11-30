@@ -148,6 +148,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private var lastTrashedIds: List<Long> = emptyList()
     private var lastArchivedIds: List<Long> = emptyList()
 
+    // Archiving clears the pin, so Undo has to put it back from what it was before.
+    private var lastArchivedPinnedIds: Set<Long> = emptySet()
+
     // One-shot result of the most recent import, surfaced to the Settings screen.
     private val _importOutcome = MutableStateFlow<ImportOutcome?>(null)
     val importOutcome: StateFlow<ImportOutcome?> = _importOutcome.asStateFlow()
@@ -638,6 +641,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun moveToArchive(noteId: Long) {
         if (noteId <= 0L) return
         lastArchivedIds = listOf(noteId)
+        lastArchivedPinnedIds = rawActiveNotes.value.filter { it.id == noteId && it.isPinned }.map { it.id }.toSet()
         viewModelScope.launch {
             noteUseCases.archiveNote.moveToArchive(noteId)
         }
@@ -647,6 +651,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val ids = _uiState.value.selectedNoteIds.toList()
         if (ids.isEmpty()) return
         lastArchivedIds = ids
+        lastArchivedPinnedIds = rawActiveNotes.value.filter { it.id in ids && it.isPinned }.map { it.id }.toSet()
         viewModelScope.launch {
             noteUseCases.archiveNote.moveNotesToArchive(ids)
             clearSelection()
@@ -660,8 +665,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (lastArchivedIds == ids) {
             lastArchivedIds = emptyList()
         }
+        val pinnedToRestore = lastArchivedPinnedIds.intersect(ids.toSet())
+        if (lastArchivedPinnedIds.isNotEmpty()) {
+            lastArchivedPinnedIds = emptySet()
+        }
         viewModelScope.launch {
             noteUseCases.archiveNote.restoreNotesFromArchive(ids)
+            pinnedToRestore.forEach { id -> noteUseCases.togglePin(id, true) }
         }
     }
 

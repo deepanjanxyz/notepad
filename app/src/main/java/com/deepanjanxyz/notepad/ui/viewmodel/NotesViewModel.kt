@@ -148,8 +148,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private var lastTrashedIds: List<Long> = emptyList()
     private var lastArchivedIds: List<Long> = emptyList()
 
-    // Archiving clears the pin, so Undo has to put it back from what it was before.
-    private var lastArchivedPinnedIds: Set<Long> = emptySet()
+    // Archiving clears the pin, so Undo has to put it back per note, batch by batch.
+    private val archivedPins = ArchivedPinMemory()
 
     // One-shot result of the most recent import, surfaced to the Settings screen.
     private val _importOutcome = MutableStateFlow<ImportOutcome?>(null)
@@ -637,14 +637,20 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun pinnedIdsIn(ids: List<Long>): Set<Long> =
-        rawActiveNotes.value.filter { it.id in ids && it.isPinned }.map { it.id }.toSet()
+    private fun rememberPinnedState(ids: List<Long>) {
+        archivedPins.remember(rawActiveNotes.value.filter { it.id in ids }.map { it.id to it.isPinned })
+    }
+
+    /** Drops the remembered pin state once an archive's Undo is no longer offered. */
+    fun forgetArchivedPins(ids: List<Long>) {
+        archivedPins.forget(ids)
+    }
 
     // Archive / Unarchive
     fun moveToArchive(noteId: Long) {
         if (noteId <= 0L) return
         lastArchivedIds = listOf(noteId)
-        lastArchivedPinnedIds = pinnedIdsIn(lastArchivedIds)
+        rememberPinnedState(lastArchivedIds)
         viewModelScope.launch {
             noteUseCases.archiveNote.moveToArchive(noteId)
         }
@@ -654,7 +660,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val ids = _uiState.value.selectedNoteIds.toList()
         if (ids.isEmpty()) return
         lastArchivedIds = ids
-        lastArchivedPinnedIds = pinnedIdsIn(ids)
+        rememberPinnedState(ids)
         viewModelScope.launch {
             noteUseCases.archiveNote.moveNotesToArchive(ids)
             clearSelection()
@@ -668,10 +674,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (lastArchivedIds == ids) {
             lastArchivedIds = emptyList()
         }
-        val pinnedToRestore = lastArchivedPinnedIds.intersect(ids.toSet())
-        if (lastArchivedPinnedIds.isNotEmpty()) {
-            lastArchivedPinnedIds = emptySet()
-        }
+        val pinnedToRestore = archivedPins.pinnedToRestore(ids)
+        archivedPins.forget(ids)
         viewModelScope.launch {
             noteUseCases.archiveNote.restoreNotesFromArchive(ids)
             pinnedToRestore.forEach { id -> noteUseCases.togglePin(id, true) }

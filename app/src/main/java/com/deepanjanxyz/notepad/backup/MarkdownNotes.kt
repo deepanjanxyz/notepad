@@ -512,12 +512,13 @@ private fun parseMarkdownLinksInLine(
 }
 
 private fun findClosingBracket(line: String, startIndex: Int): Int {
+    var depth = 0
     var idx = startIndex
     while (idx < line.length) {
         if (hasEvenPrecedingBackslashes(line, idx)) {
             when (line[idx]) {
-                ']' -> return idx
-                '[' -> return -1
+                '[' -> depth++
+                ']' -> if (depth == 0) return idx else depth--
             }
         }
         idx++

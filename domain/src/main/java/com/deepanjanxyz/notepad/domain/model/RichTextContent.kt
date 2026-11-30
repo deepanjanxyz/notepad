@@ -810,6 +810,30 @@ object RichTextCodec {
         return normalizeLinkSpans(nextLinks, newTextLength)
     }
 
+    /**
+     * Where a block on [lineIndex] ends up after an edit, or null when its line is gone.
+     *
+     * Lines startLine .. startLine + removedNewlines - 1 are removed outright, so a span on
+     * one of them must not be carried onto a line that survives.
+     */
+    private fun movedBlockLine(
+        lineIndex: Int,
+        startLine: Int,
+        removedNewlines: Int,
+        insertedNewlines: Int,
+        lineDelta: Int,
+        insertedAtLineStart: Boolean,
+        deletesWholeLine: Boolean
+    ): Int? = when {
+        lineIndex < startLine -> lineIndex
+        lineIndex == startLine && deletesWholeLine -> null
+        lineIndex == startLine && insertedAtLineStart -> lineIndex + insertedNewlines
+        lineIndex == startLine -> lineIndex
+        lineIndex <= startLine + removedNewlines - 1 -> null
+        !deletesWholeLine && lineIndex <= startLine + removedNewlines -> null
+        else -> lineIndex + lineDelta
+    }
+
     private fun adjustBlockSpansForDiff(
         oldBlocks: List<RichBlockSpan>,
         oldText: String,
@@ -828,19 +852,16 @@ object RichTextCodec {
             isLineStart(oldText, diff.oldEditEnd)
 
         val updated = oldBlocks.mapNotNull { span ->
-            when {
-                span.lineIndex < startLine -> span
-                span.lineIndex == startLine -> {
-                    when {
-                        deletesWholeLine -> null
-                        insertedAtLineStart -> span.copy(lineIndex = span.lineIndex + insertedNewlines)
-                        else -> span
-                    }
-                }
-                deletesWholeLine -> span.copy(lineIndex = span.lineIndex + lineDelta)
-                span.lineIndex <= startLine + removedNewlines -> null
-                else -> span.copy(lineIndex = span.lineIndex + lineDelta)
-            }
+            val moved = movedBlockLine(
+                lineIndex = span.lineIndex,
+                startLine = startLine,
+                removedNewlines = removedNewlines,
+                insertedNewlines = insertedNewlines,
+                lineDelta = lineDelta,
+                insertedAtLineStart = insertedAtLineStart,
+                deletesWholeLine = deletesWholeLine
+            )
+            moved?.let { span.copy(lineIndex = it) }
         }
         return normalizeBlockSpans(updated, countLines(newText))
     }

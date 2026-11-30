@@ -827,6 +827,10 @@ object RichTextCodec {
             diff.editStart == lineStartOffset &&
             isLineStart(oldText, diff.oldEditEnd)
 
+        // Lines startLine .. startLine + removedNewlines - 1 are gone, so a span on one of
+        // them must not be carried onto a line that survives.
+        val lastDeletedLine = startLine + removedNewlines - 1
+        val lastMergedLine = startLine + removedNewlines
         val updated = oldBlocks.mapNotNull { span ->
             when {
                 span.lineIndex < startLine -> span
@@ -837,8 +841,8 @@ object RichTextCodec {
                         else -> span
                     }
                 }
-                deletesWholeLine -> span.copy(lineIndex = span.lineIndex + lineDelta)
-                span.lineIndex <= startLine + removedNewlines -> null
+                span.lineIndex <= lastDeletedLine -> null
+                !deletesWholeLine && span.lineIndex <= lastMergedLine -> null
                 else -> span.copy(lineIndex = span.lineIndex + lineDelta)
             }
         }

@@ -250,7 +250,9 @@ private const val NO_LINK = -1
  */
 private fun escapePlainSlice(slice: String, beforeRichLink: Boolean = false): String {
     val doubled = slice.replace(ESCAPE, ESCAPE + ESCAPE)
-    if (!doubled.contains("](")) return doubled
+    // A slice before a rich link still needs its unmatched `[` escaped even when it holds no
+    // `](` of its own, so the shortcut only applies when there is nothing to guard against.
+    if (!beforeRichLink && !doubled.contains("](")) return doubled
 
     val out = StringBuilder(doubled.length)
     var plainStart = 0

@@ -237,6 +237,7 @@
     <string name="editor_note_label">Nota</string>
     <string name="editor_create_label">Crear etiqueta</string>
     <string name="note_card_pinned">Nota fijada</string>
+    <string name="note_untitled">Nota sin título</string>
     <string name="note_card_restore">Restaurar</string>
     <string name="note_card_delete_forever">Eliminar para siempre</string>
     <string name="note_card_unarchive">Desarchivar</string>

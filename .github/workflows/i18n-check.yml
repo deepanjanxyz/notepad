@@ -1,0 +1,103 @@
+name: i18n Check
+
+# Runs on every pull request and only ever reads the PR's resource files.
+# It never executes code from the pull request, and it never writes to the
+# repository: the only side effect is a label on the PR.
+#
+# pull_request_target is used deliberately: it gives a write token even for
+# pull requests opened from a fork, which a plain pull_request event does not.
+# The PR's tree is fetched as data only, after the scripts have been checked
+# out from the base branch.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main, dev]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  # One run per pull request, and never cancel a run that is applying labels.
+  group: i18n-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Localisation coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout base branch (scripts only)
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+
+      - name: Fetch pull request resources as data
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Fetch the PR head, then take only resource files from it. No code
+          # from the pull request is ever executed.
+          git fetch --no-tags --depth=1 origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          git checkout refs/remotes/pr/head -- app/src/main/res fastlane/metadata || true
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install --disable-pip-version-check -r .github/scripts/i18n/requirements.txt
+
+      - name: Scan coverage
+        id: scan
+        working-directory: .github/scripts
+        run: |
+          set -euo pipefail
+          python -m i18n scan --json "${RUNNER_TEMP}/report.json" --markdown "${RUNNER_TEMP}/comment.md"
+          state="$(python -m i18n label)"
+          echo "state=${state}" >> "$GITHUB_OUTPUT"
+
+      - name: Write job summary
+        run: cat "${RUNNER_TEMP}/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          STATE: ${{ steps.scan.outputs.state }}
+        run: |
+          set -euo pipefail
+
+          # Labels must exist before they can be applied.
+          for spec in "translate: pending|E9962A|Strings are still missing a translation" \
+                      "translate: complete|2EA043|Every discovered language is fully translated"; do
+            name="${spec%%|*}"
+            rest="${spec#*|}"
+            colour="${rest%%|*}"
+            description="${rest#*|}"
+            gh api --method POST "repos/${REPO}/labels" \
+              -f name="${name}" -f color="${colour}" -f description="${description}" \
+              >/dev/null 2>&1 || true
+          done
+
+          # The two labels are mutually exclusive: clear both, then set one.
+          for name in "translate: pending" "translate: complete"; do
+            encoded="$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$name")"
+            gh api --method DELETE "repos/${REPO}/issues/${PR_NUMBER}/labels/${encoded}" >/dev/null 2>&1 || true
+          done
+
+          if [ "${STATE}" = "complete" ]; then
+            gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/labels" \
+              -f "labels[]=translate: complete" >/dev/null
+          else
+            gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/labels" \
+              -f "labels[]=translate: pending" >/dev/null
+          fi

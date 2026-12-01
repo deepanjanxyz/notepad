@@ -45,7 +45,7 @@ jobs:
           # Fetch the PR head, then take only resource files from it. No code
           # from the pull request is ever executed.
           git fetch --no-tags --depth=1 origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
-          git checkout refs/remotes/pr/head -- app/src/main/res fastlane/metadata || true
+          git checkout --no-overlay refs/remotes/pr/head -- app/src/main/res fastlane/metadata
 
       - name: Set up Python
         uses: actions/setup-python@v6.0.0

@@ -81,6 +81,7 @@ jobs:
           ref: dev
 
       - name: Authorise commenter
+        id: authorise
         env:
           COMMENTER: ${{ github.event.comment.user.login }}
           ASSOCIATION: ${{ github.event.comment.author_association }}
@@ -132,6 +133,7 @@ jobs:
         run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
 
       - name: Open pull request
+        id: open_pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -139,18 +141,24 @@ jobs:
         run: bash .github/scripts/i18n/open_pr.sh
 
       - name: Report back
-        if: always()
+        if: always() && steps.authorise.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
+          OPEN_PR_OUTCOME: ${{ steps.open_pr.outcome }}
         run: |
           set -euo pipefail
+          url=""
           if [ -f "${RUNNER_TEMP}/pr-url.txt" ]; then
             url="$(cat "${RUNNER_TEMP}/pr-url.txt")"
+          fi
+          if [ -n "${url}" ]; then
             body="<!-- i18n-ack -->Done. Opened ${url} against \`dev\`."
+          elif [ "$OPEN_PR_OUTCOME" != "success" ]; then
+            body="<!-- i18n-ack -->Translation failed. See the workflow run for details."
           else
-            body="<!-- i18n-ack -->Nothing to translate — every discovered language is already complete."
+            body="<!-- i18n-ack -->Nothing to translate automatically; no translation changes were produced."
           fi
           id="$(gh api "repos/${REPO}/issues/${ISSUE}/comments" \
             --jq '.[] | select(.body | contains("<!-- i18n-ack -->")) | .id' | head -n1)"

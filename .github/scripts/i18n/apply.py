@@ -8,10 +8,23 @@ Two rules keep diffs small and safe:
 
 from __future__ import annotations
 
+import textwrap
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import common as c
+
+# Google Play listing limits, in characters.
+STORE_FIELDS = {
+    "store_title": ("title.txt", 30),
+    "store_short": ("short_description.txt", 80),
+    "store_full": ("full_description.txt", 4000),
+}
+
+# English input: leave headroom for tokenisation and translated text expansion
+# under the engines' input and generation limits.
+STORE_CHUNK_CHARS = 160
 
 
 @dataclass
@@ -117,21 +130,50 @@ def _translate_arrays(
                 break
 
     if path.exists():
-        existing = c.parse_arrays(path)
+        parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
+        document = ET.parse(path, parser=parser).getroot()
     else:
-        existing = {}
+        document = ET.Element("resources")
+    existing = {node.get("name"): node for node in document.findall("string-array")}
 
-    merged: dict[str, list[str]] = {}
-    for name, items in base_arrays.items():
-        current = [c.android_unescape(x) for x in existing.get(name, [])]
-        current += [""] * (len(items) - len(current))
-        for index, value in wanted.get(name, {}).items():
-            current[index] = value
-        merged[name] = current
+    count = 0
+    for name, values in wanted.items():
+        node = existing.get(name)
+        items = node.findall("item") if node is not None else []
+        if any(
+            index not in values
+            and (index >= len(items) or not "".join(items[index].itertext()).strip())
+            for index in range(len(base_arrays[name]))
+        ):
+            continue
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(c.arrays_document(merged), encoding="utf-8")
-    outcome.written[str(path.relative_to(root))] = sum(len(v) for v in wanted.values())
+        if node is None:
+            node = ET.SubElement(document, "string-array", name=name)
+        for index, value in sorted(values.items()):
+            # Parse the escaped value so ElementTree handles XML escaping on write.
+            item = ET.fromstring(f"<item>{c.android_escape(value)}</item>")
+            if index < len(items):
+                item.tail = items[index].tail
+                position = list(node).index(items[index])
+                node.remove(items[index])
+                node.insert(position, item)
+            else:
+                node.append(item)
+        count += len(values)
+
+    if count:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ET.indent(document, space="    ")
+        ET.ElementTree(document).write(path, encoding="utf-8", xml_declaration=True)
+        outcome.written[str(path.relative_to(root))] = count
+
+
+def _store_chunks(text: str) -> list[list[str]]:
+    """Split long lines while retaining the layout of the store listing."""
+    return [
+        textwrap.wrap(line, width=STORE_CHUNK_CHARS, break_on_hyphens=False)
+        for line in text.strip().splitlines()
+    ]
 
 
 def _translate_text_file(
@@ -143,11 +185,7 @@ def _translate_text_file(
     engine_output: dict[str, str],
     outcome: Outcome,
 ) -> None:
-    filename = {
-        "store_title": "title.txt",
-        "store_short": "short_description.txt",
-        "store_full": "full_description.txt",
-    }[surface]
+    filename, limit = STORE_FIELDS[surface]
     store_code = locale
     for entry in (root / c.STORE_DIR).iterdir():
         if entry.is_dir() and c.primary(entry.name) == locale:
@@ -155,9 +193,28 @@ def _translate_text_file(
             break
     path = root / c.STORE_DIR / store_code / filename
 
-    translated = engine_output.get(locale, {}).get(source_text.strip())
-    if not translated:
-        outcome.rejected.append({"locale": locale, "key": filename, "reason": "no output"})
+    mapping = engine_output.get(locale, {})
+    lines = []
+    for chunks in _store_chunks(source_text):
+        translated_chunks = []
+        for chunk in chunks:
+            result = mapping.get(chunk, "").strip()
+            # A severely shortened chunk can indicate truncation. Measure in
+            # bytes so compact scripts are less likely to be rejected.
+            reason = validate(chunk, result)
+            if not reason and len(chunk) >= 40 and len(result.encode("utf-8")) * 4 < len(chunk):
+                reason = "translation chunk is implausibly short"
+            if reason:
+                outcome.rejected.append({"locale": locale, "key": filename, "reason": reason})
+                return
+            translated_chunks.append(result)
+        lines.append(" ".join(translated_chunks))
+    translated = "\n".join(lines)
+    reason = validate(source_text, translated)
+    if not reason and len(translated) > limit:
+        reason = f"store listing exceeds {limit} characters"
+    if reason:
+        outcome.rejected.append({"locale": locale, "key": filename, "reason": reason})
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(translated.rstrip() + "\n", encoding="utf-8")
@@ -185,12 +242,8 @@ def apply_work(root: Path, config: dict, work: list[dict], engine_output: dict[s
             _translate_arrays(
                 root, config, locale, item["missing"], base_arrays, engine_output, outcome
             )
-        elif surface in ("store_title", "store_short", "store_full"):
-            filename = {
-                "store_title": "title.txt",
-                "store_short": "short_description.txt",
-                "store_full": "full_description.txt",
-            }[surface]
+        elif surface in STORE_FIELDS:
+            filename, _ = STORE_FIELDS[surface]
             source_path = source_store / filename
             if not source_path.exists():
                 continue
@@ -223,13 +276,10 @@ def collect_sources(root: Path, config: dict, work: list[dict]) -> list[tuple[st
                 text = c.android_unescape(base_arrays[name][int(index.rstrip("]"))])
                 if text.strip():
                     pairs.append((locale, text))
-        elif surface in ("store_title", "store_short", "store_full"):
-            filename = {
-                "store_title": "title.txt",
-                "store_short": "short_description.txt",
-                "store_full": "full_description.txt",
-            }[surface]
+        elif surface in STORE_FIELDS:
+            filename, _ = STORE_FIELDS[surface]
             path = source_store / filename
             if path.exists():
-                pairs.append((locale, c.read_text(path).strip()))
+                for chunks in _store_chunks(c.read_text(path)):
+                    pairs.extend((locale, chunk) for chunk in chunks)
     return pairs

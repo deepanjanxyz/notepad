@@ -42,9 +42,8 @@ def detect(text: str) -> tuple[str, float]:
 
     languages = [
         Language.ENGLISH, Language.BENGALI, Language.HINDI, Language.TAMIL,
-        Language.TELUGU, Language.MARATHI, Language.GUJARATI, Language.KANNADA,
-        Language.MALAYALAM, Language.PUNJABI, Language.URDU, Language.ODIA,
-        Language.ASSAMESE, Language.SPANISH, Language.FRENCH, Language.GERMAN,
+        Language.TELUGU, Language.MARATHI, Language.GUJARATI,
+        Language.PUNJABI, Language.URDU, Language.SPANISH, Language.FRENCH, Language.GERMAN,
         Language.PORTUGUESE, Language.RUSSIAN, Language.ARABIC, Language.JAPANESE,
         Language.KOREAN, Language.CHINESE, Language.ITALIAN, Language.DUTCH,
         Language.TURKISH, Language.VIETNAMESE, Language.INDONESIAN, Language.POLISH,
@@ -83,7 +82,7 @@ def translate_body(config: dict, body: str, locale: str) -> str:
         rebuilt = []
         for line in part.split("\n"):
             stripped = line.strip()
-            if stripped in mapping:
+            if mapping.get(stripped):
                 indent = line[: len(line) - len(line.lstrip())]
                 rebuilt.append(indent + mapping[stripped])
             else:

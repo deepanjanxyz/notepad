@@ -46,11 +46,16 @@ def load_config(root: Path | None = None) -> dict:
 # --------------------------------------------------------------------------
 
 # values-zh-rCN -> zh-CN, values-b+sr+Latn -> sr-Latn, values-bn -> bn
-_RES_RE = re.compile(r"^values-(?P<code>.+)$")
+# "car" alone is the Android car UI mode, not a language.
+_RES_RE = re.compile(
+    r"values-(?P<code>(?!car$)[a-z]{2,3}(?:-r(?:[A-Z]{2}|[0-9]{3}))?"
+    r"|b\+[A-Za-z]{2,3}(?:\+[A-Za-z]{4})?(?:\+(?:[A-Za-z]{2}|[0-9]{3}))?"
+    r"(?:\+(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*)"
+)
 
 
 def res_dir_to_code(dirname: str) -> str | None:
-    m = _RES_RE.match(dirname)
+    m = _RES_RE.fullmatch(dirname)
     if not m:
         return None
     code = m.group("code")
@@ -151,7 +156,7 @@ def placeholders(text: str) -> list[str]:
     for match in PLACEHOLDER_RE.findall(text):
         if match == "%%":
             continue
-        out.append(re.sub(r"^\d+\$", "", match))
+        out.append(re.sub(r"^%\d+\$", "%", match))
     return sorted(out)
 
 

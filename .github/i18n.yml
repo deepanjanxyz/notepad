@@ -56,7 +56,7 @@ languages:
   gu: {name: Gujarati, indic: guj_Gujr, madlad: gu}
   hi: {name: Hindi, indic: hin_Deva, madlad: hi}
   kn: {name: Kannada, indic: kan_Knda, madlad: kn}
-  kok: {name: Konkani, indic:gom_Deva, madlad: kok}
+  kok: {name: Konkani, indic: gom_Deva, madlad: kok}
   ks: {name: Kashmiri, indic: kas_Arab, madlad: ks}
   mai: {name: Maithili, indic: mai_Deva, madlad: mai}
   ml: {name: Malayalam, indic: mal_Mlym, madlad: ml}

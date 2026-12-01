@@ -26,6 +26,18 @@ class Engine:
         raise NotImplementedError
 
 
+def _reject_capped_outputs(generated, decoded, max_new_tokens, eos_token_id) -> list[str]:
+    """Treat rows that hit the generation limit as missing translations."""
+    # These encoder-decoder models return a decoder start token before the output.
+    if generated.shape[-1] <= max_new_tokens:
+        return decoded
+    eos_ids = {eos_token_id} if isinstance(eos_token_id, int) else set(eos_token_id or [])
+    return [
+        text if eos_ids.intersection(tokens[1:max_new_tokens]) else ""
+        for tokens, text in zip(generated.tolist(), decoded)
+    ]
+
+
 class StubEngine(Engine):
     """Marks every string so the plumbing can be tested offline."""
 
@@ -70,7 +82,10 @@ class IndicTrans2Engine(Engine):
         decoded = self.tokenizer.batch_decode(
             generated, skip_special_tokens=True, clean_up_tokenization_spaces=True
         )
-        return ip.postprocess_batch(decoded, lang=locale)
+        translated = ip.postprocess_batch(decoded, lang=locale)
+        return _reject_capped_outputs(
+            generated, translated, self.max_new_tokens, self.model.generation_config.eos_token_id
+        )
 
 
 class MadladEngine(Engine):
@@ -111,7 +126,10 @@ class MadladEngine(Engine):
         generated = self.model.generate(
             **inputs, num_beams=self.num_beams, max_new_tokens=self.max_new_tokens
         )
-        return self.tokenizer.batch_decode(generated, skip_special_tokens=True)
+        decoded = self.tokenizer.batch_decode(generated, skip_special_tokens=True)
+        return _reject_capped_outputs(
+            generated, decoded, self.max_new_tokens, self.model.generation_config.eos_token_id
+        )
 
 
 def language_tags(config: dict, locale: str) -> dict:
@@ -170,14 +188,10 @@ def translate_all(
 
     for locale, texts in by_locale.items():
         tags = language_tags(config, locale)
-        engine = None
-        tag = None
-        if override:
-            indic = indic or build(config, force=override)
-            engine, tag = indic, tags["indic"] or tags["madlad"]
-        elif tags["indic"]:
-            indic = indic or build(config, force="indictrans2")
-            engine, tag = indic, tags["indic"]
+        if override or tags["indic"]:
+            indic = indic or build(config, force=override or "indictrans2")
+            engine = indic
+            tag = tags["madlad"] if engine.name == "madlad" else tags["indic"] or tags["madlad"]
         else:
             general = general or build(config, force="madlad")
             engine, tag = general, tags["madlad"]

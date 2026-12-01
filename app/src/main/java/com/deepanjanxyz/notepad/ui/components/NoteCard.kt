@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -97,6 +98,8 @@ import com.deepanjanxyz.notepad.ui.theme.OnSurfaceVariantDark
 import com.deepanjanxyz.notepad.ui.theme.OutlineDark
 import com.deepanjanxyz.notepad.ui.theme.PrimaryDark
 import com.deepanjanxyz.notepad.worker.NoteReminderScheduler
+import java.text.SimpleDateFormat
+import java.util.Date
 
 // Thickest a thumbnail stroke is allowed to get when it is scaled down.
 private const val MIN_STROKE_WIDTH = 1.5f
@@ -261,8 +264,9 @@ fun NoteCard(
         BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
     }
 
+    val untitledLabel = stringResource(R.string.note_untitled)
     val highlightedTitle = buildHighlightedText(
-        text = note.title.ifBlank { "Untitled Note" },
+        text = note.title.ifBlank { untitledLabel },
         query = searchQuery
     )
     val linkColor = if (hasCustomColor && !isSelected) PrimaryDark else MaterialTheme.colorScheme.primary
@@ -763,8 +767,16 @@ private fun NoteCardFooterRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val locale = LocalConfiguration.current.locales[0]
+        val dateLabel = remember(note.createdAt, note.date, locale) {
+            if (note.createdAt > 0L) {
+                SimpleDateFormat("MMM dd, yyyy", locale).format(Date(note.createdAt))
+            } else {
+                note.date
+            }
+        }
         Text(
-            text = note.date,
+            text = dateLabel,
             style = MaterialTheme.typography.labelSmall,
             color = if (useLightOnCard) OutlineDark else MaterialTheme.colorScheme.outline
         )

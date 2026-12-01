@@ -161,6 +161,7 @@
     <string name="drawing_selection_count">%1$dটি নির্বাচিত</string><string name="drawing_recolor_selected">নির্বাচিতগুলির রং বদলান</string><string name="drawing_duplicate_selected">নির্বাচিতগুলি নকল করুন</string><string name="drawing_delete_selected">নির্বাচিতগুলি মুছুন</string><string name="drawing_deselect">নির্বাচন বাতিল</string>
     <string name="editor_note_label">নোট</string><string name="editor_create_label">লেবেল তৈরি করুন</string>
     <string name="note_card_pinned">পিন করা নোট</string><string name="note_card_restore">পুনরুদ্ধার</string><string name="note_card_delete_forever">স্থায়ীভাবে মুছুন</string><string name="note_card_unarchive">আর্কাইভ থেকে ফেরান</string><string name="note_card_edit_drawing">ড্রয়িং সম্পাদনা</string><string name="note_card_delete_drawing">ড্রয়িং মুছুন</string>
+    <string name="note_untitled">শিরোনামহীন নোট</string>
     <string name="settings_back">ফিরে যান</string><string name="settings_markdown">Markdown</string><string name="settings_restore_notes">নোট পুনরুদ্ধার</string><string name="settings_choose_file">ফাইল বেছে নিন</string><string name="settings_allow_backup_folder">ব্যাকআপ ফোল্ডারে প্রবেশের অনুমতি দিন</string>
     <string name="settings_no_backups">%1$s-এ কোনও ব্যাকআপ পাওয়া যায়নি।</string>
     <string name="settings_earlier_backup">আগের ইনস্টলেশনের একটি ব্যাকআপ সেখানে রয়েছে। পাশাপাশি আরেকটি কপি না রেখে সেটি প্রতিস্থাপন করতে ব্যাকআপ ফোল্ডারে প্রবেশের অনুমতি দিন।</string>

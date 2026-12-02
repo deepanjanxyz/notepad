@@ -89,7 +89,7 @@
     <string name="encrypted_backup_confirm_password">Confirmar contraseña</string>
     <string name="encrypted_backup_show_password">Mostrar contraseña</string>
     <string name="encrypted_backup_hide_password">Ocultar contraseña</string>
-    <string name="encrypted_backup_warning">Usa al menos 8 caracteres o dígitos para una contraseña más segura. Se permite un mínimo de 4, pero las contraseñas cortas son más fáciles de adivinar.</string>
+    <string name="encrypted_backup_warning">No podrás restaurar este archivo sin su contraseña y no hay una copia en la nube para recuperarlo. Usa al menos 8 caracteres o dígitos para una contraseña más segura.</string>
     <string name="encrypted_backup_too_short">Usa al menos %1$d caracteres o dígitos.</string>
     <string name="encrypted_backup_mismatch">Las contraseñas no coinciden.</string>
     <string name="encrypted_backup_save">Guardar copia</string>

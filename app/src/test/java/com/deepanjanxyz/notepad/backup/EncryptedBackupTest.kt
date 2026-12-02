@@ -59,7 +59,10 @@ class EncryptedBackupTest {
         val encrypted = EncryptedBackup.encrypt(payload, "1234")
         val truncated = encrypted.copyOf(encrypted.size - 4)
 
-        assertFalse(EncryptedBackup.decrypt(truncated, "1234") is EncryptedBackup.ReadResult.Success)
+        assertSame(
+            EncryptedBackup.ReadResult.WrongPassword,
+            EncryptedBackup.decrypt(truncated, "1234")
+        )
     }
 
     @Test
@@ -69,7 +72,10 @@ class EncryptedBackupTest {
         // The salt is inside the authenticated header, so changing it must invalidate the file.
         tampered[20] = (tampered[20] + 1).toByte()
 
-        assertFalse(EncryptedBackup.decrypt(tampered, "1234") is EncryptedBackup.ReadResult.Success)
+        assertSame(
+            EncryptedBackup.ReadResult.WrongPassword,
+            EncryptedBackup.decrypt(tampered, "1234")
+        )
     }
 
     @Test

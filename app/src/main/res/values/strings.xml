@@ -88,7 +88,7 @@
     <string name="encrypted_backup_confirm_password">Confirm password</string>
     <string name="encrypted_backup_show_password">Show password</string>
     <string name="encrypted_backup_hide_password">Hide password</string>
-    <string name="encrypted_backup_warning">Use at least 8 characters or digits for a stronger password. A minimum of 4 is allowed, but shorter passwords are easier to guess.</string>
+    <string name="encrypted_backup_warning">You cannot restore this file without its password, and there is no cloud copy to recover it from. Use at least 8 characters or digits for a stronger password.</string>
     <string name="encrypted_backup_too_short">Use at least %1$d characters or digits.</string>
     <string name="encrypted_backup_mismatch">The passwords do not match.</string>
     <string name="encrypted_backup_save">Save backup</string>
@@ -101,6 +101,7 @@
     <string name="encrypted_backup_saved">Encrypted backup saved to %1$s</string>
     <string name="encrypted_backup_failed">The encrypted backup could not be saved.</string>
     <string name="encrypted_backup_no_notes">There are no notes to back up.</string>
+    <string name="encrypted_backup_too_large">This backup is too large to save. The maximum size is 50 MB.</string>
     <string name="encrypted_backup_file_empty">That file is empty.</string>
     <string name="encrypted_backup_file_too_large">That file is too large to import.</string>
     <string name="encrypted_backup_file_unreadable">That file could not be read.</string>

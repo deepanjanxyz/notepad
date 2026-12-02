@@ -102,6 +102,7 @@
     <string name="encrypted_backup_saved">এনক্রিপ্টেড ব্যাকআপ %1$s-এ সংরক্ষিত হয়েছে</string>
     <string name="encrypted_backup_failed">এনক্রিপ্টেড ব্যাকআপ সংরক্ষণ করা যায়নি।</string>
     <string name="encrypted_backup_no_notes">ব্যাকআপ করার জন্য কোনও নোট নেই।</string>
+    <string name="encrypted_backup_too_large">এই ব্যাকআপটি সংরক্ষণ করার জন্য খুব বড়। সর্বোচ্চ আকার ৫০ MB।</string>
     <string name="encrypted_backup_file_empty">ফাইলটি খালি।</string>
     <string name="encrypted_backup_file_too_large">ফাইলটি আমদানি করার জন্য খুব বড়।</string>
     <string name="encrypted_backup_file_unreadable">ফাইলটি পড়া যায়নি।</string>

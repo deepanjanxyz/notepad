@@ -102,6 +102,7 @@
     <string name="encrypted_backup_saved">एन्क्रिप्टेड बैकअप %1$s में सहेजा गया</string>
     <string name="encrypted_backup_failed">एन्क्रिप्टेड बैकअप सहेजा नहीं जा सका।</string>
     <string name="encrypted_backup_no_notes">बैकअप लेने के लिए कोई नोट नहीं है।</string>
+    <string name="encrypted_backup_too_large">यह बैकअप सहेजने के लिए बहुत बड़ा है। अधिकतम आकार 50 MB है।</string>
     <string name="encrypted_backup_file_empty">वह फ़ाइल खाली है।</string>
     <string name="encrypted_backup_file_too_large">वह फ़ाइल आयात करने के लिए बहुत बड़ी है।</string>
     <string name="encrypted_backup_file_unreadable">वह फ़ाइल पढ़ी नहीं जा सकी।</string>

@@ -102,6 +102,7 @@
     <string name="encrypted_backup_saved">Copia cifrada guardada en %1$s</string>
     <string name="encrypted_backup_failed">No se pudo guardar la copia cifrada.</string>
     <string name="encrypted_backup_no_notes">No hay notas para respaldar.</string>
+    <string name="encrypted_backup_too_large">Esta copia de seguridad es demasiado grande para guardarla. El tamaño máximo es 50 MB.</string>
     <string name="encrypted_backup_file_empty">Ese archivo está vacío.</string>
     <string name="encrypted_backup_file_too_large">Ese archivo es demasiado grande para importarlo.</string>
     <string name="encrypted_backup_file_unreadable">No se pudo leer ese archivo.</string>

@@ -188,6 +188,7 @@
     <string name="drawing_selection_count">%1$d चुने गए</string><string name="drawing_recolor_selected">चुने हुए रंग बदलें</string><string name="drawing_duplicate_selected">चुनी हुई चीज़ों की प्रतिलिपि बनाएँ</string><string name="drawing_delete_selected">चुनी हुई चीज़ें हटाएँ</string><string name="drawing_deselect">चयन हटाएँ</string>
     <string name="editor_note_label">नोट</string><string name="editor_create_label">लेबल बनाएँ</string>
     <string name="note_card_pinned">पिन किया गया नोट</string><string name="note_card_restore">पुनर्स्थापित करें</string><string name="note_card_delete_forever">हमेशा के लिए हटाएँ</string><string name="note_card_unarchive">आर्काइव से निकालें</string><string name="note_card_edit_drawing">ड्रॉइंग संपादित करें</string><string name="note_card_delete_drawing">ड्रॉइंग हटाएँ</string>
+    <string name="note_untitled">बिना शीर्षक का नोट</string>
     <string name="settings_back">वापस</string><string name="settings_markdown">Markdown</string><string name="settings_restore_notes">नोट पुनर्स्थापित करें</string><string name="settings_choose_file">फ़ाइल चुनें</string><string name="settings_allow_backup_folder">बैकअप फ़ोल्डर की अनुमति दें</string>
     <string name="settings_no_backups">%1$s में कोई बैकअप नहीं मिला।</string>
     <string name="settings_earlier_backup">वहाँ पिछले इंस्टॉलेशन का बैकअप मौजूद है। उसकी दूसरी कॉपी बनाने के बजाय उसे बदलने के लिए बैकअप फ़ोल्डर की अनुमति दें।</string>

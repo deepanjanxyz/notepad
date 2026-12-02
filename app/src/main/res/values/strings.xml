@@ -187,6 +187,7 @@
     <string name="drawing_selection_count">%1$d selected</string><string name="drawing_recolor_selected">Recolor selected</string><string name="drawing_duplicate_selected">Duplicate selected</string><string name="drawing_delete_selected">Delete selected</string><string name="drawing_deselect">Deselect</string>
     <string name="editor_note_label">Note</string><string name="editor_create_label">Create label</string>
     <string name="note_card_pinned">Pinned note</string><string name="note_card_restore">Restore</string><string name="note_card_delete_forever">Delete forever</string><string name="note_card_unarchive">Unarchive</string><string name="note_card_edit_drawing">Edit drawing</string><string name="note_card_delete_drawing">Delete drawing</string>
+    <string name="note_untitled">Untitled Note</string>
     <string name="settings_back">Back</string><string name="settings_markdown">Markdown</string><string name="settings_restore_notes">Restore notes</string><string name="settings_choose_file">Choose file</string><string name="settings_allow_backup_folder">Allow access to the backup folder</string>
     <string name="settings_no_backups">No backups found in %1$s.</string>
     <string name="settings_earlier_backup">A backup from an earlier installation is already there. Allow access to the backup folder so it can be replaced instead of copied beside.</string>

@@ -1,0 +1,8 @@
+# Scan/report only - no model. Used by the per-PR check job.
+pyyaml>=6.0
+
+# Translation. Installed only by the job that actually translates.
+# transformers>=4.44,<5
+# optimum[onnxruntime]>=1.24
+# torch>=2.4
+# IndicTransToolkit>=1.0

@@ -61,6 +61,7 @@ fun EncryptedBackupExportDialog(
         R.string.encrypted_backup_too_short,
         EncryptedBackup.MIN_PASSWORD_LENGTH
     )
+    val enterPassword = stringResource(R.string.encrypted_backup_enter_password)
     val mismatch = stringResource(R.string.encrypted_backup_mismatch)
 
     AlertDialog(
@@ -105,6 +106,7 @@ fun EncryptedBackupExportDialog(
                     val password = passwordState.text.toString()
                     val confirmation = confirmationState.text.toString()
                     error = when {
+                        password.isBlank() -> enterPassword
                         password.length < EncryptedBackup.MIN_PASSWORD_LENGTH -> tooShort
                         password != confirmation -> mismatch
                         else -> null

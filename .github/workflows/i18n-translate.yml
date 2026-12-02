@@ -1,0 +1,169 @@
+name: i18n Translate
+
+# The only workflow that loads a translation model.
+#
+# Two ways in:
+#   * a push to `dev` (a merge landed) - translate the delta and open a PR;
+#   * a `/translate` comment from an authorised account - translate whatever is
+#     still missing and open a PR.
+#
+# It never commits to an existing branch. Every result arrives as a new pull
+# request against `dev`, so protected branches are never touched.
+
+on:
+  push:
+    branches: [dev]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: i18n-translate
+  cancel-in-progress: false
+
+jobs:
+  from-merge:
+    name: Translate after merge
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          pip install --disable-pip-version-check -r .github/scripts/i18n/requirements.txt
+          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
+
+      - name: Restore model cache
+        uses: actions/cache@v4.2.0
+        with:
+          path: ~/.cache/huggingface
+          key: i18n-models-v1
+
+      - name: Translate
+        working-directory: .github/scripts
+        run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE: dev
+        run: bash .github/scripts/i18n/open_pr.sh
+
+  from-command:
+    name: Translate on /translate
+    if: >-
+      github.event_name == 'issue_comment'
+      && github.event.issue.pull_request != null
+      && contains(github.event.comment.body, '/translate')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: dev
+
+      - name: Authorise commenter
+        id: authorise
+        env:
+          COMMENTER: ${{ github.event.comment.user.login }}
+          ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: |
+          set -euo pipefail
+          python3 - "${COMMENTER}" "${ASSOCIATION}" <<'PY'
+          import sys, yaml
+
+          commenter, association = sys.argv[1], sys.argv[2]
+          with open(".github/pr-reviewers.yml", encoding="utf-8") as fh:
+              data = yaml.safe_load(fh) or {}
+          allowed = {str(u) for u in (data.get("authorized_reviewers") or [])}
+          allowed.add(str(data.get("owner", "")))
+
+          if commenter in allowed or association in {"OWNER", "MEMBER", "COLLABORATOR"}:
+              print(f"{commenter} is authorised ({association})")
+              raise SystemExit(0)
+          print(f"{commenter} is not authorised ({association})")
+          raise SystemExit(1)
+          PY
+
+      - name: Acknowledge command
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          gh api --method POST "repos/${REPO}/issues/${ISSUE}/comments" \
+            -f body="<!-- i18n-ack -->Translating. This comment updates when the pull request is ready."
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          pip install --disable-pip-version-check -r .github/scripts/i18n/requirements.txt
+          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
+
+      - name: Restore model cache
+        uses: actions/cache@v4.2.0
+        with:
+          path: ~/.cache/huggingface
+          key: i18n-models-v1
+
+      - name: Translate
+        working-directory: .github/scripts
+        run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
+
+      - name: Open pull request
+        id: open_pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE: dev
+        run: bash .github/scripts/i18n/open_pr.sh
+
+      - name: Report back
+        if: always() && steps.authorise.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          OPEN_PR_OUTCOME: ${{ steps.open_pr.outcome }}
+        run: |
+          set -euo pipefail
+          url=""
+          if [ -f "${RUNNER_TEMP}/pr-url.txt" ]; then
+            url="$(cat "${RUNNER_TEMP}/pr-url.txt")"
+          fi
+          if [ -n "${url}" ]; then
+            body="<!-- i18n-ack -->Done. Opened ${url} against \`dev\`."
+          elif [ "$OPEN_PR_OUTCOME" != "success" ]; then
+            body="<!-- i18n-ack -->Translation failed. See the workflow run for details."
+          else
+            body="<!-- i18n-ack -->Nothing to translate automatically; no translation changes were produced."
+          fi
+          id="$(gh api "repos/${REPO}/issues/${ISSUE}/comments" \
+            --jq '.[] | select(.body | contains("<!-- i18n-ack -->")) | .id' | head -n1)"
+          if [ -n "${id}" ]; then
+            gh api --method PATCH "repos/${REPO}/issues/comments/${id}" -f body="${body}" >/dev/null
+          else
+            gh api --method POST "repos/${REPO}/issues/${ISSUE}/comments" -f body="${body}" >/dev/null
+          fi

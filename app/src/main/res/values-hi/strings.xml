@@ -89,7 +89,7 @@
     <string name="encrypted_backup_confirm_password">पासवर्ड की पुष्टि करें</string>
     <string name="encrypted_backup_show_password">पासवर्ड दिखाएँ</string>
     <string name="encrypted_backup_hide_password">पासवर्ड छिपाएँ</string>
-    <string name="encrypted_backup_warning">मज़बूत पासवर्ड के लिए कम से कम 8 अक्षर या अंक इस्तेमाल करें। कम से कम 4 की अनुमति है, लेकिन छोटे पासवर्ड का अनुमान लगाना आसान होता है।</string>
+    <string name="encrypted_backup_warning">पासवर्ड के बिना आप इस फ़ाइल को पुनर्स्थापित नहीं कर पाएँगे, और इसे वापस पाने के लिए क्लाउड कॉपी उपलब्ध नहीं है। मज़बूत पासवर्ड के लिए कम से कम 8 अक्षर या अंक इस्तेमाल करें।</string>
     <string name="encrypted_backup_too_short">कम से कम %1$d अक्षर या अंक इस्तेमाल करें।</string>
     <string name="encrypted_backup_mismatch">पासवर्ड मेल नहीं खाते।</string>
     <string name="encrypted_backup_save">बैकअप सहेजें</string>

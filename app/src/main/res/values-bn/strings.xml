@@ -89,7 +89,7 @@
     <string name="encrypted_backup_confirm_password">পাসওয়ার্ড নিশ্চিত করুন</string>
     <string name="encrypted_backup_show_password">পাসওয়ার্ড দেখান</string>
     <string name="encrypted_backup_hide_password">পাসওয়ার্ড লুকান</string>
-    <string name="encrypted_backup_warning">শক্তিশালী পাসওয়ার্ডের জন্য অন্তত ৮টি অক্ষর বা সংখ্যা ব্যবহার করুন। অন্তত ৪টি অনুমোদিত, তবে ছোট পাসওয়ার্ড অনুমান করা সহজ।</string>
+    <string name="encrypted_backup_warning">পাসওয়ার্ড ছাড়া এই ফাইল পুনরুদ্ধার করা যাবে না, এবং ফিরে পাওয়ার জন্য কোনো ক্লাউড কপি নেই। শক্তিশালী পাসওয়ার্ডের জন্য অন্তত ৮টি অক্ষর বা সংখ্যা ব্যবহার করুন।</string>
     <string name="encrypted_backup_too_short">অন্তত %1$dটি অক্ষর বা সংখ্যা ব্যবহার করুন।</string>
     <string name="encrypted_backup_mismatch">পাসওয়ার্ড দুটি মিলছে না।</string>
     <string name="encrypted_backup_save">ব্যাকআপ সংরক্ষণ করুন</string>

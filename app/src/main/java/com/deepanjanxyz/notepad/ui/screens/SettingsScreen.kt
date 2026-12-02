@@ -207,10 +207,10 @@ fun SettingsScreen(
     }
 
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
-    var pendingEncryptedBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var pendingEncryptedName by remember { mutableStateOf("") }
+    var pendingLegacyWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
     var encryptedImportError by remember { mutableStateOf<String?>(null) }
     var encryptedImportWorking by remember { mutableStateOf(false) }
+    val pendingEncryptedImport by encryptedBackup.pendingImport.collectAsStateWithLifecycle()
 
     val encryptedStatus by encryptedBackup.status.collectAsStateWithLifecycle()
     LaunchedEffect(encryptedStatus) {
@@ -220,6 +220,8 @@ fun SettingsScreen(
                 resources.getString(R.string.encrypted_backup_saved, status.location)
             EncryptedBackupStatus.NoNotes ->
                 resources.getString(R.string.encrypted_backup_no_notes)
+            EncryptedBackupStatus.TooLarge ->
+                resources.getString(R.string.encrypted_backup_too_large)
             EncryptedBackupStatus.Failed ->
                 resources.getString(R.string.encrypted_backup_failed)
         }
@@ -288,8 +290,7 @@ fun SettingsScreen(
                 }) {
                     is EncryptedBackupFile.ReadResult.Success -> {
                         if (EncryptedBackup.isEncrypted(read.bytes)) {
-                            pendingEncryptedBytes = read.bytes
-                            pendingEncryptedName = read.name
+                            encryptedBackup.setPendingImport(read.name, read.bytes)
                             encryptedImportError = null
                             encryptedImportWorking = false
                         } else {
@@ -323,6 +324,37 @@ fun SettingsScreen(
             }
         }
     }
+
+    val encryptedExportPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingLegacyWrite
+        pendingLegacyWrite = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Storage permission is needed to back up to Downloads")
+            }
+        }
+    }
+
+    fun requestLegacyWrite(action: () -> Unit) {
+        val needsPermission = DownloadsBackup.needsLegacyPermission &&
+            !DownloadsBackup.hasFolderAccess(context) &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingLegacyWrite = action
+            encryptedExportPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            action()
+        }
+    }
+
+    fun requestEncryptedExport() = requestLegacyWrite { showEncryptedExportDialog = true }
 
     fun onAutoBackupToggle(enabled: Boolean) {
         val missingPermission = enabled &&
@@ -829,7 +861,7 @@ fun SettingsScreen(
                                 if (folderPermissionLost && !folderGranted) {
                                     showFolderPermissionPrompt = true
                                 } else {
-                                    onBackUpNow(DownloadsBackup.FILE_NAME)
+                                    requestLegacyWrite { onBackUpNow(DownloadsBackup.FILE_NAME) }
                                 }
                             },
                             modifier = Modifier
@@ -946,7 +978,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                showEncryptedExportDialog = true
+                                requestEncryptedExport()
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -969,7 +1001,9 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                encryptedImportPicker.launch(arrayOf("*/*"))
+                                encryptedImportPicker.launch(
+                                    arrayOf(EncryptedBackup.MIME_TYPE, "application/json")
+                                )
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -1179,15 +1213,14 @@ fun SettingsScreen(
         )
     }
 
-    pendingEncryptedBytes?.let { bytes ->
+    pendingEncryptedImport?.let { pending ->
         EncryptedBackupRestoreDialog(
-            fileName = pendingEncryptedName,
+            fileName = pending.name,
             error = encryptedImportError,
             working = encryptedImportWorking,
             onDismiss = {
                 if (!encryptedImportWorking) {
-                    pendingEncryptedBytes = null
-                    pendingEncryptedName = ""
+                    encryptedBackup.clearPendingImport()
                     encryptedImportError = null
                 }
             },
@@ -1199,13 +1232,12 @@ fun SettingsScreen(
                     encryptedImportWorking = true
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
-                            EncryptedBackup.decrypt(bytes, password)
+                            EncryptedBackup.decrypt(pending.bytes, password)
                         }
                         encryptedImportWorking = false
                         when (result) {
                             is EncryptedBackup.ReadResult.Success -> {
-                                pendingEncryptedBytes = null
-                                pendingEncryptedName = ""
+                                encryptedBackup.clearPendingImport()
                                 when (val parsed = parseBackupJson(result.json)) {
                                     is BackupParseResult.Success -> onImportNotes(parsed.notes)
                                     is BackupParseResult.Failure -> snackbarHostState.showSnackbar(
@@ -1222,8 +1254,7 @@ fun SettingsScreen(
                                     R.string.encrypted_backup_invalid_file
                                 )
                             EncryptedBackup.ReadResult.NotEncrypted -> {
-                                pendingEncryptedBytes = null
-                                pendingEncryptedName = ""
+                                encryptedBackup.clearPendingImport()
                                 snackbarHostState.showSnackbar(
                                     resources.getString(R.string.encrypted_backup_not_encrypted)
                                 )

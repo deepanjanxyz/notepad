@@ -16,8 +16,11 @@ private const val TAG = "EncryptedBackupWriter"
 sealed interface EncryptedBackupStatus {
     data class Saved(val location: String) : EncryptedBackupStatus
     object NoNotes : EncryptedBackupStatus
+    object TooLarge : EncryptedBackupStatus
     object Failed : EncryptedBackupStatus
 }
+
+data class PendingEncryptedImport(val name: String, val bytes: ByteArray)
 
 /** Called only from Settings; never on a note change or automatic backup. */
 class EncryptedBackupWriter(
@@ -28,7 +31,19 @@ class EncryptedBackupWriter(
 
     private val _status = MutableStateFlow<EncryptedBackupStatus?>(null)
 
+    private val _pendingImport = MutableStateFlow<PendingEncryptedImport?>(null)
+
     val status: StateFlow<EncryptedBackupStatus?> = _status.asStateFlow()
+
+    val pendingImport: StateFlow<PendingEncryptedImport?> = _pendingImport.asStateFlow()
+
+    fun setPendingImport(name: String, bytes: ByteArray) {
+        _pendingImport.value = PendingEncryptedImport(name, bytes)
+    }
+
+    fun clearPendingImport() {
+        _pendingImport.value = null
+    }
 
     fun export(password: String) {
         scope.launch {
@@ -43,6 +58,9 @@ class EncryptedBackupWriter(
                     if (plaintext.isBlank()) return@runCatching EncryptedBackupStatus.NoNotes
 
                     val bytes = EncryptedBackup.encrypt(plaintext, password)
+                    if (bytes.size > EncryptedBackupFile.MAX_BYTES) {
+                        return@runCatching EncryptedBackupStatus.TooLarge
+                    }
                     val name = EncryptedBackupFile.writeNew(context, bytes)
                     EncryptedBackupStatus.Saved(DownloadsBackup.locationLabel(name))
                 }.getOrElse { error ->

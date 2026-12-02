@@ -59,7 +59,7 @@ def split_blocks(text: str) -> list[str]:
     return parts
 
 
-def translate_body(config: dict, body: str, locale: str) -> str:
+def translate_body(config: dict, body: str) -> str:
     parts = split_blocks(body)
     prose = [p for p in parts if not p.lstrip().startswith("```")]
     lines: list[str] = []
@@ -72,7 +72,7 @@ def translate_body(config: dict, body: str, locale: str) -> str:
     unique = list(dict.fromkeys(lines))
     if not unique:
         return ""
-    mapping = engines.translate_all(config, [(locale, text) for text in unique]).get(locale, {})
+    mapping = engines.translate_all(config, [("en", text) for text in unique]).get("en", {})
 
     out = []
     for part in parts:
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.detect_only:
         return 0
 
-    translated = translate_body(config, body, locale)
+    translated = translate_body(config, body)
     if not translated:
         print("no translatable prose found")
         return 0

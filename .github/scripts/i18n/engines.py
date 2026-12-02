@@ -27,13 +27,13 @@ class Engine:
 
 
 def _reject_capped_outputs(generated, decoded, max_new_tokens, eos_token_id) -> list[str]:
-    """Treat rows that hit the generation limit as missing translations."""
+    """Treat rows that reach the generation limit without EOS as missing translations."""
     # These encoder-decoder models return a decoder start token before the output.
     if generated.shape[-1] <= max_new_tokens:
         return decoded
     eos_ids = {eos_token_id} if isinstance(eos_token_id, int) else set(eos_token_id or [])
     return [
-        text if eos_ids.intersection(tokens[1:max_new_tokens]) else ""
+        text if eos_ids.intersection(tokens[1 : max_new_tokens + 1]) else ""
         for tokens, text in zip(generated.tolist(), decoded)
     ]
 

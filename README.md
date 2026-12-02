@@ -44,6 +44,7 @@ The app is **local-first**: notes, labels and settings live in an on-device Room
 - A per-note reminder that posts a notification opening the note.
 - Light, dark or system appearance.
 - Optional app lock using biometrics or the device credential.
+- A manual, password-protected encrypted backup: every export creates a new file, and the same password restores it on another device.
 
 **Extras**
 - Home-screen widget: pin checklist notes and tick items off without opening the app.
@@ -104,7 +105,7 @@ Planned work, roughly in order. Priorities can shift, and issues or pull request
 - [x] **Bulk note actions** — re-label, recolour or export several notes together.
 - [x] **Stroke thickness control** — a slider and preset sizes for the active tool, in the colour sheet.
 - [ ] **Drawing improvements** — custom colours, canvas zoom and pan, and stylus-pressure pen width where the device supports it.
-- [ ] **Encrypted backup** — a password-protected, encrypted backup file beside the JSON one, restorable on another device, with no cloud or server.
+- [x] **Encrypted backup** — a manual, password-protected backup file beside the JSON one, restorable on another device, with no cloud or server. Every export creates a new file and never replaces an earlier one.
 - [ ] **Reading & editor customization** — font size, line spacing and a distraction-free reading view.
 - [x] **Markdown export/import** — export and import notes as Markdown and share several notes at once, staying compatible with the current format.
 

@@ -226,6 +226,7 @@ private fun SettingsRoute(routes: ScreenRouteState) {
         onImportNotes = { routes.viewModel.importNotes(it) },
         onImportOutcomeShown = { routes.viewModel.clearImportOutcome() },
         markdownCopy = routes.markdownCopy,
+        encryptedBackup = routes.viewModel.encryptedBackup,
         onNavigateBack = { routes.viewModel.navigateTo(Screen.Home) }
     )
 }

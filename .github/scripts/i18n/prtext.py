@@ -53,6 +53,18 @@ def detect(text: str) -> tuple[str, float]:
     return result.language.iso_code_639_1.name.lower(), float(result.value)
 
 
+SKIP_PREFIXES = ("|", "!")
+LINE_PREFIX_RE = re.compile(r"^(\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s*)?)(.*)$")
+
+
+def split_prefix(line: str) -> tuple[str, str]:
+    """A line's Markdown prefix - indent, heading hashes, bullet, quote - and its text."""
+    match = LINE_PREFIX_RE.match(line)
+    if not match:
+        return "", line
+    return match.group(1), match.group(2)
+
+
 def split_blocks(text: str) -> list[str]:
     """Keep code fences intact; everything else can be translated."""
     parts = re.split(r"(```.*?```)", text, flags=re.S)
@@ -66,8 +78,11 @@ def translate_body(config: dict, body: str) -> str:
     for part in prose:
         for line in part.split("\n"):
             stripped = line.strip()
-            if stripped and not stripped.startswith(("#", "-", "*", ">", "|", "!")):
-                lines.append(stripped)
+            if not stripped or stripped.startswith(SKIP_PREFIXES):
+                continue
+            _, text = split_prefix(line)
+            if text.strip():
+                lines.append(text.strip())
 
     unique = list(dict.fromkeys(lines))
     if not unique:
@@ -81,10 +96,10 @@ def translate_body(config: dict, body: str) -> str:
             continue
         rebuilt = []
         for line in part.split("\n"):
-            stripped = line.strip()
-            if mapping.get(stripped):
-                indent = line[: len(line) - len(line.lstrip())]
-                rebuilt.append(indent + mapping[stripped])
+            prefix, text = split_prefix(line)
+            translated = mapping.get(text.strip())
+            if translated:
+                rebuilt.append(prefix + translated)
             else:
                 rebuilt.append(line)
         out.append("\n".join(rebuilt))
@@ -136,9 +151,9 @@ def main(argv: list[str] | None = None) -> int:
 
     body = read_body()
     if MARKER in body:
-        print("already translated; nothing to do")
-        write_output(needs="false", locale="")
-        return 0
+        # Drop the previous block and translate again: when the author edits the
+        # description the translation has to follow, not stay frozen.
+        body = body.split(MARKER)[0].rstrip()
 
     prose = strip_markup(body)
     if len(prose) < MIN_CHARS:

@@ -158,9 +158,16 @@ def missing_work(root: Path | None = None, config: dict | None = None) -> list[d
     root = root or c.repo_root()
     config = config or c.load_config(root)
     report = scan(root, config)
+    fill_partial = config.get("complete_partial_locales", True)
     work = []
     for key, lang in sorted(report["languages"].items()):
         if not lang["complete"]:
+            if not fill_partial and any(
+                surface["present"] for surface in lang["surfaces"].values() if surface["applicable"]
+            ):
+                # A locale that has some strings but is incomplete was left that
+                # way on purpose; only locales with nothing in them are filled.
+                continue
             for surface_key, surface in lang["surfaces"].items():
                 if surface["applicable"] and surface["missing"]:
                     work.append(

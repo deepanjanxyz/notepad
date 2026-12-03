@@ -460,7 +460,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     val encryptedBackup = EncryptedBackupWriter(
         context = getApplication(),
         scope = viewModelScope,
-        currentNotes = { noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first() }
+        currentNotes = {
+            (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
+                .distinctBy { it.id }
+        }
     )
 
     /**
@@ -473,7 +476,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         context = getApplication(),
         scope = viewModelScope,
         backupNotes = backupNotes,
-        currentNotes = { noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first() },
+        currentNotes = {
+            (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
+                .distinctBy { it.id }
+        },
         importNotes = ::importNotesNow
     )
 

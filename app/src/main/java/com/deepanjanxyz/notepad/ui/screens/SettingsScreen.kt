@@ -1235,7 +1235,10 @@ fun SettingsScreen(
                         when (result) {
                             is EncryptedBackup.ReadResult.Success -> {
                                 encryptedBackup.clearPendingImport()
-                                when (val parsed = parseBackupJson(result.json)) {
+                                val parsed = withContext(Dispatchers.IO) {
+                                    parseBackupJson(result.json)
+                                }
+                                when (parsed) {
                                     is BackupParseResult.Success -> onImportNotes(parsed.notes)
                                     is BackupParseResult.Failure -> snackbarHostState.showSnackbar(
                                         parsed.reason

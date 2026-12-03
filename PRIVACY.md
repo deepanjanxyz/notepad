@@ -114,4 +114,4 @@ Each claim above can be checked against the repository:
 - App lock — `app/src/main/java/com/deepanjanxyz/notepad/MainActivity.kt`
 - Reminders — `app/src/main/java/com/deepanjanxyz/notepad/worker/`
 - Backup rules — `app/src/main/res/xml/backup_rules.xml` and `app/src/main/res/xml/data_extraction_rules.xml`
-- Dependencies — `app/build.gradle.kts`, `core/build.gradle.kts`, `data/build.gradle.kts`, `features/build.gradle.kts`
+- Dependencies — `app/build.gradle.kts`, `data/build.gradle.kts`

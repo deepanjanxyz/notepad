@@ -23,7 +23,7 @@ import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
  * through each of them.
  */
 @Stable
-class NoteEditorState(noteId: Long) {
+internal class NoteEditorState(noteId: Long) {
     val bodyViewportWidthDp = mutableStateOf<Float?>(null)
     val bodyViewportHeightDp = mutableStateOf<Float?>(null)
     val isExportingPdf = mutableStateOf(false)

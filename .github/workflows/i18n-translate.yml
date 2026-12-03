@@ -51,7 +51,7 @@ jobs:
           # CPU wheel on purpose: the CUDA build pulls ~2 GB of nvidia-* packages
           # that a CPU-only runner can never use.
           pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch>=2.4"
-          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "IndicTransToolkit>=1.0"
+          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "IndicTransToolkit>=1.0" "sentencepiece"
 
       - name: Restore model cache
         id: cache
@@ -155,7 +155,7 @@ jobs:
           # CPU wheel on purpose: the CUDA build pulls ~2 GB of nvidia-* packages
           # that a CPU-only runner can never use.
           pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch>=2.4"
-          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "IndicTransToolkit>=1.0"
+          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "IndicTransToolkit>=1.0" "sentencepiece"
 
       - name: Restore model cache
         id: cache

@@ -49,14 +49,27 @@ jobs:
           pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
 
       - name: Restore model cache
-        uses: actions/cache@v4.2.0
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/huggingface
-          key: i18n-models-v1
+          key: i18n-models-${{ hashFiles('.github/i18n.yml') }}
+          restore-keys: i18n-models-
 
       - name: Translate
         working-directory: .github/scripts
+        env:
+          # The Indic engine is a gated repo; huggingface_hub reads HF_TOKEN itself.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
+
+      - name: Save model cache
+        # Save even when translation fails, so a partial download is not repeated.
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/huggingface
+          key: i18n-models-${{ hashFiles('.github/i18n.yml') }}
 
       - name: Open pull request
         env:
@@ -123,14 +136,27 @@ jobs:
           pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
 
       - name: Restore model cache
-        uses: actions/cache@v4.2.0
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/huggingface
-          key: i18n-models-v1
+          key: i18n-models-${{ hashFiles('.github/i18n.yml') }}
+          restore-keys: i18n-models-
 
       - name: Translate
         working-directory: .github/scripts
+        env:
+          # The Indic engine is a gated repo; huggingface_hub reads HF_TOKEN itself.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
+
+      - name: Save model cache
+        # Save even when translation fails, so a partial download is not repeated.
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/huggingface
+          key: i18n-models-${{ hashFiles('.github/i18n.yml') }}
 
       - name: Open pull request
         id: open_pr

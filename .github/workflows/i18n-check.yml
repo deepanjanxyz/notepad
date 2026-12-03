@@ -48,9 +48,9 @@ jobs:
           git checkout --no-overlay refs/remotes/pr/head -- app/src/main/res fastlane/metadata
 
       - name: Set up Python
-        uses: actions/setup-python@v6.0.0
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.15'
 
       - name: Install dependencies
         run: pip install --disable-pip-version-check -r .github/scripts/i18n/requirements.txt

@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.annotation.RequiresApi
+import com.deepanjanxyz.notepad.util.ignoringFailure
 import java.io.IOException
 
 /**
@@ -239,7 +240,7 @@ object BackupFolder {
         val written = runCatching { writeTo(context, uri, json) }
         if (written.isSuccess && read(context, uri) == json) return
         if (previous != null) {
-            runCatching { writeTo(context, uri, previous) }
+            ignoringFailure { writeTo(context, uri, previous) }
         }
         throw written.exceptionOrNull()
             ?: IOException("The backup could not be verified after writing")

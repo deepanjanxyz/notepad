@@ -44,7 +44,6 @@ import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.backup.EncryptedBackup
 
 /** Two fields because a mistyped password would leave the file unopenable. */
-@Suppress("LongMethod")
 @Composable
 fun EncryptedBackupExportDialog(
     onDismiss: () -> Unit,
@@ -56,61 +55,27 @@ fun EncryptedBackupExportDialog(
 
     val passwordState = rememberTextFieldState()
     val confirmationState = rememberTextFieldState()
-
-    val tooShort = stringResource(
-        R.string.encrypted_backup_too_short,
-        EncryptedBackup.MIN_PASSWORD_LENGTH
-    )
-    val enterPassword = stringResource(R.string.encrypted_backup_enter_password)
-    val mismatch = stringResource(R.string.encrypted_backup_mismatch)
+    val messages = rememberExportMessages()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.encrypted_backup_export_dialog_title)) },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                EncryptedBackupWarning()
-                Spacer(Modifier.height(12.dp))
-                PasswordField(
-                    state = passwordState,
-                    label = stringResource(R.string.encrypted_backup_password),
-                    visible = passwordVisible,
-                    onToggleVisibility = { passwordVisible = !passwordVisible },
-                    imeAction = ImeAction.Next
-                )
-                Spacer(Modifier.height(8.dp))
-                PasswordField(
-                    state = confirmationState,
-                    label = stringResource(R.string.encrypted_backup_confirm_password),
-                    visible = confirmationVisible,
-                    onToggleVisibility = { confirmationVisible = !confirmationVisible },
-                    imeAction = ImeAction.Done
-                )
-                if (error != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = error.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
+            ExportPasswordFields(
+                passwordState = passwordState,
+                confirmationState = confirmationState,
+                passwordVisible = passwordVisible,
+                confirmationVisible = confirmationVisible,
+                onTogglePassword = { passwordVisible = !passwordVisible },
+                onToggleConfirmation = { confirmationVisible = !confirmationVisible },
+                error = error
+            )
         },
         confirmButton = {
             TextButton(
                 onClick = {
                     val password = passwordState.text.toString()
-                    val confirmation = confirmationState.text.toString()
-                    error = when {
-                        password.isBlank() -> enterPassword
-                        password.length < EncryptedBackup.MIN_PASSWORD_LENGTH -> tooShort
-                        password != confirmation -> mismatch
-                        else -> null
-                    }
+                    error = passwordProblem(password, confirmationState.text.toString(), messages)
                     if (error == null) onConfirm(password)
                 }
             ) {
@@ -125,8 +90,71 @@ fun EncryptedBackupExportDialog(
     )
 }
 
+/** The two password fields, with whatever is wrong underneath them. */
+@Composable
+private fun ExportPasswordFields(
+    passwordState: TextFieldState,
+    confirmationState: TextFieldState,
+    passwordVisible: Boolean,
+    confirmationVisible: Boolean,
+    onTogglePassword: () -> Unit,
+    onToggleConfirmation: () -> Unit,
+    error: String?
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+    ) {
+        EncryptedBackupWarning()
+        Spacer(Modifier.height(12.dp))
+        PasswordField(
+            state = passwordState,
+            label = stringResource(R.string.encrypted_backup_password),
+            visible = passwordVisible,
+            onToggleVisibility = onTogglePassword,
+            imeAction = ImeAction.Next
+        )
+        Spacer(Modifier.height(8.dp))
+        PasswordField(
+            state = confirmationState,
+            label = stringResource(R.string.encrypted_backup_confirm_password),
+            visible = confirmationVisible,
+            onToggleVisibility = onToggleConfirmation,
+            imeAction = ImeAction.Done
+        )
+        if (error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+/** The wording the export dialog needs, resolved once per composition. */
+private data class ExportMessages(val enter: String, val tooShort: String, val mismatch: String)
+
+@Composable
+private fun rememberExportMessages(): ExportMessages = ExportMessages(
+    enter = stringResource(R.string.encrypted_backup_enter_password),
+    tooShort = stringResource(R.string.encrypted_backup_too_short, EncryptedBackup.MIN_PASSWORD_LENGTH),
+    mismatch = stringResource(R.string.encrypted_backup_mismatch)
+)
+
+/** What is wrong with the typed password, or null when it can be used. */
+private fun passwordProblem(password: String, confirmation: String, messages: ExportMessages): String? =
+    when {
+        password.isBlank() -> messages.enter
+        password.length < EncryptedBackup.MIN_PASSWORD_LENGTH -> messages.tooShort
+        password != confirmation -> messages.mismatch
+        else -> null
+    }
+
+
 /** The error comes from the caller because decryption runs off the UI thread. */
-@Suppress("LongMethod")
 @Composable
 fun EncryptedBackupRestoreDialog(
     fileName: String,
@@ -142,46 +170,14 @@ fun EncryptedBackupRestoreDialog(
         onDismissRequest = { if (!working) onDismiss() },
         title = { Text(stringResource(R.string.encrypted_backup_restore_dialog_title)) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.encrypted_backup_restore_dialog_desc, fileName),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                PasswordField(
-                    state = passwordState,
-                    label = stringResource(R.string.encrypted_backup_password),
-                    visible = passwordVisible,
-                    onToggleVisibility = { passwordVisible = !passwordVisible },
-                    imeAction = ImeAction.Done
-                )
-                if (error != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                if (working) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Text(
-                            text = stringResource(R.string.encrypted_backup_decrypting),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            RestoreDialogBody(
+                fileName = fileName,
+                error = error,
+                working = working,
+                passwordState = passwordState,
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible }
+            )
         },
         confirmButton = {
             TextButton(
@@ -198,6 +194,65 @@ fun EncryptedBackupRestoreDialog(
         }
     )
 }
+
+/** The description, the password field, any error and the decrypting spinner. */
+@Composable
+private fun RestoreDialogBody(
+    fileName: String,
+    error: String?,
+    working: Boolean,
+    passwordState: TextFieldState,
+    passwordVisible: Boolean,
+    onToggleVisibility: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.encrypted_backup_restore_dialog_desc, fileName),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        PasswordField(
+            state = passwordState,
+            label = stringResource(R.string.encrypted_backup_password),
+            visible = passwordVisible,
+            onToggleVisibility = onToggleVisibility,
+            imeAction = ImeAction.Done
+        )
+        if (error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        if (working) {
+            Spacer(Modifier.height(12.dp))
+            DecryptingRow()
+        }
+    }
+}
+
+/** The spinner and label shown while the file is being decrypted. */
+@Composable
+private fun DecryptingRow() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp
+        )
+        Text(
+            text = stringResource(R.string.encrypted_backup_decrypting),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 
 @Composable
 private fun EncryptedBackupWarning() {

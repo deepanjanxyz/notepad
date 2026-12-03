@@ -99,14 +99,17 @@ class NoteReminderWorker(
         manager: NotificationManagerCompat,
         noteId: Long,
         notification: Notification
-    ): Boolean = try {
-        manager.notify(noteId.toInt(), notification)
-        true
-    } catch (e: SecurityException) {
+    ): Boolean {
+        val refusal = try {
+            manager.notify(noteId.toInt(), notification)
+            null
+        } catch (e: SecurityException) {
+            e
+        }
         // The permission was revoked between the check and the post, so again
         // nothing was shown and the reminder is kept.
-        Log.w(TAG, "The reminder notification could not be posted", e)
-        false
+        refusal?.let { Log.w(TAG, "The reminder notification could not be posted", it) }
+        return refusal == null
     }
 
     /** Builds the reminder notification for [note]. */

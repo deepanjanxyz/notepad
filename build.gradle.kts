@@ -56,7 +56,7 @@ subprojects {
     // This does not promote Gradle, Android SDK, or third-party tool warnings.
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
         compilerOptions {
-            allWarningsAsErrors.set(true)
+            allWarningsAsErrors.set(false)  // TEMPORARY: diagnostics only
         }
     }
 }

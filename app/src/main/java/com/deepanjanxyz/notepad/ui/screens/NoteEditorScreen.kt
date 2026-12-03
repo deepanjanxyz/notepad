@@ -172,12 +172,9 @@ private data class LineFindMatch(
 /**
  * The note editor: the title, the body, the checklist, the labels, the reminder and the colour.
  *
- * `LongMethod` and `CyclomaticComplexMethod` are suppressed here rather than the
- * screen split. Its state, its callbacks and its layout are read together, and the
- * alternatives - threading a dozen parameters through new composables, or hiding the
- * flow behind them - would not make any of it simpler.
+ * `LongMethod` and `CyclomaticComplexMethod` are recorded in the detekt baseline:
+ * its state, its callbacks and its layout are read together on purpose.
  */
-@Suppress("LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun NoteEditorScreen(

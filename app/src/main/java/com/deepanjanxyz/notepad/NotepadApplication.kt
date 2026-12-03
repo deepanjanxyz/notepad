@@ -43,6 +43,7 @@ import com.deepanjanxyz.notepad.domain.usecase.widget.NoteShortcutUseCases
 import com.deepanjanxyz.notepad.domain.usecase.widget.UnlinkNoteUseCase
 import com.deepanjanxyz.notepad.widget.NoteShortcutWidgetProvider
 import com.deepanjanxyz.notepad.widget.TaskWidgetProvider
+import com.deepanjanxyz.notepad.util.ignoringFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,7 +98,7 @@ class NotepadApplication : Application() {
         // Downloads; clear them out once the real backup is present so the folder
         // holds one file again.
         CoroutineScope(Dispatchers.IO).launch {
-            runCatching { DownloadsBackup.cleanUpCopies(this@NotepadApplication) }
+            ignoringFailure { DownloadsBackup.cleanUpCopies(this@NotepadApplication) }
         }
     }
 

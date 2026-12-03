@@ -33,7 +33,9 @@ complete_partial_locales: true
 engines:
   indic:
     name: indictrans2
-    model: ai4bharat/indictrans2-en-indic-dist-200M
+    # Ungated MIT mirror of ai4bharat/indictrans2-en-indic-dist-200M, so CI
+    # needs no account access. Swap back once the account is on the gated list.
+    model: naklitechie/indictrans2-en-indic-dist-200M
   general:
     name: madlad
     model: TigreGotico/madlad400-3b-mt-onnx

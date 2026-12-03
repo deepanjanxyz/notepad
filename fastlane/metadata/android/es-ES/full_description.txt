@@ -1,0 +1,45 @@
+Tus notas, tus ideas, todo en un solo lugar.
+
+Elite Memo Pro reúne notas, listas de verificación y bocetos a mano alzada en una aplicación fácil de usar. de los asuntos.
+
+ESCRIBE A TU MANERA
+
+- Notas de texto plano con títulos y un cuerpo
+- Listas de verificación con elementos individuales que puede marcar
+- Listas con viñetas y numeradas que se renumeran automáticamente a medida que editas
+- Cambia entre los formatos de texto, lista de verificación, viñetas y numeración siempre que lo necesites
+
+Dibujarlo fuera
+
+- Dibujo a mano alzada con lápiz, marcador, marcador, selección y herramientas de borrador
+- Elige entre lienzos en blanco, con líneas, cuadrícula y puntos
+- Deshacer, rehacer y seleccionar trazos individuales para volver a colorear, duplicar o eliminarlos.
+- Cada herramienta de dibujo recuerda su propia configuración de color y grosor
+
+ENCUENTRA LO QUE NECESITAS
+
+- Búsqueda de títulos de notas, contenido y etiquetas, con texto coincidente resaltado a medida que escribe
+- Filtrar notas por etiqueta o color
+- Ordenar por fecha, título o color
+- Cambiar entre diseños de cuadrícula y lista
+- Archiva las notas que quieras mantener fuera del camino, o muévalas a la papelera, donde las notas eliminadas permanecen durante 30 días.
+
+Manténgase en la parte superior de las cosas
+
+- Establecer recordatorios para notas individuales y recibir notificaciones que abren la nota correspondiente
+- Añadir notas y listas de verificación a su pantalla de inicio como widgets
+- Marcar los elementos de la lista de verificación directamente desde la pantalla de inicio sin abrir la aplicación
+
+TUS NOTAS, TU CONTROL
+
+- Haga una copia de seguridad de todas sus notas a un archivo JSON en Descargas
+- Habilitar copias de seguridad automáticas para mantener sus datos respaldados
+- Importar y exportar notas como Markdown, individualmente, en grupos seleccionados o todos a la vez
+- Compartir notas individuales como texto sin formato
+- Proteja la aplicación con autenticación biométrica opcional o de credenciales de dispositivo
+- Elija el tema claro, oscuro o sistema
+- Utilice la aplicación en Inglés, bengalí o hindi
+
+PRIVATE BY DESIGN
+
+Diseñado para proteger la privacidad desde el principio. Sus notas se almacenan localmente en su dispositivo, sin cuentas, servidores remotos ni permisos de Internet. Sus datos permanecen bajo su control.

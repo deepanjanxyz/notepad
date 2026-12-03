@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.1.1 (versionCode 35)
+
+### Encrypted backups
+- **Password-protected snapshot**: export a backup that is encrypted on the device and can only be restored with the same password. Nothing leaves the phone, and the existing JSON backup still works alongside it.
+- **A blank password now asks for one** instead of letting the export go through and fail later.
+- **The size-limit message is translated**, so it no longer appears in English on a Bengali, Hindi or Spanish app.
+
+### Localisation
+- **The note card follows the app language**: its date and its "Untitled Note" title now use the language picked in Settings, including for notes written before the language was changed.
+
+### Under the hood
+- **Kotlin 2.5.0**, with the compiler warnings it surfaced resolved in the code rather than suppressed.
+- **Smaller pieces**: the two encrypted backup dialogs and the editor's state moved out of their oversized functions, four redundant `LongMethod` suppressions were removed, and stale detekt baseline rows were cleaned up.
+
 ## v1.1.0 (versionCode 34)
 
 ### Rich-Text Formatting & In-Note Links

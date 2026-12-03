@@ -12,6 +12,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.RequiresApi
+import com.deepanjanxyz.notepad.util.ignoringFailure
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -106,7 +107,7 @@ object DownloadsBackup {
             FOLDER_MARKER,
             MIME_TYPE
         ) ?: return
-        runCatching { resolver.delete(uri, null, null) }
+        ignoringFailure { resolver.delete(uri, null, null) }
     }
 
     /**
@@ -284,7 +285,7 @@ object DownloadsBackup {
                 keep = displayName(resolver, created) == name
             }
         } finally {
-            if (!keep) runCatching { resolver.delete(created, null, null) }
+            if (!keep) ignoringFailure { resolver.delete(created, null, null) }
         }
         return keep || nameCollisionOrThrow(context, name)
     }
@@ -309,7 +310,7 @@ object DownloadsBackup {
         // behind as a pending entry holding its bytes until it expires.
         val written = runCatching { writeBytesTo(resolver, created, bytes) }
         if (written.isFailure) {
-            runCatching { resolver.delete(created, null, null) }
+            ignoringFailure { resolver.delete(created, null, null) }
             throw written.exceptionOrNull() ?: IllegalStateException("The file could not be written")
         }
         val published = ContentValues().apply {
@@ -409,7 +410,7 @@ object DownloadsBackup {
             val uri = findFile(resolver, collection, name) ?: return@forEach
             // A copy this app may not delete is left where it is; the folder
             // grant is what clears it.
-            runCatching { resolver.delete(uri, null, null) }
+            ignoringFailure { resolver.delete(uri, null, null) }
         }
     }
 
@@ -618,7 +619,7 @@ object DownloadsBackup {
             // A write that fails part-way leaves the file truncated, so the bytes
             // that were there go back before the failure is passed on.
             if (previous != null) {
-                runCatching { writeTo(resolver, uri, previous) }
+                ignoringFailure { writeTo(resolver, uri, previous) }
             }
             throw e
         }
@@ -626,7 +627,7 @@ object DownloadsBackup {
         if (readBack(resolver, uri) == json) return
 
         if (previous != null) {
-            runCatching { writeTo(resolver, uri, previous) }
+            ignoringFailure { writeTo(resolver, uri, previous) }
         }
         error("The backup could not be verified after writing")
     }
@@ -650,7 +651,7 @@ object DownloadsBackup {
             publishOrDiscard(resolver, created, json)
             return
         }
-        runCatching { resolver.delete(created, null, null) }
+        ignoringFailure { resolver.delete(created, null, null) }
         error("The backup file could not be created in Downloads")
     }
 
@@ -659,7 +660,7 @@ object DownloadsBackup {
         val written = runCatching { publishNewFile(resolver, uri, json) }
         if (written.isFailure) {
             // Never leave a half-written file behind for the next write to collide with.
-            runCatching { resolver.delete(uri, null, null) }
+            ignoringFailure { resolver.delete(uri, null, null) }
             throw written.exceptionOrNull() ?: IllegalStateException("The backup could not be written")
         }
     }

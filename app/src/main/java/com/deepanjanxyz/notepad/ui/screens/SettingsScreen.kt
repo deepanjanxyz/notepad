@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Upload
@@ -78,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -88,12 +90,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.backup.BackupFolder
 import com.deepanjanxyz.notepad.backup.DownloadsBackup
+import com.deepanjanxyz.notepad.backup.EncryptedBackup
+import com.deepanjanxyz.notepad.backup.EncryptedBackupFile
+import com.deepanjanxyz.notepad.backup.EncryptedBackupStatus
+import com.deepanjanxyz.notepad.backup.EncryptedBackupWriter
 import com.deepanjanxyz.notepad.backup.MarkdownCopy
 import com.deepanjanxyz.notepad.backup.MarkdownImport
 import com.deepanjanxyz.notepad.backup.BackupParseResult
 import com.deepanjanxyz.notepad.backup.parseBackupJson
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
+import com.deepanjanxyz.notepad.ui.components.EncryptedBackupExportDialog
+import com.deepanjanxyz.notepad.ui.components.EncryptedBackupRestoreDialog
 import com.deepanjanxyz.notepad.ui.components.NewFeatureBadge
 import com.deepanjanxyz.notepad.ui.viewmodel.AutoBackupStatus
 import com.deepanjanxyz.notepad.ui.viewmodel.ImportOutcome
@@ -108,12 +116,9 @@ import java.util.Locale
 /**
  * The settings screen: the theme, the lock, the backups and the import.
  *
- * `LongMethod` and `CyclomaticComplexMethod` are suppressed here rather than the
- * screen split. Its state, its callbacks and its layout are read together, and the
- * alternatives - threading a dozen parameters through new composables, or hiding the
- * flow behind them - would not make any of it simpler.
+ * `LongMethod` and `CyclomaticComplexMethod` are recorded in the detekt baseline:
+ * its state, its callbacks and its layout are read together on purpose.
  */
-@Suppress("LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -128,10 +133,12 @@ fun SettingsScreen(
     onImportNotes: (List<Note>) -> Unit,
     onImportOutcomeShown: () -> Unit,
     markdownCopy: MarkdownCopy,
+    encryptedBackup: EncryptedBackupWriter,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -196,6 +203,29 @@ fun SettingsScreen(
         markdownCopy.clear()
     }
 
+    var showEncryptedExportDialog by remember { mutableStateOf(false) }
+    var pendingLegacyWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var encryptedImportError by remember { mutableStateOf<String?>(null) }
+    var encryptedImportWorking by remember { mutableStateOf(false) }
+    val pendingEncryptedImport by encryptedBackup.pendingImport.collectAsStateWithLifecycle()
+
+    val encryptedStatus by encryptedBackup.status.collectAsStateWithLifecycle()
+    LaunchedEffect(encryptedStatus) {
+        val status = encryptedStatus ?: return@LaunchedEffect
+        val message = when (status) {
+            is EncryptedBackupStatus.Saved ->
+                resources.getString(R.string.encrypted_backup_saved, status.location)
+            EncryptedBackupStatus.NoNotes ->
+                resources.getString(R.string.encrypted_backup_no_notes)
+            EncryptedBackupStatus.TooLarge ->
+                resources.getString(R.string.encrypted_backup_too_large)
+            EncryptedBackupStatus.Failed ->
+                resources.getString(R.string.encrypted_backup_failed)
+        }
+        snackbarHostState.showSnackbar(message)
+        encryptedBackup.clear()
+    }
+
     val folderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -246,6 +276,40 @@ fun SettingsScreen(
         if (uri != null) markdownCopy.importFrom(uri)
     }
 
+    // A normal JSON backup is a valid pick here; it is only reported as not encrypted.
+    val encryptedImportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                when (val read = withContext(Dispatchers.IO) {
+                    EncryptedBackupFile.read(context, uri)
+                }) {
+                    is EncryptedBackupFile.ReadResult.Success -> {
+                        if (EncryptedBackup.isEncrypted(read.bytes)) {
+                            encryptedBackup.setPendingImport(read.name, read.bytes)
+                            encryptedImportError = null
+                            encryptedImportWorking = false
+                        } else {
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.encrypted_backup_not_encrypted)
+                            )
+                        }
+                    }
+                    EncryptedBackupFile.ReadResult.Empty -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.encrypted_backup_file_empty)
+                    )
+                    EncryptedBackupFile.ReadResult.TooLarge -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.encrypted_backup_file_too_large)
+                    )
+                    EncryptedBackupFile.ReadResult.Unreadable -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.encrypted_backup_file_unreadable)
+                    )
+                }
+            }
+        }
+    }
+
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -257,6 +321,37 @@ fun SettingsScreen(
             }
         }
     }
+
+    val encryptedExportPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingLegacyWrite
+        pendingLegacyWrite = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Storage permission is needed to back up to Downloads")
+            }
+        }
+    }
+
+    fun requestLegacyWrite(action: () -> Unit) {
+        val needsPermission = DownloadsBackup.needsLegacyPermission &&
+            !DownloadsBackup.hasFolderAccess(context) &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingLegacyWrite = action
+            encryptedExportPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            action()
+        }
+    }
+
+    fun requestEncryptedExport() = requestLegacyWrite { showEncryptedExportDialog = true }
 
     fun onAutoBackupToggle(enabled: Boolean) {
         val missingPermission = enabled &&
@@ -763,7 +858,7 @@ fun SettingsScreen(
                                 if (folderPermissionLost && !folderGranted) {
                                     showFolderPermissionPrompt = true
                                 } else {
-                                    onBackUpNow(DownloadsBackup.FILE_NAME)
+                                    requestLegacyWrite { onBackUpNow(DownloadsBackup.FILE_NAME) }
                                 }
                             },
                             modifier = Modifier
@@ -850,6 +945,76 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.import_markdown_zip),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.encrypted_backup_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.encrypted_backup_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                requestEncryptedExport()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("encrypted_backup_export_button"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.encrypted_backup_export),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                encryptedImportPicker.launch(
+                                    arrayOf(EncryptedBackup.MIME_TYPE, "application/json")
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("encrypted_backup_import_button"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.encrypted_backup_import),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1030,6 +1195,72 @@ fun SettingsScreen(
                     }
                 ) {
                     Text(stringResource(R.string.labels_cancel))
+                }
+            }
+        )
+    }
+
+    if (showEncryptedExportDialog) {
+        EncryptedBackupExportDialog(
+            onDismiss = { showEncryptedExportDialog = false },
+            onConfirm = { password ->
+                showEncryptedExportDialog = false
+                encryptedBackup.export(password)
+            }
+        )
+    }
+
+    pendingEncryptedImport?.let { pending ->
+        EncryptedBackupRestoreDialog(
+            fileName = pending.name,
+            error = encryptedImportError,
+            working = encryptedImportWorking,
+            onDismiss = {
+                if (!encryptedImportWorking) {
+                    encryptedBackup.clearPendingImport()
+                    encryptedImportError = null
+                }
+            },
+            onConfirm = { password ->
+                if (password.isBlank()) {
+                    encryptedImportError = resources.getString(R.string.encrypted_backup_enter_password)
+                } else {
+                    encryptedImportError = null
+                    encryptedImportWorking = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            EncryptedBackup.decrypt(pending.bytes, password)
+                        }
+                        encryptedImportWorking = false
+                        when (result) {
+                            is EncryptedBackup.ReadResult.Success -> {
+                                encryptedBackup.clearPendingImport()
+                                val parsed = withContext(Dispatchers.IO) {
+                                    parseBackupJson(result.json)
+                                }
+                                when (parsed) {
+                                    is BackupParseResult.Success -> onImportNotes(parsed.notes)
+                                    is BackupParseResult.Failure -> snackbarHostState.showSnackbar(
+                                        parsed.reason
+                                    )
+                                }
+                            }
+                            EncryptedBackup.ReadResult.WrongPassword ->
+                                encryptedImportError = resources.getString(
+                                    R.string.encrypted_backup_wrong_password
+                                )
+                            EncryptedBackup.ReadResult.Invalid ->
+                                encryptedImportError = resources.getString(
+                                    R.string.encrypted_backup_invalid_file
+                                )
+                            EncryptedBackup.ReadResult.NotEncrypted -> {
+                                encryptedBackup.clearPendingImport()
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.encrypted_backup_not_encrypted)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         )

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.deepanjanxyz.notepad.NotepadApplication
 import com.deepanjanxyz.notepad.backup.DownloadsBackup
+import com.deepanjanxyz.notepad.backup.EncryptedBackupWriter
 import com.deepanjanxyz.notepad.backup.MarkdownCopy
 import com.deepanjanxyz.notepad.domain.model.AppSettings
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
@@ -455,6 +456,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      */
     val markdownCopy = MarkdownCopy(getApplication(), viewModelScope, ::importNotesNow)
 
+    /** Manual only: nothing outside the Settings action calls it. */
+    val encryptedBackup = EncryptedBackupWriter(
+        context = getApplication(),
+        scope = viewModelScope,
+        currentNotes = {
+            (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
+                .distinctBy { it.id }
+        }
+    )
+
     /**
      * The JSON backup: the automatic write and the manual one.
      *
@@ -465,7 +476,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         context = getApplication(),
         scope = viewModelScope,
         backupNotes = backupNotes,
-        currentNotes = { noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first() },
+        currentNotes = {
+            (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
+                .distinctBy { it.id }
+        },
         importNotes = ::importNotesNow
     )
 

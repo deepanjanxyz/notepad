@@ -1,0 +1,104 @@
+# Localisation automation configuration.
+#
+# Nothing here is a language list: languages are discovered from the
+# values-*/ directories and the fastlane metadata directories on every run,
+# so adding a language needs no change to this file.
+
+version: 1
+
+# The English source of truth.
+source_locale: en
+
+# Keys that must never be translated, even when they are missing.
+do_not_translate:
+  - app_name
+
+# Only these <string-array> names hold user-visible text. Every other array in
+# arrays.xml is an internal value (theme_values, font_size_values) and is left
+# exactly as it is.
+translatable_arrays:
+  - theme_entries
+  - font_size_entries
+
+# Fill keys that are missing from a locale directory that already exists.
+complete_existing_locales: true
+
+# Also fill a locale a contributor added with only a handful of strings.
+# Set to false if a partially translated language is intentional.
+complete_partial_locales: true
+
+# Translation engines. The Indic engine is used for the languages it supports
+# because its quality is markedly better there; everything else falls through
+# to the general engine.
+engines:
+  indic:
+    name: indictrans2
+    # Ungated MIT mirror of ai4bharat/indictrans2-en-indic-dist-200M, so CI
+    # needs no account access. Swap back once the account is on the gated list.
+    model: naklitechie/indictrans2-en-indic-dist-200M
+  general:
+    name: madlad
+    model: TigreGotico/madlad400-3b-mt-onnx
+    subfolder: int8
+
+# Batch size handed to an engine at once, and how many candidates beam search
+# keeps. Lower beams are faster; 4 is a good quality/speed trade on CPU.
+batch_size: 16
+num_beams: 4
+max_new_tokens: 256
+
+# Languages this repo already knows about. An unknown locale code still works:
+# the code itself is tried as the engine tag, and the language is reported as
+# unsupported if the engine rejects it.
+languages:
+  as: {name: Assamese, indic: asm_Beng, madlad: as}
+  bn: {name: Bengali, indic: ben_Beng, madlad: bn}
+  brx: {name: Bodo, indic: brx_Deva, madlad: brx}
+  doi: {name: Dogri, indic: doi_Deva, madlad: doi}
+  gu: {name: Gujarati, indic: guj_Gujr, madlad: gu}
+  hi: {name: Hindi, indic: hin_Deva, madlad: hi}
+  kn: {name: Kannada, indic: kan_Knda, madlad: kn}
+  kok: {name: Konkani, indic: gom_Deva, madlad: kok}
+  ks: {name: Kashmiri, indic: kas_Arab, madlad: ks}
+  mai: {name: Maithili, indic: mai_Deva, madlad: mai}
+  ml: {name: Malayalam, indic: mal_Mlym, madlad: ml}
+  mni: {name: Manipuri, indic: mni_Beng, madlad: mni}
+  mr: {name: Marathi, indic: mar_Deva, madlad: mr}
+  ne: {name: Nepali, indic: npi_Deva, madlad: ne}
+  or: {name: Odia, indic: ory_Orya, madlad: or}
+  pa: {name: Punjabi, indic: pan_Guru, madlad: pa}
+  sa: {name: Sanskrit, indic: san_Deva, madlad: sa}
+  sat: {name: Santali, indic: sat_Olck, madlad: sat}
+  sd: {name: Sindhi, indic: snd_Arab, madlad: sd}
+  ta: {name: Tamil, indic: tam_Taml, madlad: ta}
+  te: {name: Telugu, indic: tel_Telu, madlad: te}
+  ur: {name: Urdu, indic: urd_Arab, madlad: ur}
+
+  ar: {name: Arabic, madlad: ar}
+  cs: {name: Czech, madlad: cs}
+  da: {name: Danish, madlad: da}
+  de: {name: German, madlad: de}
+  el: {name: Greek, madlad: el}
+  es: {name: Spanish, madlad: es}
+  fa: {name: Persian, madlad: fa}
+  fi: {name: Finnish, madlad: fi}
+  fr: {name: French, madlad: fr}
+  he: {name: Hebrew, madlad: iw}
+  hu: {name: Hungarian, madlad: hu}
+  id: {name: Indonesian, madlad: id}
+  it: {name: Italian, madlad: it}
+  ja: {name: Japanese, madlad: ja}
+  ko: {name: Korean, madlad: ko}
+  ms: {name: Malay, madlad: ms}
+  nl: {name: Dutch, madlad: nl}
+  pl: {name: Polish, madlad: pl}
+  pt: {name: Portuguese, madlad: pt}
+  ro: {name: Romanian, madlad: ro}
+  ru: {name: Russian, madlad: ru}
+  sv: {name: Swedish, madlad: sv}
+  sw: {name: Swahili, madlad: sw}
+  th: {name: Thai, madlad: th}
+  tr: {name: Turkish, madlad: tr}
+  uk: {name: Ukrainian, madlad: uk}
+  vi: {name: Vietnamese, madlad: vi}
+  zh: {name: Chinese, madlad: zh}

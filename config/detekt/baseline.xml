@@ -292,11 +292,7 @@
     <ID>TooManyFunctions:NoteRepository.kt:NoteRepository</ID>
     <ID>TooManyFunctions:NoteRepositoryImpl.kt:NoteRepositoryImpl : NoteRepository</ID>
     <ID>TooManyFunctions:NotesViewModel.kt:NotesViewModel : AndroidViewModel</ID>
-    <ID>UnusedParameter:ArchiveScreen.kt:onMoveToTrash: (Long) -&gt; Unit</ID>
-    <ID>UnusedParameter:DrawingCanvas.kt:eraserMode: EraserMode</ID>
     <ID>UnusedParameter:DrawingCanvas.kt:eraserRadiusPx: Float</ID>
-    <ID>UnusedParameter:MainActivity.kt:onBypass: () -&gt; Unit</ID>
-    <ID>UnusedParameter:NoteCard.kt:onTogglePin: () -&gt; Unit = {}</ID>
     <ID>UnusedParameter:NoteEditorScreen.kt:onMoveToTrash: suspend (Long) -&gt; Unit</ID>
   </CurrentIssues>
 </SmellBaseline>

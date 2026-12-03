@@ -77,6 +77,34 @@
     <string name="restore">Restore</string>
     <string name="markdown_desc">Import Markdown notes or a ZIP archive.</string>
     <string name="import_markdown_zip">Import .md or .zip</string>
+    <string name="encrypted_backup_title">Encrypted backup</string>
+    <string name="encrypted_backup_desc">A password-protected copy of everything the JSON backup keeps, including notes, tags, reminders and drawings. Manual only; every export creates a new file and never replaces an existing one.</string>
+    <string name="encrypted_backup_export">Export encrypted</string>
+    <string name="encrypted_backup_import">Import encrypted</string>
+    <string name="encrypted_backup_export_dialog_title">Create encrypted backup</string>
+    <string name="encrypted_backup_restore_dialog_title">Restore encrypted backup</string>
+    <string name="encrypted_backup_restore_dialog_desc">Enter the password used for %1$s.</string>
+    <string name="encrypted_backup_password">Password</string>
+    <string name="encrypted_backup_confirm_password">Confirm password</string>
+    <string name="encrypted_backup_show_password">Show password</string>
+    <string name="encrypted_backup_hide_password">Hide password</string>
+    <string name="encrypted_backup_warning">You cannot restore this file without its password, and there is no cloud copy to recover it from. Use at least 8 characters or digits for a stronger password.</string>
+    <string name="encrypted_backup_too_short">Use at least %1$d characters or digits.</string>
+    <string name="encrypted_backup_mismatch">The passwords do not match.</string>
+    <string name="encrypted_backup_save">Save backup</string>
+    <string name="encrypted_backup_restore_action">Restore</string>
+    <string name="encrypted_backup_enter_password">Enter the password.</string>
+    <string name="encrypted_backup_decrypting">Decrypting…</string>
+    <string name="encrypted_backup_wrong_password">The password is incorrect, or the file is damaged.</string>
+    <string name="encrypted_backup_invalid_file">This encrypted backup file could not be read.</string>
+    <string name="encrypted_backup_not_encrypted">This is not an encrypted backup file. Use Restore to import a regular JSON backup.</string>
+    <string name="encrypted_backup_saved">Encrypted backup saved to %1$s</string>
+    <string name="encrypted_backup_failed">The encrypted backup could not be saved.</string>
+    <string name="encrypted_backup_no_notes">There are no notes to back up.</string>
+    <string name="encrypted_backup_too_large">This backup is too large to save. The maximum size is 50 MB.</string>
+    <string name="encrypted_backup_file_empty">That file is empty.</string>
+    <string name="encrypted_backup_file_too_large">That file is too large to import.</string>
+    <string name="encrypted_backup_file_unreadable">That file could not be read.</string>
     <string name="about_technology">Crafted with Kotlin Coroutines, Jetpack Compose Material 3, and Room local persistence.</string>
     <string name="view_source_github">View Source on GitHub</string>
     <string name="report_issue">Report an Issue</string>
@@ -160,6 +188,7 @@
     <string name="drawing_selection_count">%1$d selected</string><string name="drawing_recolor_selected">Recolor selected</string><string name="drawing_duplicate_selected">Duplicate selected</string><string name="drawing_delete_selected">Delete selected</string><string name="drawing_deselect">Deselect</string>
     <string name="editor_note_label">Note</string><string name="editor_create_label">Create label</string>
     <string name="note_card_pinned">Pinned note</string><string name="note_card_restore">Restore</string><string name="note_card_delete_forever">Delete forever</string><string name="note_card_unarchive">Unarchive</string><string name="note_card_edit_drawing">Edit drawing</string><string name="note_card_delete_drawing">Delete drawing</string>
+    <string name="note_untitled">Untitled Note</string>
     <string name="settings_back">Back</string><string name="settings_markdown">Markdown</string><string name="settings_restore_notes">Restore notes</string><string name="settings_choose_file">Choose file</string><string name="settings_allow_backup_folder">Allow access to the backup folder</string>
     <string name="settings_no_backups">No backups found in %1$s.</string>
     <string name="settings_earlier_backup">A backup from an earlier installation is already there. Allow access to the backup folder so it can be replaced instead of copied beside.</string>

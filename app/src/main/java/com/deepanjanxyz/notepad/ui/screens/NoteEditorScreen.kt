@@ -1326,8 +1326,8 @@ fun NoteEditorScreen(
     fun makeCopy() {
         val combined = getCombinedContent(effectiveContent())
         coroutineScope.launch {
-            onSaveNote(0L, title, combined, colorIndex, tags, false, false, null)
-            snackbarHostState.showSnackbar(copiedMessage)
+            val copyId = onSaveNote(0L, title, combined, colorIndex, tags, false, false, null)
+            if (copyId > 0L) snackbarHostState.showSnackbar(copiedMessage)
         }
     }
 
@@ -1912,7 +1912,11 @@ fun NoteEditorScreen(
                                     }
                                 }
                             }
-                            runCatching { moreSheetState.hide() }
+                            try {
+                                moreSheetState.hide()
+                            } catch (_: Exception) {
+                                // The sheet may already be closed.
+                            }
                             showMoreSheet = false
                             delay(150L)
                         } finally {

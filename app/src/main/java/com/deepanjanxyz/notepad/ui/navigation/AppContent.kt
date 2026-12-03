@@ -176,7 +176,9 @@ private fun AppDrawerLayout(
     roomLabels: List<String>,
     snackbarHostState: SnackbarHostState
 ) {
-    val closeDrawer = { routes.scope.launch { routes.drawerState.close() } }
+    fun closeDrawer() {
+        routes.scope.launch { routes.drawerState.close() }
+    }
     val navigateAndClose: (Screen) -> Unit = { screen ->
         routes.viewModel.navigateTo(screen)
         closeDrawer()

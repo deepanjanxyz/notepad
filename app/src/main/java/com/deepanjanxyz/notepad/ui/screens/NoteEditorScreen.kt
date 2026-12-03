@@ -154,7 +154,7 @@ private const val MAX_VISIBLE_EDITOR_LABELS = 4
 // Sentinel focus index when the "add item" draft row has focus in lines mode.
 private const val NEW_LINE_FOCUS_INDEX = -1
 
-private data class EditorLinkDialogState(
+internal data class EditorLinkDialogState(
     val initialText: String,
     val initialUrl: String,
     val isEditing: Boolean,
@@ -194,52 +194,54 @@ fun NoteEditorScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val state = rememberNoteEditorState(noteId)
+
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
     val bodyScrollState = rememberScrollState()
     val imeBottomPx = WindowInsets.ime.getBottom(density)
-    var bodyViewportWidthDp by remember { mutableStateOf<Float?>(null) }
-    var bodyViewportHeightDp by remember { mutableStateOf<Float?>(null) }
-    var isExportingPdf by remember { mutableStateOf(false) }
+    var bodyViewportWidthDp by state.bodyViewportWidthDp
+    var bodyViewportHeightDp by state.bodyViewportHeightDp
+    var isExportingPdf by state.isExportingPdf
 
-    var currentNoteId by remember { mutableLongStateOf(noteId) }
-    var title by remember { mutableStateOf("") }
-    var richDoc by remember { mutableStateOf(RichTextDocument()) }
-    var activeTypingKinds by remember { mutableStateOf(emptySet<RichInlineKind>()) }
+    var currentNoteId by state.currentNoteId
+    var title by state.title
+    var richDoc by state.richDoc
+    var activeTypingKinds by state.activeTypingKinds
     val bodyTextFieldState = rememberTextFieldState(initialText = "")
-    var lastPlainSelection by remember { mutableStateOf(TextRange.Zero) }
-    var drawingPart by remember { mutableStateOf("") }
-    var colorIndex by remember { mutableIntStateOf(0) }
-    var tags by remember { mutableStateOf(listOf<String>()) }
-    var isPinned by remember { mutableStateOf(false) }
-    var inArchive by remember { mutableStateOf(false) }
-    var reminderTime by remember { mutableStateOf<Long?>(null) }
-    var editedAtMillis by remember { mutableLongStateOf(0L) }
-    var isDeleting by remember { mutableStateOf(false) }
-    var showReminderDialog by remember { mutableStateOf(false) }
-    var showColorPicker by remember { mutableStateOf(false) }
-    var showLabelsSheet by remember { mutableStateOf(false) }
-    var showAddSheet by remember { mutableStateOf(false) }
-    var showMoreSheet by remember { mutableStateOf(false) }
-    var showFormattingBar by remember { mutableStateOf(false) }
-    var showFindBar by remember { mutableStateOf(false) }
-    var findQuery by remember { mutableStateOf("") }
-    var activeMatchIndex by remember { mutableIntStateOf(0) }
-    var isLoaded by remember { mutableStateOf(false) }
-    var editorFormat by remember { mutableStateOf(EditorFormat.PlainText) }
-    var segments by remember { mutableStateOf(listOf<NoteSegment>()) }
-    var segmentInlineSpans by remember { mutableStateOf<List<List<RichInlineSpan>>>(emptyList()) }
-    var segmentLinkSpans by remember { mutableStateOf<List<List<RichLinkSpan>>>(emptyList()) }
+    var lastPlainSelection by state.lastPlainSelection
+    var drawingPart by state.drawingPart
+    var colorIndex by state.colorIndex
+    var tags by state.tags
+    var isPinned by state.isPinned
+    var inArchive by state.inArchive
+    var reminderTime by state.reminderTime
+    var editedAtMillis by state.editedAtMillis
+    var isDeleting by state.isDeleting
+    var showReminderDialog by state.showReminderDialog
+    var showColorPicker by state.showColorPicker
+    var showLabelsSheet by state.showLabelsSheet
+    var showAddSheet by state.showAddSheet
+    var showMoreSheet by state.showMoreSheet
+    var showFormattingBar by state.showFormattingBar
+    var showFindBar by state.showFindBar
+    var findQuery by state.findQuery
+    var activeMatchIndex by state.activeMatchIndex
+    var isLoaded by state.isLoaded
+    var editorFormat by state.editorFormat
+    var segments by state.segments
+    var segmentInlineSpans by state.segmentInlineSpans
+    var segmentLinkSpans by state.segmentLinkSpans
     val newItemState = rememberTextFieldState()
-    var newItemText by remember { mutableStateOf("") }
-    var newItemSpans by remember { mutableStateOf<List<RichInlineSpan>>(emptyList()) }
-    var newItemLinkSpans by remember { mutableStateOf<List<RichLinkSpan>>(emptyList()) }
-    var focusedSegmentIndex by remember { mutableStateOf<Int?>(null) }
-    var focusedSegmentSelection by remember { mutableStateOf(TextRange.Zero) }
-    var linkDialogState by remember { mutableStateOf<EditorLinkDialogState?>(null) }
-    var lastSavedSnapshot by remember { mutableStateOf<String?>(null) }
+    var newItemText by state.newItemText
+    var newItemSpans by state.newItemSpans
+    var newItemLinkSpans by state.newItemLinkSpans
+    var focusedSegmentIndex by state.focusedSegmentIndex
+    var focusedSegmentSelection by state.focusedSegmentSelection
+    var linkDialogState by state.linkDialogState
+    var lastSavedSnapshot by state.lastSavedSnapshot
     val saveMutex = remember { Mutex() }
 
     LaunchedEffect(noteId) {

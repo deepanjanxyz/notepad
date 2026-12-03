@@ -73,7 +73,10 @@ class IndicTrans2Engine(Engine):
         with self._torch.no_grad():
             generated = self.model.generate(
                 **inputs,
-                use_cache=True,
+                # The bundled modeling file predates the Cache objects in newer
+                # transformers and breaks on them; no cache keeps it on the
+                # tuple/None path it was written for.
+                use_cache=False,
                 min_length=0,
                 max_new_tokens=self.max_new_tokens,
                 num_beams=self.num_beams,

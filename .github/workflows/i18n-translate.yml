@@ -15,6 +15,8 @@ on:
     branches: [dev]
   issue_comment:
     types: [created]
+  # Lets the job be run by hand, e.g. once after the HF_TOKEN secret is added.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -28,7 +30,7 @@ concurrency:
 jobs:
   from-merge:
     name: Translate after merge
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
@@ -46,17 +48,47 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --disable-pip-version-check -r .github/scripts/i18n/requirements.txt
-          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
+          # CPU wheel on purpose: the CUDA build pulls ~2 GB of nvidia-* packages
+          # that a CPU-only runner can never use.
+          pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch>=2.4"
+          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "IndicTransToolkit>=1.0"
 
       - name: Restore model cache
-        uses: actions/cache@v4.2.0
+        id: cache
+        uses: actions/cache/restore@v5
         with:
           path: ~/.cache/huggingface
-          key: i18n-models-v1
+          # Rotates automatically when a model id or engine setting changes.
+          key: i18n-models-${{ hashFiles('.github/i18n.yml') }}
+          restore-keys: i18n-models-
 
       - name: Translate
         working-directory: .github/scripts
+        env:
+          # ai4bharat/indictrans2-en-indic-dist-200M is a gated repo.
+          # huggingface_hub reads HF_TOKEN on its own, so no login step is needed.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
+
+      - name: Save model cache
+        # The single cache action saves in a post-step, which is skipped when an
+        # earlier step fails, so the download was never kept. Save explicitly.
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Explain a failed translate
+        if: failure()
+        run: |
+          {
+            echo "### i18n translate failed"
+            echo ""
+            echo "If the log shows a 401 or GatedRepoError, the HF_TOKEN secret is"
+            echo "missing, expired, or belongs to an account that has not accepted"
+            echo "the model terms on huggingface.co."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open pull request
         env:
@@ -120,17 +152,47 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --disable-pip-version-check -r .github/scripts/i18n/requirements.txt
-          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
+          # CPU wheel on purpose: the CUDA build pulls ~2 GB of nvidia-* packages
+          # that a CPU-only runner can never use.
+          pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch>=2.4"
+          pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "IndicTransToolkit>=1.0"
 
       - name: Restore model cache
-        uses: actions/cache@v4.2.0
+        id: cache
+        uses: actions/cache/restore@v5
         with:
           path: ~/.cache/huggingface
-          key: i18n-models-v1
+          # Rotates automatically when a model id or engine setting changes.
+          key: i18n-models-${{ hashFiles('.github/i18n.yml') }}
+          restore-keys: i18n-models-
 
       - name: Translate
         working-directory: .github/scripts
+        env:
+          # ai4bharat/indictrans2-en-indic-dist-200M is a gated repo.
+          # huggingface_hub reads HF_TOKEN on its own, so no login step is needed.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -m i18n translate --result "${RUNNER_TEMP}/result.json"
+
+      - name: Save model cache
+        # The single cache action saves in a post-step, which is skipped when an
+        # earlier step fails, so the download was never kept. Save explicitly.
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Explain a failed translate
+        if: failure()
+        run: |
+          {
+            echo "### i18n translate failed"
+            echo ""
+            echo "If the log shows a 401 or GatedRepoError, the HF_TOKEN secret is"
+            echo "missing, expired, or belongs to an account that has not accepted"
+            echo "the model terms on huggingface.co."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open pull request
         id: open_pr

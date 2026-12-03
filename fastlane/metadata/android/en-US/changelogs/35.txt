@@ -1,0 +1,7 @@
+Encrypted backups, full localisation & a Kotlin 2.5 upgrade
+
+- Optional password-protected backup: encrypt a snapshot on the device, restore it with the same password.
+- The note card's date and "Untitled Note" title now follow the app language.
+- A blank password asks for one, the size-limit message is translated, and the code got a good tidy-up.
+
+Full notes: https://github.com/deepanjanxyz/notepad/blob/main/changelog.md

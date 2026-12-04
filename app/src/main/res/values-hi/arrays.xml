@@ -1,13 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string-array name="theme_entries">
-        <item>रोशनी।</item>
-        <item>अंधेरा।</item>
+        <item>रोशनी</item>
+        <item>अंधेरा</item>
         <item>सिस्टम पूर्वनिर्धारित</item>
     </string-array>
     <string-array name="font_size_entries">
-        <item>छोटा।</item>
+        <item>छोटा</item>
         <item>मध्यम</item>
-        <item>बड़ा।</item>
+        <item>बड़ा</item>
     </string-array>
 </resources>

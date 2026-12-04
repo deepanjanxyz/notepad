@@ -1,6 +1,6 @@
 Tus notas, tus ideas, todo en un solo lugar.
 
-Elite Memo Pro reúne notas, listas de verificación y bocetos a mano alzada en una aplicación fácil de usar. de los asuntos.
+Elite Memo Pro reúne notas, listas de verificación y bocetos a mano alzada en una aplicación fácil de usar.
 
 ESCRIBE A TU MANERA
 
@@ -9,7 +9,7 @@ ESCRIBE A TU MANERA
 - Listas con viñetas y numeradas que se renumeran automáticamente a medida que editas
 - Cambia entre los formatos de texto, lista de verificación, viñetas y numeración siempre que lo necesites
 
-Dibujarlo fuera
+Haz un boceto
 
 - Dibujo a mano alzada con lápiz, marcador, marcador, selección y herramientas de borrador
 - Elige entre lienzos en blanco, con líneas, cuadrícula y puntos
@@ -40,6 +40,6 @@ TUS NOTAS, TU CONTROL
 - Elija el tema claro, oscuro o sistema
 - Utilice la aplicación en Inglés, bengalí o hindi
 
-PRIVATE BY DESIGN
+PRIVACIDAD DESDE EL DISEÑO
 
 Diseñado para proteger la privacidad desde el principio. Sus notas se almacenan localmente en su dispositivo, sin cuentas, servidores remotos ni permisos de Internet. Sus datos permanecen bajo su control.

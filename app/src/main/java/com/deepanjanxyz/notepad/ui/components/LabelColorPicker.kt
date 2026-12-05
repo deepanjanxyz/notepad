@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -184,6 +183,7 @@ fun LabelColorPicker(
     var value by remember { mutableFloatStateOf(initialHsv.third) }
     var hexInput by remember { mutableStateOf(selectedColor?.let(::formatLabelHexColor).orEmpty()) }
     var hexError by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -192,11 +192,13 @@ fun LabelColorPicker(
         PresetSwatchRow(
             selectedColor = selectedColor,
             onSelectNone = {
+                focusManager.clearFocus()
                 hexInput = ""
                 hexError = false
                 onColorSelected(null)
             },
             onSelectPreset = { preset ->
+                focusManager.clearFocus()
                 val (h, s, v) = argbLongToHsv(preset)
                 hue = h
                 sat = s
@@ -212,6 +214,7 @@ fun LabelColorPicker(
             sat = sat,
             value = value,
             hasSelection = selectedColor != null,
+            onInteractionStart = { focusManager.clearFocus() },
             onPick = { newSat, newVal ->
                 sat = newSat
                 value = newVal
@@ -224,6 +227,7 @@ fun LabelColorPicker(
 
         HueSliderBar(
             hue = hue,
+            onInteractionStart = { focusManager.clearFocus() },
             onHueChange = { newHue ->
                 hue = newHue
                 val picked = hsvToArgbLong(newHue, sat, value)
@@ -233,22 +237,10 @@ fun LabelColorPicker(
             }
         )
 
-        val commitHexInput: () -> Unit = {
-            parseLabelHexColor(hexInput)?.let { parsed ->
-                val (h, s, v) = argbLongToHsv(parsed)
-                hue = h
-                sat = s
-                value = v
-                hexError = false
-                onColorSelected(parsed)
-            }
-        }
-
         HexColorInputRow(
             selectedColor = selectedColor,
             hexInput = hexInput,
             hexError = hexError,
-            onCommit = commitHexInput,
             onHexChange = { raw ->
                 val cleaned = raw.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }
                 val normalized = if (cleaned.startsWith("#")) {
@@ -265,7 +257,12 @@ fun LabelColorPicker(
                     body.length == HEX_LENGTH -> {
                         val parsed = parseLabelHexColor(normalized)
                         if (parsed != null) {
+                            val (h, s, v) = argbLongToHsv(parsed)
+                            hue = h
+                            sat = s
+                            value = v
                             hexError = false
+                            onColorSelected(parsed)
                         } else {
                             hexError = true
                         }
@@ -355,6 +352,7 @@ private fun SaturationValuePanel(
     sat: Float,
     value: Float,
     hasSelection: Boolean,
+    onInteractionStart: () -> Unit,
     onPick: (Float, Float) -> Unit
 ) {
     val huePureColor = Color(hsvToArgbLong(hue, 1f, 1f))
@@ -368,6 +366,7 @@ private fun SaturationValuePanel(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    onInteractionStart()
                     fun report(pos: Offset) {
                         val s = (pos.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
                         val v = (1f - pos.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -416,6 +415,7 @@ private fun SaturationValuePanel(
 @Suppress("LoopWithTooManyJumpStatements") // Pointer cancellation and release both end this drag gesture.
 private fun HueSliderBar(
     hue: Float,
+    onInteractionStart: () -> Unit,
     onHueChange: (Float) -> Unit
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -428,6 +428,7 @@ private fun HueSliderBar(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    onInteractionStart()
                     fun report(pos: Offset) {
                         val nextHue =
                             ((pos.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)) * HUE_MAX
@@ -475,7 +476,6 @@ private fun HexColorInputRow(
     selectedColor: Long?,
     hexInput: String,
     hexError: Boolean,
-    onCommit: () -> Unit,
     onHexChange: (String) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
@@ -514,15 +514,11 @@ private fun HexColorInputRow(
                 imeAction = ImeAction.Done
             ),
             keyboardActions = KeyboardActions(
-                onDone = {
-                    onCommit()
-                    focusManager.clearFocus()
-                }
+                onDone = { focusManager.clearFocus() }
             ),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .weight(1f)
-                .onFocusChanged { if (!it.isFocused) onCommit() }
                 .testTag("label_color_hex_input")
         )
         Spacer(modifier = Modifier.width(2.dp))

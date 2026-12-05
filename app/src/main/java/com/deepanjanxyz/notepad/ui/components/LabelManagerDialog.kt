@@ -1,5 +1,6 @@
 package com.deepanjanxyz.notepad.ui.components
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,16 +33,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -49,9 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.domain.model.Label
+import kotlinx.coroutines.delay
 
 private const val MAX_LABEL_NAME_LENGTH = 30
-private const val MAX_LABEL_DESCRIPTION_LENGTH = 120
+private const val MAX_LABEL_DESCRIPTION_LENGTH = Label.MAX_DESCRIPTION_LENGTH
+private const val DESCRIPTION_LIMIT_FLASH_MS = 1_000L
 
 /** One place to create and edit labels, including their optional appearance and description. */
 @Composable
@@ -204,10 +210,33 @@ private fun LabelEditorDialog(
     val originalName = label?.name
     var name by remember(originalName) { mutableStateOf(label?.name.orEmpty()) }
     var description by remember(originalName) { mutableStateOf(label?.description.orEmpty()) }
+    var nameLimitFlash by remember(originalName) { mutableStateOf(false) }
+    var descriptionLimitFlash by remember(originalName) { mutableStateOf(false) }
+    val view = LocalView.current
     var color by remember(originalName) { mutableStateOf(label?.color) }
     val cleanName = Label.sanitizeName(name)
     val duplicate = cleanName.isNotBlank() && labels.any {
         it.name.equals(cleanName, ignoreCase = true) && !it.name.equals(originalName, ignoreCase = true)
+    }
+    val editorFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+    )
+
+    LaunchedEffect(nameLimitFlash) {
+        if (nameLimitFlash) {
+            delay(DESCRIPTION_LIMIT_FLASH_MS)
+            nameLimitFlash = false
+        }
+    }
+
+    LaunchedEffect(descriptionLimitFlash) {
+        if (descriptionLimitFlash) {
+            delay(DESCRIPTION_LIMIT_FLASH_MS)
+            descriptionLimitFlash = false
+        }
     }
 
     AlertDialog(
@@ -220,9 +249,15 @@ private fun LabelEditorDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.take(MAX_LABEL_NAME_LENGTH) },
+                    onValueChange = { input ->
+                        if (input.length > MAX_LABEL_NAME_LENGTH) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            nameLimitFlash = true
+                        }
+                        name = input.take(MAX_LABEL_NAME_LENGTH)
+                    },
                     label = { Text(stringResource(R.string.labels_name)) },
-                    isError = duplicate,
+                    isError = duplicate || nameLimitFlash,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     supportingText = {
@@ -232,16 +267,27 @@ private fun LabelEditorDialog(
                             Text("${name.length}/$MAX_LABEL_NAME_LENGTH")
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("label_editor_name")
+                    modifier = Modifier.fillMaxWidth().testTag("label_editor_name"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = editorFieldColors
                 )
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it.take(MAX_LABEL_DESCRIPTION_LENGTH) },
+                    onValueChange = { input ->
+                        if (input.length > MAX_LABEL_DESCRIPTION_LENGTH) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            descriptionLimitFlash = true
+                        }
+                        description = input.take(MAX_LABEL_DESCRIPTION_LENGTH)
+                    },
                     label = { Text(stringResource(R.string.labels_description_optional)) },
+                    isError = descriptionLimitFlash,
                     supportingText = { Text("${description.length}/$MAX_LABEL_DESCRIPTION_LENGTH") },
                     minLines = 2,
                     maxLines = 3,
-                    modifier = Modifier.fillMaxWidth().testTag("label_editor_description")
+                    modifier = Modifier.fillMaxWidth().testTag("label_editor_description"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = editorFieldColors
                 )
                 Text(stringResource(R.string.labels_color), style = MaterialTheme.typography.labelLarge)
                 LabelColorPicker(selectedColor = color, onColorSelected = { color = it })

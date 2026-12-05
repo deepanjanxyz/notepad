@@ -14,7 +14,7 @@ data class Label(
 ) {
     companion object {
         const val MAX_NAME_LENGTH = 30
-        const val MAX_DESCRIPTION_LENGTH = 120
+        const val MAX_DESCRIPTION_LENGTH = 5_000
 
         /** Normalizes a label name by stripping `#` and commas, trimming, and capping length. */
         fun sanitizeName(raw: String): String =

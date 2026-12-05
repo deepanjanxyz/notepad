@@ -119,6 +119,12 @@ private const val MAX_VISIBLE_CARD_LABELS = 3
 private val CARD_H1_SIZE = 18.sp
 private val CARD_H2_SIZE = 16.sp
 
+internal fun associatedLabelDescriptionsForNote(note: Note, labelDetails: List<Label>): List<Label> =
+    note.tags.distinct().mapNotNull { tag ->
+        labelDetails.firstOrNull { it.name.equals(tag, ignoreCase = true) }
+            ?.takeIf { !it.description.isNullOrBlank() }
+    }
+
 /**
  * Decodes rich-text formatting and converts list markers (`[x] `, `[ ] `, `- `)
  * into card glyphs while preserving inline and block span offsets.
@@ -276,6 +282,17 @@ fun NoteCard(
     val styledContent = remember(note.content, linkColor) { buildStyledCardContent(note.content, linkColor) }
     val highlightedContent = buildHighlightedText(text = styledContent, query = searchQuery)
 
+    val associatedLabelDescriptions = remember(note.tags, labelDetails) {
+        associatedLabelDescriptionsForNote(note, labelDetails)
+    }
+    var showAssociatedLabelDescriptions by remember(note.id) { mutableStateOf(false) }
+    val handleLongClick = {
+        onLongClick()
+        if (associatedLabelDescriptions.isNotEmpty()) {
+            showAssociatedLabelDescriptions = true
+        }
+    }
+
     val effectiveInteractionSource = gestureInteractionSource ?: remember { MutableInteractionSource() }
     val interactionModifier = if (customGestureEnabled) {
         val acceptedPresses = remember(note.id) { mutableSetOf<Key>() }
@@ -318,14 +335,14 @@ fun NoteCard(
                     true
                 }
                 onLongClick(label = null) {
-                    onLongClick()
+                    handleLongClick()
                     true
                 }
             }
     } else {
         Modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = onLongClick
+            onLongClick = handleLongClick
         )
     }
 
@@ -363,6 +380,14 @@ fun NoteCard(
             onRestore = onRestore,
             onUnarchive = onUnarchive,
             onDeleteForever = onDeleteForever
+        )
+    }
+
+    if (showAssociatedLabelDescriptions) {
+        AssociatedLabelDescriptionsPopup(
+            noteId = note.id,
+            labels = associatedLabelDescriptions,
+            onDismiss = { showAssociatedLabelDescriptions = false }
         )
     }
 }

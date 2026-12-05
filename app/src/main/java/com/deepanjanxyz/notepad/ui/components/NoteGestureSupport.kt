@@ -154,6 +154,10 @@ internal fun NoteTouchGestureBox(
 
     var cardWidthPx by remember(note.id) { mutableIntStateOf(0) }
     var isHeld by remember(note.id) { mutableStateOf(false) }
+    var showAssociatedLabelDescriptions by remember(note.id) { mutableStateOf(false) }
+    val associatedLabelDescriptions = remember(note.tags, labelDetails) {
+        associatedLabelDescriptionsForNote(note, labelDetails)
+    }
     var isSwipingArchive by remember(note.id) { mutableStateOf(false) }
     var isConfirmedArchive by remember(note.id) { mutableStateOf(false) }
     var archiveCommitted by remember(note.id) { mutableStateOf(false) }
@@ -399,7 +403,12 @@ internal fun NoteTouchGestureBox(
                         }
                     } else {
                         when (phase) {
-                            NoteGesturePhase.HELD -> currentOnLongClick()
+                            NoteGesturePhase.HELD -> {
+                                if (associatedLabelDescriptions.isNotEmpty()) {
+                                    showAssociatedLabelDescriptions = true
+                                }
+                                currentOnLongClick()
+                            }
                             NoteGesturePhase.ARCHIVE_SWIPE -> {
                                 val threshold = currentArchiveThresholdPx
                                 if (abs(swipeOffsetAnim.value) >= threshold) {
@@ -512,6 +521,14 @@ internal fun NoteTouchGestureBox(
                     else -> 1f
                 }
             }
+        )
+    }
+
+    if (showAssociatedLabelDescriptions) {
+        AssociatedLabelDescriptionsPopup(
+            noteId = note.id,
+            labels = associatedLabelDescriptions,
+            onDismiss = { showAssociatedLabelDescriptions = false }
         )
     }
 }

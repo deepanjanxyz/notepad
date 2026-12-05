@@ -108,6 +108,7 @@ import com.deepanjanxyz.notepad.domain.model.parseNoteSegments
 import com.deepanjanxyz.notepad.domain.model.renumberNumberedSegments
 import com.deepanjanxyz.notepad.ui.components.ReminderDialog
 import com.deepanjanxyz.notepad.ui.components.StatefulBasicTextField
+import com.deepanjanxyz.notepad.ui.components.resolveLabelChipColors
 import com.deepanjanxyz.notepad.ui.feature_editor.components.ActiveLinkPill
 import com.deepanjanxyz.notepad.ui.feature_editor.components.EditorAddSheet
 import com.deepanjanxyz.notepad.ui.feature_editor.components.EditorBottomBar
@@ -1772,10 +1773,20 @@ fun NoteEditorScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             visibleEditorTags.forEach { cleanTag ->
+                                val labelColor = labelDetails.firstOrNull {
+                                    it.name.equals(cleanTag, ignoreCase = true)
+                                }?.color
+                                val labelChipColors = resolveLabelChipColors(
+                                    labelColor = labelColor,
+                                    onColoredNote = hasCustomColor,
+                                    defaultContainer = chipContainer,
+                                    defaultBorder = chipBorder,
+                                    defaultContent = textPrimary
+                                )
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = chipContainer,
-                                    border = BorderStroke(1.dp, chipBorder),
+                                    color = labelChipColors.container,
+                                    border = BorderStroke(1.dp, labelChipColors.border),
                                     modifier = Modifier
                                         .height(34.dp)
                                         .clip(RoundedCornerShape(20.dp))
@@ -1791,7 +1802,7 @@ fun NoteEditorScreen(
                                             style = TextStyle(
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = textPrimary
+                                                color = labelChipColors.content
                                             )
                                         )
                                     }

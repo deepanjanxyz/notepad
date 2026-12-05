@@ -200,6 +200,7 @@ private fun AppDrawerLayout(
             DrawerHost(
                 uiState = routes.uiState,
                 roomLabels = roomLabels,
+                labelDetails = routes.labelDetails,
                 onFilterAndClose = filterAndClose,
                 onNavigateAndClose = navigateAndClose,
                 onOpenEditLabels = {
@@ -298,6 +299,7 @@ private fun AppSnackbarHosts(
 private fun DrawerHost(
     uiState: NotesUiState,
     roomLabels: List<String>,
+    labelDetails: List<Label>,
     onFilterAndClose: (String?) -> Unit,
     onNavigateAndClose: (Screen) -> Unit,
     onOpenEditLabels: () -> Unit
@@ -306,6 +308,7 @@ private fun DrawerHost(
         currentScreen = uiState.currentScreen,
         selectedTagFilter = uiState.selectedTagFilter,
         labels = roomLabels,
+        labelDetails = labelDetails,
         onSelectNotes = { onFilterAndClose(null) },
         onSelectTag = { onFilterAndClose(it) },
         onOpenEditLabels = onOpenEditLabels,

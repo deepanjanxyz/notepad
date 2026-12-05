@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -29,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,16 +38,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
 import kotlin.math.abs
@@ -170,23 +173,6 @@ fun LabelColorPicker(
     var hexInput by remember { mutableStateOf(selectedColor?.let(::formatLabelHexColor).orEmpty()) }
     var hexError by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedColor) {
-        if (selectedColor == null) {
-            hexInput = ""
-            hexError = false
-        } else {
-            val formatted = formatLabelHexColor(selectedColor)
-            if (parseLabelHexColor(hexInput) != selectedColor) {
-                hexInput = formatted
-            }
-            hexError = false
-            val (h, s, v) = argbLongToHsv(selectedColor)
-            hue = h
-            sat = s
-            value = v
-        }
-    }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -235,10 +221,22 @@ fun LabelColorPicker(
             }
         )
 
+        val commitHexInput: () -> Unit = {
+            parseLabelHexColor(hexInput)?.let { parsed ->
+                val (h, s, v) = argbLongToHsv(parsed)
+                hue = h
+                sat = s
+                value = v
+                hexError = false
+                onColorSelected(parsed)
+            }
+        }
+
         HexColorInputRow(
             selectedColor = selectedColor,
             hexInput = hexInput,
             hexError = hexError,
+            onCommit = commitHexInput,
             onHexChange = { raw ->
                 val cleaned = raw.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }
                 val normalized = if (cleaned.startsWith("#")) {
@@ -255,12 +253,7 @@ fun LabelColorPicker(
                     body.length == HEX_LENGTH -> {
                         val parsed = parseLabelHexColor(normalized)
                         if (parsed != null) {
-                            val (h, s, v) = argbLongToHsv(parsed)
-                            hue = h
-                            sat = s
-                            value = v
                             hexError = false
-                            onColorSelected(parsed)
                         } else {
                             hexError = true
                         }
@@ -467,8 +460,11 @@ private fun HexColorInputRow(
     selectedColor: Long?,
     hexInput: String,
     hexError: Boolean,
+    onCommit: () -> Unit,
     onHexChange: (String) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val inputColor = parseLabelHexColor(hexInput) ?: selectedColor
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -479,7 +475,7 @@ private fun HexColorInputRow(
                 .size(34.dp)
                 .clip(CircleShape)
                 .background(
-                    selectedColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceContainerHigh
+                    inputColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceContainerHigh
                 )
                 .border(
                     width = 1.dp,
@@ -498,10 +494,20 @@ private fun HexColorInputRow(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium
             ),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    onCommit()
+                    focusManager.clearFocus()
+                }
+            ),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .weight(1f)
+                .onFocusChanged { if (!it.isFocused) onCommit() }
                 .testTag("label_color_hex_input")
         )
         Spacer(modifier = Modifier.width(2.dp))

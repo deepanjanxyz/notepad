@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.deepanjanxyz.notepad.domain.model.Label
 
 private const val LUMINANCE_THRESHOLD = 0.42f
 private const val TINTED_BORDER_ALPHA = 0.55f
@@ -96,9 +100,8 @@ fun resolveLabelChipColors(
 }
 
 /**
- * Reusable label chip that applies an optional colour tint and displays the label's
- * optional description in a clean popup when long-pressed (nothing extra pops up
- * when [description] is null or blank).
+ * Reusable label chip that applies an optional colour tint and displays the
+ * label name and optional description in a popup when long-pressed.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -119,7 +122,7 @@ fun LabelChip(
     modifier: Modifier = Modifier
 ) {
     val cleanDesc = remember(description) { description?.trim()?.takeIf { it.isNotEmpty() } }
-    var showDescription by remember(name, cleanDesc) { mutableStateOf(false) }
+    var showDetails by remember(name, cleanDesc) { mutableStateOf(false) }
     val view = LocalView.current
     val chipColors = resolveLabelChipColors(
         labelColor = color,
@@ -131,22 +134,20 @@ fun LabelChip(
 
     val shape = RoundedCornerShape(cornerRadius)
     val interactiveModifier = when {
-        cleanDesc != null && onClick != null -> Modifier.combinedClickable(
+        onClick != null -> Modifier.combinedClickable(
             onClick = onClick,
             onLongClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showDescription = true
+                showDetails = true
             }
         )
-        cleanDesc != null -> Modifier.combinedClickable(
+        else -> Modifier.combinedClickable(
             onClick = {},
             onLongClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showDescription = true
+                showDetails = true
             }
         )
-        onClick != null -> Modifier.combinedClickable(onClick = onClick)
-        else -> Modifier
     }
 
     Box(modifier = modifier) {
@@ -182,22 +183,20 @@ fun LabelChip(
             }
         }
 
-        if (showDescription && cleanDesc != null) {
+        if (showDetails) {
             LabelDescriptionPopup(
                 name = name,
-                color = color,
                 description = cleanDesc,
-                onDismiss = { showDescription = false }
+                onDismiss = { showDetails = false }
             )
         }
     }
 }
 
 @Composable
-private fun LabelDescriptionPopup(
+internal fun LabelDescriptionPopup(
     name: String,
-    color: Long?,
-    description: String,
+    description: String?,
     onDismiss: () -> Unit
 ) {
     Popup(
@@ -220,30 +219,71 @@ private fun LabelDescriptionPopup(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (color != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(Color(color.toInt()))
-                        )
-                    }
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                description?.let {
                     Text(
-                        text = name,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AssociatedLabelDescriptionsPopup(
+    noteId: Long,
+    labels: List<Label>,
+    onDismiss: () -> Unit
+) {
+    if (labels.isEmpty()) return
+    Popup(
+        alignment = Alignment.TopStart,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .widthIn(min = 140.dp, max = POPUP_MAX_WIDTH)
+                .testTag("note_label_description_popup_$noteId")
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                labels.forEach { label ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = label.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        label.description?.trim()?.takeIf { it.isNotEmpty() }?.let { description ->
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
     }

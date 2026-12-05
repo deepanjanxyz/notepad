@@ -38,10 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deepanjanxyz.notepad.EXIT_BACK_WINDOW_MS
 import com.deepanjanxyz.notepad.LockScreen
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.screenTransitionSpec
 import com.deepanjanxyz.notepad.ui.components.AppDrawerContent
 import com.deepanjanxyz.notepad.ui.components.CountdownSnackbarHost
-import com.deepanjanxyz.notepad.ui.components.EditLabelsDialog
+import com.deepanjanxyz.notepad.ui.components.LabelManagerDialog
 import com.deepanjanxyz.notepad.ui.theme.EliteMemoTheme
 import com.deepanjanxyz.notepad.ui.viewmodel.NotesUiState
 import com.deepanjanxyz.notepad.ui.viewmodel.NotesViewModel
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 
 /** The whole app: the lock screen, or the drawer and whichever screen is showing. */
 @Composable
+@Suppress("LongMethod") // Root state collection and navigation setup stay together.
 internal fun AppRoot(
     viewModel: NotesViewModel,
     onShowBiometricPrompt: () -> Unit,
@@ -63,6 +65,7 @@ internal fun AppRoot(
     val trashNotes by viewModel.trashNotes.collectAsStateWithLifecycle()
     val roomLabels by viewModel.roomLabels.collectAsStateWithLifecycle()
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
+    val labelDetails by viewModel.allLabelDetails.collectAsStateWithLifecycle()
     val autoBackupStatus by viewModel.autoBackupStatus.collectAsStateWithLifecycle()
     val importOutcome by viewModel.importOutcome.collectAsStateWithLifecycle()
 
@@ -89,6 +92,7 @@ internal fun AppRoot(
         archiveNotes = archiveNotes,
         trashNotes = trashNotes,
         allTags = allTags,
+        labelDetails = labelDetails,
         autoBackupStatus = autoBackupStatus,
         importOutcome = importOutcome,
         markdownCopy = viewModel.markdownCopy,
@@ -197,6 +201,7 @@ private fun AppDrawerLayout(
             DrawerHost(
                 uiState = routes.uiState,
                 roomLabels = roomLabels,
+                labelDetails = routes.labelDetails,
                 onFilterAndClose = filterAndClose,
                 onNavigateAndClose = navigateAndClose,
                 onOpenEditLabels = {
@@ -233,7 +238,7 @@ private fun AppDrawerLayout(
     }
 
     if (routes.uiState.showEditLabelsDialog) {
-        EditLabelsHost(viewModel = routes.viewModel, labels = roomLabels)
+                    EditLabelsHost(viewModel = routes.viewModel, labels = routes.labelDetails)
     }
 }
 
@@ -295,6 +300,7 @@ private fun AppSnackbarHosts(
 private fun DrawerHost(
     uiState: NotesUiState,
     roomLabels: List<String>,
+    labelDetails: List<Label>,
     onFilterAndClose: (String?) -> Unit,
     onNavigateAndClose: (Screen) -> Unit,
     onOpenEditLabels: () -> Unit
@@ -303,6 +309,7 @@ private fun DrawerHost(
         currentScreen = uiState.currentScreen,
         selectedTagFilter = uiState.selectedTagFilter,
         labels = roomLabels,
+        labelDetails = labelDetails,
         onSelectNotes = { onFilterAndClose(null) },
         onSelectTag = { onFilterAndClose(it) },
         onOpenEditLabels = onOpenEditLabels,
@@ -314,11 +321,13 @@ private fun DrawerHost(
 
 /** The tag-management dialog, shown when the drawer or the editor asks for it. */
 @Composable
-private fun EditLabelsHost(viewModel: NotesViewModel, labels: List<String>) {
-    EditLabelsDialog(
+private fun EditLabelsHost(viewModel: NotesViewModel, labels: List<Label>) {
+    LabelManagerDialog(
         labels = labels,
-        onAddLabel = { viewModel.addLabel(it) },
-        onRenameLabel = { old, new -> viewModel.renameLabel(old, new) },
+        onAddLabel = { name, color, description -> viewModel.addLabel(name, color, description) },
+        onUpdateLabel = { old, name, color, description ->
+            viewModel.updateLabel(old, name, color, description)
+        },
         onDeleteLabel = { viewModel.deleteLabel(it) },
         onDismiss = { viewModel.setEditLabelsDialogVisible(false) }
     )

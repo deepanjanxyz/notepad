@@ -87,10 +87,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepanjanxyz.notepad.backup.DownloadsBackup
+import com.deepanjanxyz.notepad.backup.MarkdownExport
 import com.deepanjanxyz.notepad.backup.NotePdfExport
 import com.deepanjanxyz.notepad.domain.model.ChecklistItem
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.NoteSegment
 import com.deepanjanxyz.notepad.domain.model.RichBlockKind
 import com.deepanjanxyz.notepad.domain.model.RichBlockSpan
@@ -106,6 +108,7 @@ import com.deepanjanxyz.notepad.domain.model.parseNoteSegments
 import com.deepanjanxyz.notepad.domain.model.renumberNumberedSegments
 import com.deepanjanxyz.notepad.ui.components.ReminderDialog
 import com.deepanjanxyz.notepad.ui.components.StatefulBasicTextField
+import com.deepanjanxyz.notepad.ui.components.resolveLabelChipColors
 import com.deepanjanxyz.notepad.ui.feature_editor.components.ActiveLinkPill
 import com.deepanjanxyz.notepad.ui.feature_editor.components.EditorAddSheet
 import com.deepanjanxyz.notepad.ui.feature_editor.components.EditorBottomBar
@@ -134,6 +137,7 @@ import com.deepanjanxyz.notepad.ui.theme.OnPrimaryDark
 import com.deepanjanxyz.notepad.ui.theme.OnSurfaceVariantDark
 import com.deepanjanxyz.notepad.ui.theme.PrimaryContainerDark
 import com.deepanjanxyz.notepad.ui.theme.PrimaryDark
+import com.deepanjanxyz.notepad.ui.theme.notePlaceholderColor
 import com.deepanjanxyz.notepad.worker.NoteReminderScheduler
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -184,6 +188,7 @@ fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
     availableTags: List<String>,
+    labelDetails: List<Label> = emptyList(),
     onGetNote: suspend (Long) -> Note?,
     onSaveNote: suspend (Long, String, String, Int, List<String>, Boolean?, Boolean?, Long?) -> Long,
     onMoveToArchive: suspend (Long) -> Unit,
@@ -776,6 +781,49 @@ fun NoteEditorScreen(
         }
     }
 
+    fun runMarkdownExport() {
+        val noteToExport = Note(
+            id = currentNoteId,
+            title = title,
+            content = getCombinedContent(effectiveContent()),
+            colorIndex = colorIndex,
+            tags = tags,
+            isPinned = isPinned,
+            inArchive = inArchive,
+            reminderTime = reminderTime
+        )
+        coroutineScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                MarkdownExport.exportOne(context, noteToExport)
+            }
+            snackbarHostState.showSnackbar(outcome.message)
+        }
+    }
+
+    val markdownPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            runMarkdownExport()
+        } else {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Storage permission is needed to export")
+            }
+        }
+    }
+
+    fun exportMarkdown() {
+        val needsPermission = DownloadsBackup.needsLegacyPermission &&
+            !DownloadsBackup.hasFolderAccess(context) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            markdownPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            runMarkdownExport()
+        }
+    }
+
     BackHandler {
         forceSave()
         onNavigateBack()
@@ -812,7 +860,10 @@ fun NoteEditorScreen(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val textPlaceholder = textMuted.copy(alpha = 0.65f)
+    val textPlaceholder = notePlaceholderColor(
+        colorIndex = colorIndex,
+        fallback = textMuted.copy(alpha = 0.65f)
+    )
     val chipContainer = if (hasCustomColor) {
         Color.White.copy(alpha = 0.14f)
     } else {
@@ -1722,10 +1773,20 @@ fun NoteEditorScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             visibleEditorTags.forEach { cleanTag ->
+                                val labelColor = labelDetails.firstOrNull {
+                                    it.name.equals(cleanTag, ignoreCase = true)
+                                }?.color
+                                val labelChipColors = resolveLabelChipColors(
+                                    labelColor = labelColor,
+                                    onColoredNote = hasCustomColor,
+                                    defaultContainer = chipContainer,
+                                    defaultBorder = chipBorder,
+                                    defaultContent = textPrimary
+                                )
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = chipContainer,
-                                    border = BorderStroke(1.dp, chipBorder),
+                                    color = labelChipColors.container,
+                                    border = BorderStroke(1.dp, labelChipColors.border),
                                     modifier = Modifier
                                         .height(34.dp)
                                         .clip(RoundedCornerShape(20.dp))
@@ -1741,7 +1802,7 @@ fun NoteEditorScreen(
                                             style = TextStyle(
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = textPrimary
+                                                color = labelChipColors.content
                                             )
                                         )
                                     }
@@ -1899,6 +1960,7 @@ fun NoteEditorScreen(
             onMakeCopy = { makeCopy() },
             onSend = { shareNote() },
             onExportPdf = { exportPdf() },
+            onExportMarkdown = { exportMarkdown() },
             onOpenLabels = { showLabelsSheet = true },
             onDelete = {
                 if (!isDeleting) {
@@ -1935,6 +1997,7 @@ fun NoteEditorScreen(
     if (showLabelsSheet) {
         EditorLabelsSheet(
             allUniqueLabels = allUniqueLabels,
+            labelDetails = labelDetails,
             currentTags = tags,
             onToggleLabel = { label ->
                 val isChecked = tags.any { it.equals(label, ignoreCase = true) }

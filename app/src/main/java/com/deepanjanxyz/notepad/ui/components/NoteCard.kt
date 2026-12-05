@@ -86,6 +86,7 @@ import com.deepanjanxyz.notepad.domain.model.DrawingData
 import com.deepanjanxyz.notepad.domain.model.DrawingPoint
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.RichBlockKind
 import com.deepanjanxyz.notepad.domain.model.RichInlineKind
 import com.deepanjanxyz.notepad.domain.model.RichInlineSpan
@@ -97,6 +98,7 @@ import com.deepanjanxyz.notepad.ui.theme.OnSurfaceDark
 import com.deepanjanxyz.notepad.ui.theme.OnSurfaceVariantDark
 import com.deepanjanxyz.notepad.ui.theme.OutlineDark
 import com.deepanjanxyz.notepad.ui.theme.PrimaryDark
+import com.deepanjanxyz.notepad.ui.theme.notePlaceholderColor
 import com.deepanjanxyz.notepad.worker.NoteReminderScheduler
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -236,6 +238,7 @@ private fun buildStyledCardContent(rawContent: String, linkColor: Color): Annota
 @Composable
 fun NoteCard(
     note: Note,
+    labelDetails: List<Label> = emptyList(),
     isSelected: Boolean,
     isSelectionMode: Boolean,
     searchQuery: String = "",
@@ -272,6 +275,17 @@ fun NoteCard(
     val linkColor = if (hasCustomColor && !isSelected) PrimaryDark else MaterialTheme.colorScheme.primary
     val styledContent = remember(note.content, linkColor) { buildStyledCardContent(note.content, linkColor) }
     val highlightedContent = buildHighlightedText(text = styledContent, query = searchQuery)
+
+    val associatedLabelDescriptions = remember(note.tags, labelDetails) {
+        associatedLabelDescriptionsForNote(note, labelDetails)
+    }
+    var showAssociatedLabelDescriptions by remember(note.id) { mutableStateOf(false) }
+    val handleLongClick = {
+        onLongClick()
+        if (associatedLabelDescriptions.isNotEmpty()) {
+            showAssociatedLabelDescriptions = true
+        }
+    }
 
     val effectiveInteractionSource = gestureInteractionSource ?: remember { MutableInteractionSource() }
     val interactionModifier = if (customGestureEnabled) {
@@ -315,14 +329,14 @@ fun NoteCard(
                     true
                 }
                 onLongClick(label = null) {
-                    onLongClick()
+                    handleLongClick()
                     true
                 }
             }
     } else {
         Modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = onLongClick
+            onLongClick = handleLongClick
         )
     }
 
@@ -348,16 +362,26 @@ fun NoteCard(
         val useLightOnCard = hasCustomColor && !isSelected
         NoteCardBody(
             note = note,
+            labelDetails = labelDetails,
             highlightedTitle = highlightedTitle,
             highlightedContent = highlightedContent,
             useLightOnCard = useLightOnCard,
             isSelected = isSelected,
             isSelectionMode = isSelectionMode,
             isInTrash = isInTrash,
+            onClick = onClick,
             isInArchive = isInArchive,
             onRestore = onRestore,
             onUnarchive = onUnarchive,
             onDeleteForever = onDeleteForever
+        )
+    }
+
+    if (showAssociatedLabelDescriptions) {
+        AssociatedLabelDescriptionsPopup(
+            noteId = note.id,
+            labels = associatedLabelDescriptions,
+            onDismiss = { showAssociatedLabelDescriptions = false }
         )
     }
 }
@@ -367,6 +391,7 @@ fun NoteCard(
 @Composable
 private fun NoteCardBody(
     note: Note,
+    labelDetails: List<Label>,
     highlightedTitle: AnnotatedString,
     highlightedContent: AnnotatedString,
     useLightOnCard: Boolean,
@@ -374,6 +399,7 @@ private fun NoteCardBody(
     isSelectionMode: Boolean,
     isInTrash: Boolean,
     isInArchive: Boolean,
+    onClick: () -> Unit,
     onRestore: (() -> Unit)?,
     onUnarchive: (() -> Unit)?,
     onDeleteForever: (() -> Unit)?
@@ -402,7 +428,9 @@ private fun NoteCardBody(
                 NoteTagChips(
                     noteId = note.id,
                     tags = note.tags,
-                    useLightOnCard = useLightOnCard
+                    useLightOnCard = useLightOnCard,
+                    labelDetails = labelDetails,
+                    onLabelClick = onClick
                 )
             }
 
@@ -438,7 +466,7 @@ private fun NoteCardHeaderRow(
 ) {
     val titleTextColor = if (useLightOnCard) OnSurfaceDark else MaterialTheme.colorScheme.onSurface
     val titlePlaceholderColor = if (useLightOnCard) {
-        OnSurfaceVariantDark.copy(alpha = 0.7f)
+        notePlaceholderColor(note.colorIndex, OnSurfaceVariantDark.copy(alpha = 0.7f))
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
@@ -606,8 +634,15 @@ private fun NoteThumbnailCanvas(drawingData: DrawingData) {
 /** The note's labels, as chips, collapsing extra items with a See all toggle below. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NoteTagChips(noteId: Long, tags: List<String>, useLightOnCard: Boolean) {
+private fun NoteTagChips(
+    noteId: Long,
+    tags: List<String>,
+    useLightOnCard: Boolean,
+    labelDetails: List<Label>,
+    onLabelClick: () -> Unit
+) {
     val cleanTags = remember(tags) { tags.filter { it.isNotBlank() } }
+    val detailsByName = remember(labelDetails) { labelDetails.associateBy { it.name.lowercase() } }
     if (cleanTags.isEmpty()) return
 
     var showAllLabels by remember(noteId) { mutableStateOf(false) }
@@ -626,38 +661,33 @@ private fun NoteTagChips(noteId: Long, tags: List<String>, useLightOnCard: Boole
             modifier = Modifier.fillMaxWidth()
         ) {
             visibleTags.forEach { tag ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (useLightOnCard) {
+                val label = detailsByName[tag.lowercase()]
+                LabelChip(
+                    name = tag,
+                    color = label?.color,
+                    description = label?.description,
+                    defaultContainer = if (useLightOnCard) {
                         Color.White.copy(alpha = 0.14f)
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh
                     },
-                    border = BorderStroke(
-                        1.dp,
-                        if (useLightOnCard) {
-                            Color.White.copy(alpha = 0.28f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        }
-                    )
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = tag,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (useLightOnCard) {
-                                OnSurfaceDark
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
-                }
+                    defaultBorder = if (useLightOnCard) {
+                        Color.White.copy(alpha = 0.28f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    },
+                    defaultContent = if (useLightOnCard) {
+                        OnSurfaceDark
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    onColoredNote = useLightOnCard,
+                    cornerRadius = 8.dp,
+                    horizontalPadding = 8.dp,
+                    verticalPadding = 3.dp,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                    onClick = if (label?.description?.isNotBlank() == true) onLabelClick else null
+                )
             }
         }
 

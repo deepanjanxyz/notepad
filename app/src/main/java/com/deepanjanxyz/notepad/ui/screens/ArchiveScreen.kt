@@ -1,8 +1,14 @@
 package com.deepanjanxyz.notepad.ui.screens
 
 import com.deepanjanxyz.notepad.R
-import androidx.compose.ui.res.stringResource
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,21 +70,29 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.deepanjanxyz.notepad.backup.DownloadsBackup
+import com.deepanjanxyz.notepad.backup.MarkdownExport
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
 import com.deepanjanxyz.notepad.ui.components.BulkColorPickerSheet
 import com.deepanjanxyz.notepad.ui.components.BulkLabelsSheet
+import com.deepanjanxyz.notepad.ui.components.MarkdownExportSheet
 import com.deepanjanxyz.notepad.ui.components.NewFeatureBadge
 import com.deepanjanxyz.notepad.ui.components.NoteCard
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("CyclomaticComplexMethod", "LongMethod") // Archive selection and export share screen state.
 fun ArchiveScreen(
     notes: List<Note>,
     isGridLayout: Boolean,
     allTags: List<String> = emptyList(),
+    labelDetails: List<Label> = emptyList(),
     onOpenDrawer: () -> Unit,
     isDrawerOpen: () -> Boolean,
     onNavigateBack: () -> Unit,
@@ -96,18 +111,62 @@ fun ArchiveScreen(
     var selectedNoteIds by remember { mutableStateOf(setOf<Long>()) }
     var showBulkColorSheet by remember { mutableStateOf(false) }
     var showBulkLabelsSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var pendingExport by remember { mutableStateOf<(() -> Unit)?>(null) }
     val isSelectionMode = selectedNoteIds.isNotEmpty()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val trashMessage = if (selectedNoteIds.size == 1) {
         stringResource(R.string.archive_note_trashed)
     } else {
         stringResource(R.string.archive_note_trashed_count, selectedNoteIds.size)
     }
 
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingExport
+        pendingExport = null
+        if (granted && pending != null) {
+            pending()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Storage permission is needed to export")
+            }
+        }
+    }
+
+    fun exportSelected(selected: List<Note>, separateFiles: Boolean) {
+        if (selected.isEmpty()) return
+        val needsPermission = DownloadsBackup.needsLegacyPermission &&
+            !DownloadsBackup.hasFolderAccess(context) &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingExport = { exportSelected(selected, separateFiles) }
+            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                when {
+                    selected.size == 1 -> MarkdownExport.exportOne(context, selected.first())
+                    separateFiles -> MarkdownExport.exportZip(context, selected)
+                    else -> MarkdownExport.exportCombined(context, selected)
+                }
+            }
+            if (!outcome.error) selectedNoteIds = emptySet()
+            snackbarHostState.showSnackbar(outcome.message)
+        }
+    }
+
     LaunchedEffect(isSelectionMode) {
         if (!isSelectionMode) {
             showBulkColorSheet = false
             showBulkLabelsSheet = false
+            showExportSheet = false
         }
     }
 
@@ -128,6 +187,7 @@ fun ArchiveScreen(
     ArchiveContent(
         notes = notes,
         isGridLayout = isGridLayout,
+        labelDetails = labelDetails,
         isSelectionMode = isSelectionMode,
         selectedNoteIds = selectedNoteIds,
         snackbarHostState = snackbarHostState,
@@ -151,6 +211,14 @@ fun ArchiveScreen(
         },
         onOpenBulkColorSheet = { showBulkColorSheet = true },
         onOpenBulkLabelsSheet = { showBulkLabelsSheet = true },
+        onExportSelected = {
+            val chosen = notes.filter { it.id in selectedNoteIds }
+            if (chosen.size == 1) {
+                exportSelected(chosen, separateFiles = false)
+            } else if (chosen.isNotEmpty()) {
+                showExportSheet = true
+            }
+        },
         onNoteClick = onNoteClick,
         onClearSelection = { selectedNoteIds = emptySet() },
         onSelectAll = { selectedNoteIds = notes.map { it.id }.toSet() },
@@ -183,6 +251,22 @@ fun ArchiveScreen(
             onDismiss = { showBulkLabelsSheet = false }
         )
     }
+
+    if (showExportSheet && selectedNoteIds.isNotEmpty()) {
+        val selectedForExport = notes.filter { it.id in selectedNoteIds }
+        MarkdownExportSheet(
+            selectedCount = selectedForExport.size,
+            onDismiss = { showExportSheet = false },
+            onSeparateFiles = {
+                showExportSheet = false
+                exportSelected(selectedForExport, separateFiles = true)
+            },
+            onSingleFile = {
+                showExportSheet = false
+                exportSelected(selectedForExport, separateFiles = false)
+            }
+        )
+    }
 }
 
 /** The same Undo the home screen offers, so trashing a batch here is as reversible. */
@@ -210,6 +294,7 @@ private fun showMovedToTrashSnackbar(
 private fun ArchiveContent(
     notes: List<Note>,
     isGridLayout: Boolean,
+    labelDetails: List<Label>,
     isSelectionMode: Boolean,
     selectedNoteIds: Set<Long>,
     snackbarHostState: SnackbarHostState,
@@ -219,6 +304,7 @@ private fun ArchiveContent(
     onMoveSelectedToTrash: () -> Unit,
     onOpenBulkColorSheet: () -> Unit,
     onOpenBulkLabelsSheet: () -> Unit,
+    onExportSelected: () -> Unit,
     onNoteClick: (Note) -> Unit,
     onClearSelection: () -> Unit,
     onSelectAll: () -> Unit,
@@ -240,6 +326,7 @@ private fun ArchiveContent(
                 onMoveSelectedToTrash = onMoveSelectedToTrash,
                 onOpenBulkColorSheet = onOpenBulkColorSheet,
                 onOpenBulkLabelsSheet = onOpenBulkLabelsSheet,
+                onExportSelected = onExportSelected,
                 onOpenDrawer = onOpenDrawer
             )
         }
@@ -256,6 +343,7 @@ private fun ArchiveContent(
                 ArchiveGrid(
                     notes = notes,
                     isGridLayout = isGridLayout,
+                    labelDetails = labelDetails,
                     isSelectionMode = isSelectionMode,
                     selectedNoteIds = selectedNoteIds,
                     onToggleSelection = onToggleSelection,
@@ -280,6 +368,7 @@ private fun ArchiveTopBar(
     onMoveSelectedToTrash: () -> Unit,
     onOpenBulkColorSheet: () -> Unit,
     onOpenBulkLabelsSheet: () -> Unit,
+    onExportSelected: () -> Unit,
     onOpenDrawer: () -> Unit
 ) {
     AnimatedContent(
@@ -295,7 +384,8 @@ private fun ArchiveTopBar(
                 onUnarchiveSelected = onUnarchiveSelected,
                 onMoveSelectedToTrash = onMoveSelectedToTrash,
                 onOpenBulkColorSheet = onOpenBulkColorSheet,
-                onOpenBulkLabelsSheet = onOpenBulkLabelsSheet
+                onOpenBulkLabelsSheet = onOpenBulkLabelsSheet,
+                onExportSelected = onExportSelected
             )
         } else {
             ArchiveDefaultTopBar(archiveCount = archiveCount, onOpenDrawer = onOpenDrawer)
@@ -312,7 +402,8 @@ private fun ArchiveSelectionTopBar(
     onUnarchiveSelected: () -> Unit,
     onMoveSelectedToTrash: () -> Unit,
     onOpenBulkColorSheet: () -> Unit,
-    onOpenBulkLabelsSheet: () -> Unit
+    onOpenBulkLabelsSheet: () -> Unit,
+    onExportSelected: () -> Unit
 ) {
     TopAppBar(
         title = {
@@ -405,6 +496,21 @@ private fun ArchiveSelectionTopBar(
                             onOpenBulkLabelsSheet()
                         },
                         modifier = Modifier.testTag("archive_label_selected_button")
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.home_export_markdown)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.FileDownload,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onExportSelected()
+                        },
+                        modifier = Modifier.testTag("archive_export_selected_button")
                     )
                 }
             }
@@ -502,6 +608,7 @@ private fun EmptyArchiveState() {
 private fun ArchiveGrid(
     notes: List<Note>,
     isGridLayout: Boolean,
+    labelDetails: List<Label>,
     isSelectionMode: Boolean,
     selectedNoteIds: Set<Long>,
     onToggleSelection: (Long) -> Unit,
@@ -518,6 +625,7 @@ private fun ArchiveGrid(
         items(notes, key = { it.id }) { note ->
             NoteCard(
                 note = note,
+                labelDetails = labelDetails,
                 isSelected = selectedNoteIds.contains(note.id),
                 isSelectionMode = isSelectionMode,
                 isInArchive = true,

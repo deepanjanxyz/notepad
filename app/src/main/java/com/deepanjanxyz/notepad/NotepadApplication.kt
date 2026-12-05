@@ -15,9 +15,11 @@ import com.deepanjanxyz.notepad.domain.repository.NoteShortcutRepository
 import com.deepanjanxyz.notepad.domain.repository.SettingsRepository
 import com.deepanjanxyz.notepad.domain.usecase.label.AddLabelUseCase
 import com.deepanjanxyz.notepad.domain.usecase.label.DeleteLabelUseCase
+import com.deepanjanxyz.notepad.domain.usecase.label.GetLabelDetailsUseCase
 import com.deepanjanxyz.notepad.domain.usecase.label.GetLabelsUseCase
 import com.deepanjanxyz.notepad.domain.usecase.label.LabelUseCases
 import com.deepanjanxyz.notepad.domain.usecase.label.RenameLabelUseCase
+import com.deepanjanxyz.notepad.domain.usecase.label.UpdateLabelUseCase
 import com.deepanjanxyz.notepad.domain.usecase.note.ArchiveNoteUseCase
 import com.deepanjanxyz.notepad.domain.usecase.note.BulkUpdateNotesUseCase
 import com.deepanjanxyz.notepad.domain.usecase.note.EmptyTrashUseCase
@@ -141,8 +143,10 @@ class AppContainer(application: Application) {
 
     val labelUseCases: LabelUseCases = LabelUseCases(
         getLabels = GetLabelsUseCase(repository),
+        getLabelDetails = GetLabelDetailsUseCase(repository),
         addLabel = AddLabelUseCase(repository),
         renameLabel = RenameLabelUseCase(repository),
+        updateLabel = UpdateLabelUseCase(repository),
         deleteLabel = DeleteLabelUseCase(repository)
     )
 

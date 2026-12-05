@@ -230,4 +230,11 @@
     <string name="bulk_labels_sheet_title">%1$dটি নোটের লেবেল</string>
     <string name="settings_backup_access_lost">ব্যাকআপ ফোল্ডারে প্রবেশাধিকার হারিয়ে গেছে। ব্যাকআপ চালিয়ে যেতে Downloads-এ %1$s ফোল্ডারের অনুমতি দিন।</string>
     <string name="settings_backup_access_lost_dialog">ব্যাকআপ ফোল্ডারে প্রবেশাধিকার হারিয়ে গেছে বা বাতিল হয়েছে। নোট ব্যাকআপ ও পুনরুদ্ধার চালিয়ে যেতে Downloads-এ %1$s ফোল্ডারের অনুমতি দিন।</string>
+    <string name="labels_edit_action">সম্পাদনা</string>
+    <string name="labels_new_title">নতুন লেবেল</string>
+    <string name="labels_description_optional">বিবরণ (ঐচ্ছিক)</string>
+    <string name="labels_color">রং</string>
+    <string name="labels_hex_code">হেক্স কোড</string>
+    <string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">কোনও রং নেই</string>
 </resources>

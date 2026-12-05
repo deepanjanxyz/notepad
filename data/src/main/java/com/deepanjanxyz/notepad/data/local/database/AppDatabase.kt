@@ -13,7 +13,7 @@ import com.deepanjanxyz.notepad.data.local.entity.NoteEntity
 
 @Database(
     entities = [NoteEntity::class, LabelEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -108,6 +108,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds optional label colour and description columns to `labels_table`.
+         */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `labels_table` ADD COLUMN `color` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `labels_table` ADD COLUMN `description` TEXT DEFAULT NULL")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -124,7 +134,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // by MIGRATION_1_5, and exported schemas (see the
                     // room.schemaLocation argument) make it possible to author a
                     // further Migration for any future version bump.
-                    .addMigrations(MIGRATION_1_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                 INSTANCE = instance
                 instance

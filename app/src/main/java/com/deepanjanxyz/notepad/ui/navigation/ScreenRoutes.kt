@@ -46,6 +46,7 @@ private fun HomeRoute(routes: ScreenRouteState) {
         uiState = routes.uiState,
         notes = routes.filteredNotes,
         allTags = routes.allTags,
+        labelDetails = routes.labelDetails,
         onOpenDrawer = { routes.scope.launch { routes.drawerState.open() } },
         isDrawerOpen = { routes.drawerState.isOpen },
         onSearchQueryChange = { routes.viewModel.onSearchQueryChange(it) },
@@ -94,6 +95,7 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
         availableTags = routes.allTags,
+        labelDetails = routes.labelDetails,
         onGetNote = { id -> routes.viewModel.getNote(id) },
         onSaveNote = {
             id, title, content, colorIndex, tags, isPinned,
@@ -171,6 +173,7 @@ private fun ArchiveRoute(routes: ScreenRouteState) {
         snackbarHostState = routes.archiveSnackbarHostState,
         isGridLayout = routes.uiState.isGridLayout,
         allTags = routes.allTags,
+        labelDetails = routes.labelDetails,
         onOpenDrawer = { routes.scope.launch { routes.drawerState.open() } },
         isDrawerOpen = { routes.drawerState.isOpen },
         onNavigateBack = { routes.viewModel.navigateTo(Screen.Home) },
@@ -198,6 +201,7 @@ private fun TrashRoute(routes: ScreenRouteState) {
     TrashScreen(
         trashNotes = routes.trashNotes,
         isGridLayout = routes.uiState.isGridLayout,
+        labelDetails = routes.labelDetails,
         onOpenDrawer = { routes.scope.launch { routes.drawerState.open() } },
         isDrawerOpen = { routes.drawerState.isOpen },
         onNavigateBack = { routes.viewModel.navigateTo(Screen.Home) },

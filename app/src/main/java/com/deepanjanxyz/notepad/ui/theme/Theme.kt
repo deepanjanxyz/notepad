@@ -9,6 +9,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.deepanjanxyz.notepad.domain.model.ThemeMode
 
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryLight,
@@ -56,15 +57,15 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun EliteMemoTheme(
-    themeMode: String = "dark",
+    themeMode: String = ThemeMode.SYSTEM,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    // Dark mode is forced as the default app theme
+    // Follow the device theme by default when no explicit mode is set.
     val darkTheme = when (themeMode) {
-        "light" -> false
-        "system" -> isSystemInDarkTheme()
-        else -> true // default to true (Dark Mode)
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        else -> isSystemInDarkTheme()
     }
 
     val context = LocalContext.current

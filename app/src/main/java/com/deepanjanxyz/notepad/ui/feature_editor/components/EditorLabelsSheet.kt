@@ -47,6 +47,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
+import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.ui.components.LabelChip
 
 private const val MAX_LABEL_LENGTH = 30
 
@@ -54,6 +56,7 @@ private const val MAX_LABEL_LENGTH = 30
 @Composable
 fun EditorLabelsSheet(
     allUniqueLabels: List<String>,
+    labelDetails: List<Label> = emptyList(),
     currentTags: List<String>,
     onToggleLabel: (String) -> Unit,
     onCreateLabel: (String) -> Unit,
@@ -88,6 +91,7 @@ fun EditorLabelsSheet(
 
             LabelCheckList(
                 allUniqueLabels = allUniqueLabels,
+                labelDetails = labelDetails,
                 currentTags = currentTags,
                 onToggleLabel = onToggleLabel
             )
@@ -123,6 +127,7 @@ private fun SheetDragHandle() {
 @Composable
 private fun LabelCheckList(
     allUniqueLabels: List<String>,
+    labelDetails: List<Label>,
     currentTags: List<String>,
     onToggleLabel: (String) -> Unit
 ) {
@@ -131,8 +136,9 @@ private fun LabelCheckList(
             .fillMaxWidth()
             .heightIn(max = 300.dp)
     ) {
-        items(allUniqueLabels) { label ->
+        items(allUniqueLabels, key = { it.lowercase() }) { label ->
             val isChecked = currentTags.any { it.equals(label, ignoreCase = true) }
+            val details = labelDetails.firstOrNull { it.name.equals(label, ignoreCase = true) }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -151,13 +157,18 @@ private fun LabelCheckList(
                     )
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = label,
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Normal
-                    )
+                LabelChip(
+                    name = label,
+                    color = details?.color,
+                    description = details?.description,
+                    defaultContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    defaultBorder = MaterialTheme.colorScheme.outlineVariant,
+                    defaultContent = MaterialTheme.colorScheme.onSurface,
+                    onClick = { onToggleLabel(label) },
+                    cornerRadius = 10.dp,
+                    horizontalPadding = 12.dp,
+                    verticalPadding = 7.dp,
+                    fontSize = 14.sp
                 )
             }
         }

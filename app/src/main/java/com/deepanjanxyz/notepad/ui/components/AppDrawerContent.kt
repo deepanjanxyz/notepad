@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.viewmodel.Screen
 
 private const val MAX_VISIBLE_DRAWER_LABELS = 4
@@ -66,6 +68,7 @@ fun AppDrawerContent(
     currentScreen: Screen,
     selectedTagFilter: String?,
     labels: List<String>,
+    labelDetails: List<Label>,
     onSelectNotes: () -> Unit,
     onSelectTag: (String) -> Unit,
     onOpenEditLabels: () -> Unit,
@@ -98,7 +101,7 @@ fun AppDrawerContent(
             )
 
             DrawerLabelsSection(
-                labels, currentScreen, selectedTagFilter, onSelectTag, onOpenEditLabels
+                labels, labelDetails, currentScreen, selectedTagFilter, onSelectTag, onOpenEditLabels
             )
 
             DrawerNavItem(
@@ -178,6 +181,7 @@ private fun DrawerHeader() {
 @Composable
 private fun DrawerLabelsSection(
     labels: List<String>,
+    labelDetails: List<Label>,
     currentScreen: Screen,
     selectedTagFilter: String?,
     onSelectTag: (String) -> Unit,
@@ -233,7 +237,13 @@ private fun DrawerLabelsSection(
     visibleLabels.forEach { label ->
         val isSelected =
             currentScreen is Screen.Home && selectedTagFilter.equals(label, ignoreCase = true)
-        DrawerLabelItem(label = label, isSelected = isSelected, onClick = { onSelectTag(label) })
+        val labelColor = labelDetails.firstOrNull { it.name.equals(label, ignoreCase = true) }?.color
+        DrawerLabelItem(
+            label = label,
+            labelColor = labelColor,
+            isSelected = isSelected,
+            onClick = { onSelectTag(label) }
+        )
     }
 
     if (hasExtraLabels) {
@@ -301,7 +311,12 @@ private fun DrawerNavItem(
 
 /** One label in the drawer's label list. */
 @Composable
-private fun DrawerLabelItem(label: String, isSelected: Boolean, onClick: () -> Unit) {
+private fun DrawerLabelItem(
+    label: String,
+    labelColor: Long?,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
     NavigationDrawerItem(
         label = { Text(label) },
         icon = {
@@ -312,6 +327,9 @@ private fun DrawerLabelItem(label: String, isSelected: Boolean, onClick: () -> U
                     Icons.AutoMirrored.Outlined.Label
                 },
                 contentDescription = label,
+                tint = labelColor?.let { Color(it.toInt()) }
+                    ?: if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         },

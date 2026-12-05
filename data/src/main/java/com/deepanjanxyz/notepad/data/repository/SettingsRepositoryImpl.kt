@@ -48,7 +48,7 @@ class SettingsRepositoryImpl(
                 rawOrder.split(",").mapNotNull { it.trim().toLongOrNull() }.distinct()
             }
             AppSettings(
-                themeMode = preferences[Keys.THEME_MODE] ?: ThemeMode.DARK,
+                themeMode = preferences[Keys.THEME_MODE] ?: ThemeMode.SYSTEM,
                 isGridLayout = preferences[Keys.GRID_LAYOUT] ?: true,
                 lockEnabled = preferences[Keys.LOCK_ENABLED] ?: false,
                 autoBackup = preferences[Keys.AUTO_BACKUP] ?: false,

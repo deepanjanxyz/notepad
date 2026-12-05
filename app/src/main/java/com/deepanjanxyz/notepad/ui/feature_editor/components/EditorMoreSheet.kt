@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +54,7 @@ internal fun EditorMoreSheet(
     onMakeCopy: () -> Unit,
     onSend: () -> Unit,
     onExportPdf: () -> Unit,
+    onExportMarkdown: () -> Unit,
     onOpenLabels: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -137,6 +139,15 @@ internal fun EditorMoreSheet(
                 onClick = {
                     onDismiss()
                     onExportPdf()
+                }
+            )
+            MoreSheetRow(
+                icon = Icons.Outlined.FileDownload,
+                label = stringResource(R.string.home_export_markdown),
+                testTag = "export_markdown_button",
+                onClick = {
+                    onDismiss()
+                    onExportMarkdown()
                 }
             )
             MoreSheetRow(

@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -27,10 +27,11 @@
 
         <ImageView
             android:id="@+id/widget_refresh"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_refresh_bg"
             android:contentDescription="@string/widget_refresh"
-            android:padding="3dp"
+            android:padding="5dp"
             android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
 
@@ -38,16 +39,19 @@
         android:id="@+id/widget_list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:divider="@null"
         android:dividerHeight="0dp"
+        android:fadingEdgeLength="12dp"
+        android:requiresFadingEdge="vertical"
         android:scrollbars="vertical" />
 
     <TextView
         android:id="@+id/widget_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:text="@string/widget_empty"
         android:textColor="@color/widget_on_surface_variant"
         android:textSize="13sp" />

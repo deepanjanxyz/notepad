@@ -125,6 +125,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.components.FloatingSearchBar
 import com.deepanjanxyz.notepad.ui.components.NewFeatureBadge
 import com.deepanjanxyz.notepad.ui.components.NoteCard
@@ -163,6 +164,7 @@ fun HomeScreen(
     uiState: NotesUiState,
     notes: List<Note>,
     allTags: List<String>,
+    labelDetails: List<Label> = emptyList(),
     onOpenDrawer: () -> Unit,
     isDrawerOpen: () -> Boolean,
     onSearchQueryChange: (String) -> Unit,
@@ -1118,6 +1120,7 @@ fun HomeScreen(
                         items(visiblePinnedNotes, key = { it.id }) { note ->
                             NoteTouchGestureBox(
                                 note = note,
+                                labelDetails = labelDetails,
                                 isSelected = uiState.selectedNoteIds.contains(note.id),
                                 isSelectionMode = uiState.isSelectionMode,
                                 gesturesEnabled = gesturesEnabled,
@@ -1165,6 +1168,7 @@ fun HomeScreen(
                     items(visibleOtherNotes, key = { it.id }) { note ->
                         NoteTouchGestureBox(
                             note = note,
+                            labelDetails = labelDetails,
                             isSelected = uiState.selectedNoteIds.contains(note.id),
                             isSelectionMode = uiState.isSelectionMode,
                             gesturesEnabled = gesturesEnabled,
@@ -1203,6 +1207,7 @@ fun HomeScreen(
         reorderSession?.let { session ->
             ReorderDragOverlay(
                 session = session,
+                labelDetails = labelDetails,
                 targetBoundsProvider = { noteCardBounds[session.note.id] },
                 searchQuery = uiState.searchQuery,
                 rootOffsetInRoot = rootOffsetInRoot,

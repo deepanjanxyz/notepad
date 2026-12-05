@@ -12,5 +12,7 @@
     <color name="widget_on_surface">#FFE4E5EC</color>
     <color name="widget_on_surface_variant">#FFC4C7D4</color>
     <color name="widget_accent">#FF9ECAFF</color>
-    <color name="widget_divider">#33FFFFFF</color>
+    <color name="widget_border">#24FFFFFF</color>
+    <color name="widget_pill_surface">#18FFFFFF</color>
+    <color name="widget_divider">#1FFFFFFF</color>
 </resources>

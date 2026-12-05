@@ -1,5 +1,6 @@
 package com.deepanjanxyz.notepad.domain.usecase.note
 
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.repository.NoteRepository
 import kotlinx.coroutines.flow.Flow
@@ -86,8 +87,16 @@ class BulkUpdateNotesUseCaseTest {
         override suspend fun updateReminderTime(id: Long, reminderTime: Long?) = Unit
         override suspend fun toggleChecklistLine(noteId: Long, lineIndex: Int) = Unit
         override fun getAllLabels(): Flow<List<String>> = emptyFlow()
+        override fun getLabelDetails(): Flow<List<Label>> = emptyFlow()
         override suspend fun insertLabel(name: String) = Unit
+        override suspend fun insertLabel(name: String, color: Long?, description: String?) = Unit
         override suspend fun renameLabel(oldName: String, newName: String) = Unit
+        override suspend fun updateLabel(
+            oldName: String,
+            newName: String,
+            color: Long?,
+            description: String?
+        ) = Unit
         override suspend fun deleteLabel(name: String) = Unit
     }
 }

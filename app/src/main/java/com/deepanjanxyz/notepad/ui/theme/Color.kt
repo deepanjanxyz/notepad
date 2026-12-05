@@ -1,6 +1,8 @@
 package com.deepanjanxyz.notepad.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 
 // Light Theme Palette
 val PrimaryLight = Color(0xFF1E5BB5)
@@ -86,3 +88,49 @@ val NoteColorNames = listOf(
     "Berry",
     "Slate"
 )
+
+private val PlaceholderCrimson = Color(0xFFFFFFFF).copy(alpha = 0.84f)
+private val PlaceholderRust = Color(0xFFFFFFFF).copy(alpha = 0.86f)
+private val PlaceholderOchre = Color(0xFFFFFFFF).copy(alpha = 0.92f)
+private val PlaceholderSage = Color(0xFFFFFFFF).copy(alpha = 0.84f)
+private val PlaceholderTeal = Color(0xFFFFFFFF).copy(alpha = 0.86f)
+private val PlaceholderUmber = Color(0xFFFFFFFF).copy(alpha = 0.78f)
+private val PlaceholderSteel = Color(0xFFFFFFFF).copy(alpha = 0.84f)
+private val PlaceholderPlum = Color(0xFFFFFFFF).copy(alpha = 0.78f)
+private val PlaceholderIndigo = Color(0xFFFFFFFF).copy(alpha = 0.76f)
+private val PlaceholderBerry = Color(0xFFFFFFFF).copy(alpha = 0.76f)
+private val PlaceholderSlate = Color(0xFFFFFFFF).copy(alpha = 0.78f)
+
+/** Per-swatch placeholder foreground colours aligned with [NoteColorOptions]. */
+val NotePlaceholderColors = listOf(
+    Color.Unspecified,
+    PlaceholderCrimson,
+    PlaceholderRust,
+    PlaceholderOchre,
+    PlaceholderSage,
+    PlaceholderTeal,
+    PlaceholderUmber,
+    PlaceholderSteel,
+    PlaceholderPlum,
+    PlaceholderIndigo,
+    PlaceholderBerry,
+    PlaceholderSlate
+)
+
+/** Returns a WCAG-readable placeholder colour for [colorIndex], or [fallback] for the default background. */
+fun notePlaceholderColor(colorIndex: Int, fallback: Color): Color =
+    if (colorIndex in 1 until NotePlaceholderColors.size) {
+        NotePlaceholderColors[colorIndex]
+    } else {
+        fallback
+    }
+
+/** Computes the WCAG contrast ratio of [foreground] composited over opaque [background]. */
+fun contrastRatioOver(foreground: Color, background: Color): Double {
+    val composited = foreground.compositeOver(background)
+    val fgLum = composited.luminance().toDouble()
+    val bgLum = background.luminance().toDouble()
+    val lighter = maxOf(fgLum, bgLum)
+    val darker = minOf(fgLum, bgLum)
+    return (lighter + 0.05) / (darker + 0.05)
+}

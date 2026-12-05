@@ -230,4 +230,11 @@
     <string name="bulk_labels_sheet_title">%1$d नोट्स के लेबल</string>
     <string name="settings_backup_access_lost">बैकअप फ़ोल्डर की अनुमति खो गई है। बैकअप जारी रखने के लिए Downloads में %1$s फ़ोल्डर की अनुमति दें।</string>
     <string name="settings_backup_access_lost_dialog">बैकअप फ़ोल्डर की अनुमति खो गई है या हटा दी गई है। नोट्स बैकअप और पुनर्स्थापित करना जारी रखने के लिए Downloads में %1$s फ़ोल्डर की अनुमति दें।</string>
+    <string name="labels_edit_action">संपादित करें</string>
+    <string name="labels_new_title">नया लेबल</string>
+    <string name="labels_description_optional">विवरण (वैकल्पिक)</string>
+    <string name="labels_color">रंग</string>
+    <string name="labels_hex_code">हेक्स कोड</string>
+    <string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">कोई रंग नहीं</string>
 </resources>

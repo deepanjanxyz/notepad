@@ -18,7 +18,7 @@ object ThemeMode {
  * install.
  */
 data class AppSettings(
-    val themeMode: String = ThemeMode.DARK,
+    val themeMode: String = ThemeMode.SYSTEM,
     val isGridLayout: Boolean = true,
     val lockEnabled: Boolean = false,
     val autoBackup: Boolean = false,

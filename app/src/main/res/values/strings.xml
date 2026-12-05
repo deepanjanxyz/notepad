@@ -146,6 +146,10 @@
     <string name="labels_name">Label Name</string><string name="labels_cancel">Cancel</string>
     <string name="labels_done">Done</string><string name="labels_empty">No labels yet. Create one above!</string>
     <string name="labels_options">Label options</string><string name="labels_rename_action">Rename</string>
+    <string name="labels_edit_action">Edit</string><string name="labels_new_title">New label</string>
+    <string name="labels_description_optional">Description (optional)</string><string name="labels_color">Color</string>
+    <string name="labels_hex_code">Hex code</string><string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">No color</string>
     <string name="labels_delete">Delete</string><string name="labels_select">SELECT LABELS</string>
     <string name="labels_see_all">See all</string><string name="labels_show_less">Show less</string>
     <string name="drawing_title_hint">Title</string><string name="drawing_back">Back</string>

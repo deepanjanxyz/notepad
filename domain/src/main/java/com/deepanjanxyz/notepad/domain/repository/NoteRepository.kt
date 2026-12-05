@@ -1,5 +1,6 @@
 package com.deepanjanxyz.notepad.domain.repository
 
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.flow.Flow
 
@@ -39,8 +40,11 @@ interface NoteRepository {
 
     // Room Label management
     fun getAllLabels(): Flow<List<String>>
+    fun getLabelDetails(): Flow<List<Label>>
     suspend fun insertLabel(name: String)
+    suspend fun insertLabel(name: String, color: Long?, description: String?)
     suspend fun renameLabel(oldName: String, newName: String)
+    suspend fun updateLabel(oldName: String, newName: String, color: Long?, description: String?)
     suspend fun deleteLabel(name: String)
 
     companion object {

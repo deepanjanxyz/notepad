@@ -316,4 +316,11 @@
     <string name="bulk_labels_sheet_title">ETIQUETAS DE NOTAS (%1$d)</string>
     <string name="settings_backup_access_lost">Se perdió el acceso a la carpeta de copias. Permite el acceso a la carpeta %1$s en Descargas para seguir haciendo copias.</string>
     <string name="settings_backup_access_lost_dialog">Se perdió o revocó el acceso a la carpeta de copias. Permite el acceso a la carpeta %1$s en Descargas para seguir haciendo copias y restaurando notas.</string>
+    <string name="labels_edit_action">Editar</string>
+    <string name="labels_new_title">Nueva etiqueta</string>
+    <string name="labels_description_optional">Descripción (opcional)</string>
+    <string name="labels_color">Color</string>
+    <string name="labels_hex_code">Código hexadecimal</string>
+    <string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">Sin color</string>
 </resources>

@@ -125,6 +125,8 @@ fun notePlaceholderColor(colorIndex: Int, fallback: Color): Color =
         fallback
     }
 
+private const val CONTRAST_LUMINANCE_OFFSET = 0.05
+
 /** Computes the WCAG contrast ratio of [foreground] composited over opaque [background]. */
 fun contrastRatioOver(foreground: Color, background: Color): Double {
     val composited = foreground.compositeOver(background)
@@ -132,5 +134,5 @@ fun contrastRatioOver(foreground: Color, background: Color): Double {
     val bgLum = background.luminance().toDouble()
     val lighter = maxOf(fgLum, bgLum)
     val darker = minOf(fgLum, bgLum)
-    return (lighter + 0.05) / (darker + 0.05)
+    return (lighter + CONTRAST_LUMINANCE_OFFSET) / (darker + CONTRAST_LUMINANCE_OFFSET)
 }

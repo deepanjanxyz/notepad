@@ -87,6 +87,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("CyclomaticComplexMethod", "LongMethod") // Archive selection and export share screen state.
 fun ArchiveScreen(
     notes: List<Note>,
     isGridLayout: Boolean,

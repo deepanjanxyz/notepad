@@ -48,13 +48,15 @@ import com.deepanjanxyz.notepad.domain.model.Label
 private const val LUMINANCE_THRESHOLD = 0.42f
 private const val TINTED_BORDER_ALPHA = 0.55f
 private const val COLORED_NOTE_CHIP_BG_ALPHA = 0.88f
+private const val DEFAULT_LABEL_BORDER_ALPHA = 0.22f
 
+private val DARK_LABEL_CONTENT = Color(0xFF14161A)
 private val POPUP_MAX_WIDTH = 260.dp
 
 /** Contrast-safe foreground colour (white or dark ink) for a given solid [background]. */
 fun contrastColorFor(background: Color): Color =
     if (background.luminance() > LUMINANCE_THRESHOLD) {
-        Color(0xFF14161A)
+        DARK_LABEL_CONTENT
     } else {
         Color.White
     }
@@ -89,7 +91,7 @@ fun resolveLabelChipColors(
     val border = if (onColoredNote) {
         Color.White.copy(alpha = TINTED_BORDER_ALPHA)
     } else {
-        content.copy(alpha = 0.22f)
+        content.copy(alpha = DEFAULT_LABEL_BORDER_ALPHA)
     }
     return LabelChipColors(
         container = container,
@@ -104,6 +106,7 @@ fun resolveLabelChipColors(
  * label name and optional description in a popup when long-pressed.
  */
 @OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongMethod") // Keep the chip's display, click, and long-press behavior together.
 @Composable
 fun LabelChip(
     name: String,

@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 
 /** The whole app: the lock screen, or the drawer and whichever screen is showing. */
 @Composable
+@Suppress("LongMethod") // Root state collection and navigation setup stay together.
 internal fun AppRoot(
     viewModel: NotesViewModel,
     onShowBiometricPrompt: () -> Unit,

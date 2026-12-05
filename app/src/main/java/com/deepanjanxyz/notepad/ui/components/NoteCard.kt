@@ -119,12 +119,6 @@ private const val MAX_VISIBLE_CARD_LABELS = 3
 private val CARD_H1_SIZE = 18.sp
 private val CARD_H2_SIZE = 16.sp
 
-internal fun associatedLabelDescriptionsForNote(note: Note, labelDetails: List<Label>): List<Label> =
-    note.tags.distinct().mapNotNull { tag ->
-        labelDetails.firstOrNull { it.name.equals(tag, ignoreCase = true) }
-            ?.takeIf { !it.description.isNullOrBlank() }
-    }
-
 /**
  * Decodes rich-text formatting and converts list markers (`[x] `, `[ ] `, `- `)
  * into card glyphs while preserving inline and block span offsets.

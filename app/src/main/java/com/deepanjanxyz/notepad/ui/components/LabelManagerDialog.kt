@@ -61,6 +61,7 @@ private const val DESCRIPTION_LIMIT_FLASH_MS = 1_000L
 
 /** One place to create and edit labels, including their optional appearance and description. */
 @Composable
+@Suppress("LongMethod") // Keep label list state and dialog actions in one place.
 fun LabelManagerDialog(
     labels: List<Label>,
     onAddLabel: (String, Long?, String?) -> Unit,
@@ -201,6 +202,7 @@ private fun LabelManagerRow(label: Label, onEdit: () -> Unit, onDelete: () -> Un
 }
 
 @Composable
+@Suppress("LongMethod") // The editor's validation and form state are intentionally local.
 private fun LabelEditorDialog(
     label: Label?,
     labels: List<Label>,

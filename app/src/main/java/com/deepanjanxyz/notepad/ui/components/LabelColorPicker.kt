@@ -59,8 +59,19 @@ import kotlin.math.roundToInt
 private const val FULL_ALPHA_MASK = 0xFF000000L
 private const val RGB_MASK = 0x00FFFFFFL
 private const val HEX_LENGTH = 6
+private const val HEX_RADIX = 16
 private const val HUE_MAX = 360f
 private const val HUE_SECTORS = 60f
+private const val HUE_RED_YELLOW_BOUNDARY = 60f
+private const val HUE_YELLOW_GREEN_BOUNDARY = 120f
+private const val HUE_GREEN_CYAN_BOUNDARY = 180f
+private const val HUE_CYAN_BLUE_BOUNDARY = 240f
+private const val HUE_BLUE_MAGENTA_BOUNDARY = 300f
+private const val HUE_SECTOR_MIRROR = 2f
+private const val HUE_SECTOR_QUADRANT = 4f
+private const val HUE_SECTOR_WRAP = 6f
+private const val RED_CHANNEL_SHIFT = 16
+private const val GREEN_CHANNEL_SHIFT = 8
 private const val COLOR_CHANNEL_MAX = 255
 private const val DEFAULT_HUE = 210f
 private const val DEFAULT_SATURATION = 0.72f
@@ -99,9 +110,9 @@ private val HUE_SPECTRUM_STOPS = listOf(
 /** Parses a `#RRGGBB` or `RRGGBB` hex string into an opaque ARGB `Long`, or `null` if invalid. */
 fun parseLabelHexColor(raw: String): Long? {
     val clean = raw.trim().removePrefix("#")
-    if (clean.length != HEX_LENGTH) return null
-    val rgb = clean.toLongOrNull(16) ?: return null
-    return FULL_ALPHA_MASK or (rgb and RGB_MASK)
+    return clean.takeIf { it.length == HEX_LENGTH }
+        ?.toLongOrNull(HEX_RADIX)
+        ?.let { FULL_ALPHA_MASK or (it and RGB_MASK) }
 }
 
 /** Formats an ARGB `Long` as an uppercase `#RRGGBB` string. */
@@ -119,19 +130,19 @@ fun hsvToArgbLong(hue: Float, sat: Float, value: Float): Long {
     val x = c * (1f - abs((h / HUE_SECTORS) % 2f - 1f))
     val m = v - c
     val (r1, g1, b1) = when {
-        h < 60f -> Triple(c, x, 0f)
-        h < 120f -> Triple(x, c, 0f)
-        h < 180f -> Triple(0f, c, x)
-        h < 240f -> Triple(0f, x, c)
-        h < 300f -> Triple(x, 0f, c)
+        h < HUE_RED_YELLOW_BOUNDARY -> Triple(c, x, 0f)
+        h < HUE_YELLOW_GREEN_BOUNDARY -> Triple(x, c, 0f)
+        h < HUE_GREEN_CYAN_BOUNDARY -> Triple(0f, c, x)
+        h < HUE_CYAN_BLUE_BOUNDARY -> Triple(0f, x, c)
+        h < HUE_BLUE_MAGENTA_BOUNDARY -> Triple(x, 0f, c)
         else -> Triple(c, 0f, x)
     }
     val r = ((r1 + m) * COLOR_CHANNEL_MAX).roundToInt().coerceIn(0, COLOR_CHANNEL_MAX)
     val g = ((g1 + m) * COLOR_CHANNEL_MAX).roundToInt().coerceIn(0, COLOR_CHANNEL_MAX)
     val b = ((b1 + m) * COLOR_CHANNEL_MAX).roundToInt().coerceIn(0, COLOR_CHANNEL_MAX)
     return FULL_ALPHA_MASK or
-        (r.toLong() shl 16) or
-        (g.toLong() shl 8) or
+        (r.toLong() shl RED_CHANNEL_SHIFT) or
+        (g.toLong() shl GREEN_CHANNEL_SHIFT) or
         b.toLong()
 }
 
@@ -145,9 +156,9 @@ fun argbLongToHsv(argb: Long): Triple<Float, Float, Float> {
     val delta = max - min
     val hue = when {
         delta == 0f -> 0f
-        max == r -> HUE_SECTORS * (((g - b) / delta) % 6f)
-        max == g -> HUE_SECTORS * (((b - r) / delta) + 2f)
-        else -> HUE_SECTORS * (((r - g) / delta) + 4f)
+        max == r -> HUE_SECTORS * (((g - b) / delta) % HUE_SECTOR_WRAP)
+        max == g -> HUE_SECTORS * (((b - r) / delta) + HUE_SECTOR_MIRROR)
+        else -> HUE_SECTORS * (((r - g) / delta) + HUE_SECTOR_QUADRANT)
     }.let { if (it < 0f) it + HUE_MAX else it }
     val sat = if (max == 0f) 0f else delta / max
     return Triple(hue, sat, max)
@@ -158,6 +169,7 @@ fun argbLongToHsv(argb: Long): Triple<Float, Float, Float> {
  * a smooth hue bar, and a bidirectional `#RRGGBB` hex field.
  */
 @Composable
+@Suppress("LongMethod") // The picker coordinates a single, tightly coupled color-selection state.
 fun LabelColorPicker(
     selectedColor: Long?,
     onColorSelected: (Long?) -> Unit,
@@ -266,6 +278,7 @@ fun LabelColorPicker(
 }
 
 @Composable
+@Suppress("LongMethod") // The compact swatch row keeps its selected-state visuals together.
 private fun PresetSwatchRow(
     selectedColor: Long?,
     onSelectNone: () -> Unit,
@@ -336,6 +349,7 @@ private fun PresetSwatchRow(
 }
 
 @Composable
+@Suppress("LoopWithTooManyJumpStatements") // Pointer cancellation and release both end this drag gesture.
 private fun SaturationValuePanel(
     hue: Float,
     sat: Float,
@@ -399,6 +413,7 @@ private fun SaturationValuePanel(
 }
 
 @Composable
+@Suppress("LoopWithTooManyJumpStatements") // Pointer cancellation and release both end this drag gesture.
 private fun HueSliderBar(
     hue: Float,
     onHueChange: (Float) -> Unit

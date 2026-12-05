@@ -216,7 +216,7 @@ private fun LabelEditorDialog(
     var descriptionLimitFlash by remember(originalName) { mutableStateOf(false) }
     val view = LocalView.current
     var color by remember(originalName) { mutableStateOf(label?.color) }
-    val cleanName = Label.sanitizeName(name)
+    val cleanName = if (name == originalName) originalName.orEmpty() else Label.sanitizeName(name)
     val duplicate = cleanName.isNotBlank() && labels.any {
         it.name.equals(cleanName, ignoreCase = true) && !it.name.equals(originalName, ignoreCase = true)
     }

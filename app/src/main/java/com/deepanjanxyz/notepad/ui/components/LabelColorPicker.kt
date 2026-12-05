@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -266,6 +270,7 @@ fun LabelColorPicker(
                         val parsed = parseLabelHexColor(normalized)
                         if (parsed != null) {
                             hexError = false
+                            onColorSelected(parsed)
                         } else {
                             hexError = true
                         }
@@ -314,6 +319,7 @@ private fun PresetSwatchRow(
             )
         }
 
+        val hexCodeLabel = stringResource(R.string.labels_hex_code)
         LABEL_PRESET_COLORS.forEach { preset ->
             val isSelected = selectedColor == preset
             val swatchColor = Color(preset)
@@ -332,7 +338,14 @@ private fun PresetSwatchRow(
                         },
                         shape = CircleShape
                     )
-                    .clickable { onSelectPreset(preset) }
+                    .semantics {
+                        contentDescription = "$hexCodeLabel ${formatLabelHexColor(preset)}"
+                    }
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelectPreset(preset) }
+                    )
                     .testTag("label_color_preset_${formatLabelHexColor(preset)}")
             ) {
                 if (isSelected) {

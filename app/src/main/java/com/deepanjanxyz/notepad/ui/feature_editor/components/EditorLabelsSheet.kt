@@ -136,7 +136,7 @@ private fun LabelCheckList(
             .fillMaxWidth()
             .heightIn(max = 300.dp)
     ) {
-        items(allUniqueLabels, key = { it.lowercase() }) { label ->
+        items(allUniqueLabels, key = { it }) { label ->
             val isChecked = currentTags.any { it.equals(label, ignoreCase = true) }
             val details = labelDetails.firstOrNull { it.name.equals(label, ignoreCase = true) }
             Row(

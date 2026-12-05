@@ -759,7 +759,7 @@ fun HomeScreen(
                     }
 
                     // User Defined Tags (clean list from Room DB)
-                    items(items = allTags, key = { it.lowercase() }) { tag ->
+                    items(items = allTags, key = { it }) { tag ->
                         val isSelected = uiState.selectedTagFilter.equals(tag, ignoreCase = true)
                         val label = labelDetails.firstOrNull {
                             it.name.equals(tag, ignoreCase = true)

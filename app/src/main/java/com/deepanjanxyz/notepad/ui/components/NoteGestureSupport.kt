@@ -158,6 +158,7 @@ internal fun NoteTouchGestureBox(
     val associatedLabelDescriptions = remember(note.tags, labelDetails) {
         associatedLabelDescriptionsForNote(note, labelDetails)
     }
+    val currentAssociatedLabelDescriptions by rememberUpdatedState(associatedLabelDescriptions)
     var isSwipingArchive by remember(note.id) { mutableStateOf(false) }
     var isConfirmedArchive by remember(note.id) { mutableStateOf(false) }
     var archiveCommitted by remember(note.id) { mutableStateOf(false) }
@@ -404,7 +405,7 @@ internal fun NoteTouchGestureBox(
                     } else {
                         when (phase) {
                             NoteGesturePhase.HELD -> {
-                                if (associatedLabelDescriptions.isNotEmpty()) {
+                                if (currentAssociatedLabelDescriptions.isNotEmpty()) {
                                     showAssociatedLabelDescriptions = true
                                 }
                                 currentOnLongClick()

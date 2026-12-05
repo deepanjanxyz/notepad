@@ -5,6 +5,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -44,8 +47,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.ui.theme.contrastRatioOver
 
-private const val LUMINANCE_THRESHOLD = 0.42f
 private const val TINTED_BORDER_ALPHA = 0.55f
 private const val COLORED_NOTE_CHIP_BG_ALPHA = 0.88f
 private const val DEFAULT_LABEL_BORDER_ALPHA = 0.22f
@@ -53,9 +56,9 @@ private const val DEFAULT_LABEL_BORDER_ALPHA = 0.22f
 private val DARK_LABEL_CONTENT = Color(0xFF14161A)
 private val POPUP_MAX_WIDTH = 260.dp
 
-/** Contrast-safe foreground colour (white or dark ink) for a given solid [background]. */
+/** Chooses the higher-contrast dark or white foreground for a solid [background]. */
 fun contrastColorFor(background: Color): Color =
-    if (background.luminance() > LUMINANCE_THRESHOLD) {
+    if (contrastRatioOver(DARK_LABEL_CONTENT, background) >= contrastRatioOver(Color.White, background)) {
         DARK_LABEL_CONTENT
     } else {
         Color.White
@@ -136,21 +139,24 @@ fun LabelChip(
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val interactiveModifier = when {
-        onClick != null -> Modifier.combinedClickable(
+    val showDetailsOnLongPress = {
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        showDetails = true
+    }
+    val interactiveModifier = if (onClick != null) {
+        Modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showDetails = true
-            }
+            onLongClick = showDetailsOnLongPress
         )
-        else -> Modifier.combinedClickable(
-            onClick = {},
-            onLongClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showDetails = true
+    } else {
+        Modifier.pointerInput(name) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (awaitLongPressOrCancellation(down.id) != null) {
+                    showDetailsOnLongPress()
+                }
             }
-        )
+        }
     }
 
     Box(modifier = modifier) {
@@ -219,7 +225,10 @@ internal fun LabelDescriptionPopup(
                 .testTag("label_description_popup_$name")
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(

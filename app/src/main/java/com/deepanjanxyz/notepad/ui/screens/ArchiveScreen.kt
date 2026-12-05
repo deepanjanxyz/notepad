@@ -150,6 +150,7 @@ fun ArchiveScreen(
             return
         }
         scope.launch {
+            val exportedNoteIds = selected.map { it.id }.toSet()
             val outcome = withContext(Dispatchers.IO) {
                 when {
                     selected.size == 1 -> MarkdownExport.exportOne(context, selected.first())
@@ -157,7 +158,7 @@ fun ArchiveScreen(
                     else -> MarkdownExport.exportCombined(context, selected)
                 }
             }
-            if (!outcome.error) selectedNoteIds = emptySet()
+            if (!outcome.error && selectedNoteIds == exportedNoteIds) selectedNoteIds = emptySet()
             snackbarHostState.showSnackbar(outcome.message)
         }
     }

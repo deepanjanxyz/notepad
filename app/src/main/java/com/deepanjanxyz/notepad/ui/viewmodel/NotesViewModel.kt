@@ -237,7 +237,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     val allLabelDetails: StateFlow<List<Label>> = combine(allTags, roomLabelDetails) { names, details ->
         val detailsByName = details.associateBy { it.name.lowercase() }
-        names.map { name -> detailsByName[name.lowercase()] ?: Label(name = name) }
+        names.distinctBy { it.lowercase() }
+            .map { name -> detailsByName[name.lowercase()] ?: Label(name = name) }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -274,7 +275,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _sortOption.value = option
         _uiState.update { it.copy(sortOption = option) }
         persistNoteOrder("sortOption") {
-            settingsUseCases.saveSettings.setSortOption(option.name)
+            settingsUseCases.saveSettings.setCustomOrderAndSort(_customOrder.value, option.name)
         }
     }
 

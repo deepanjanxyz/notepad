@@ -13,6 +13,7 @@ class BackupJsonTest {
         val note = Note(title = "Project", content = "Details", tags = listOf("Work"))
         val labels = listOf(
             Label(name = "Work", color = 0xFF336699L, description = "Projects and tasks"),
+            Label(name = "Work,Legacy", description = "Existing legacy name"),
             Label(name = "Personal")
         )
 

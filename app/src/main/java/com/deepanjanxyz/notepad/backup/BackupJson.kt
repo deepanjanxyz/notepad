@@ -168,8 +168,8 @@ private fun parseBackupLabels(root: JSONObject, version: Int): LabelsParseResult
 private fun parseBackupLabel(obj: JSONObject?, existing: List<Label>): LabelParseResult {
     if (obj == null) return LabelParseResult.Failure("That backup contains invalid label data")
     val rawName = obj.optString("name", "")
-    val name = Label.sanitizeName(rawName)
-    if (name.isBlank() || name != rawName) {
+    val name = rawName
+    if (name.isBlank() || name != name.trim() || name.length > Label.MAX_NAME_LENGTH) {
         return LabelParseResult.Failure("That backup contains an invalid label name")
     }
     if (existing.any { it.name.equals(name, ignoreCase = true) }) {

@@ -396,7 +396,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateLabel(oldName: String, newName: String, color: Long?, description: String?) {
-        val clean = Label.sanitizeName(newName)
+        val clean = if (newName == oldName) oldName else Label.sanitizeName(newName)
         if (clean.isBlank()) return
         viewModelScope.launch {
             val conflicts = allTags.value.any {

@@ -2,14 +2,17 @@ package com.deepanjanxyz.notepad.ui.components
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,10 +71,9 @@ private const val MAX_LABEL_NAME_LENGTH = 30
 private const val MAX_LABEL_DESCRIPTION_LENGTH = Label.MAX_DESCRIPTION_LENGTH
 private const val DESCRIPTION_LIMIT_FLASH_MS = 1_000L
 private const val LABEL_FORM_FADE_IN_MS = 180
-private const val LABEL_FORM_EXPAND_MS = 240
 private const val LABEL_FORM_FADE_OUT_MS = 150
-private const val LABEL_FORM_SHRINK_MS = 220
 private const val LABEL_MANAGER_NAME_MAX_LINES = 2
+private val LABEL_MANAGER_DIALOG_HEIGHT = 560.dp
 
 /** One place to create and edit labels, including their optional appearance and description. */
 @Composable
@@ -88,29 +90,14 @@ fun LabelManagerDialog(
     var editingLabel by remember { mutableStateOf<Label?>(null) }
     var creatingLabel by remember { mutableStateOf(false) }
 
-    if (editingLabel != null) {
-        LabelEditorDialog(
-            label = editingLabel,
-            labels = labels,
-            showAppearance = showAppearance,
-            onDismiss = {
-                editingLabel = null
-            },
-            onSave = { name, color, description ->
-                val oldName = editingLabel?.name
-                if (oldName == null) onAddLabel(name, color, description)
-                else onUpdateLabel(oldName, name, color, description)
-                editingLabel = null
-            }
-        )
-    } else {
-        Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(max = 620.dp)
+                    .height(maxHeight.coerceAtMost(LABEL_MANAGER_DIALOG_HEIGHT))
                     .padding(vertical = 12.dp)
                     .testTag("edit_labels_dialog")
             ) {
@@ -138,13 +125,21 @@ fun LabelManagerDialog(
                         visible = creatingLabel,
                         enter = fadeIn(tween(LABEL_FORM_FADE_IN_MS, easing = FastOutSlowInEasing)) +
                             expandVertically(
-                                animationSpec = tween(LABEL_FORM_EXPAND_MS, easing = FastOutSlowInEasing),
-                                expandFrom = Alignment.Top
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                expandFrom = Alignment.Top,
+                                clip = true
                             ),
                         exit = fadeOut(tween(LABEL_FORM_FADE_OUT_MS, easing = FastOutSlowInEasing)) +
                             shrinkVertically(
-                                animationSpec = tween(LABEL_FORM_SHRINK_MS, easing = FastOutSlowInEasing),
-                                shrinkTowards = Alignment.Top
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                shrinkTowards = Alignment.Top,
+                                clip = true
                             )
                     ) {
                         InlineLabelCreationForm(
@@ -159,7 +154,7 @@ fun LabelManagerDialog(
                     }
                     if (labels.isEmpty()) {
                         Box(
-                            Modifier.fillMaxWidth().height(100.dp),
+                            Modifier.fillMaxWidth().weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -170,7 +165,7 @@ fun LabelManagerDialog(
                     } else {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.weight(1f, fill = false).heightIn(max = 430.dp)
+                            modifier = Modifier.weight(1f).heightIn(max = 430.dp)
                         ) {
                             items(labels, key = { it.name.lowercase() }) { label ->
                                 LabelManagerRow(
@@ -190,6 +185,21 @@ fun LabelManagerDialog(
                 }
             }
         }
+    }
+
+    if (editingLabel != null) {
+        LabelEditorDialog(
+            label = editingLabel,
+            labels = labels,
+            showAppearance = showAppearance,
+            onDismiss = { editingLabel = null },
+            onSave = { name, color, description ->
+                val oldName = editingLabel?.name
+                if (oldName == null) onAddLabel(name, color, description)
+                else onUpdateLabel(oldName, name, color, description)
+                editingLabel = null
+            }
+        )
     }
 }
 

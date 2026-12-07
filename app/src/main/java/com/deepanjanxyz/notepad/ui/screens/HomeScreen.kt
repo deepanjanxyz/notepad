@@ -120,6 +120,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -766,6 +768,7 @@ fun HomeScreen(
                         }
                         val labelColor = label?.color
                         val labelDescription = label?.description?.trim()?.takeIf { it.isNotEmpty() }
+                        val showDescriptionLabel = stringResource(R.string.labels_show_description)
                         var showLabelDetails by remember(tag) { mutableStateOf(false) }
                         val chipColors = resolveLabelChipColors(
                             labelColor = labelColor,
@@ -814,6 +817,12 @@ fun HomeScreen(
                                                     }
                                                 }
                                             }
+                                                .semantics {
+                                                    onLongClick(label = showDescriptionLabel) {
+                                                        showLabelDetails = true
+                                                        true
+                                                    }
+                                                }
                                         } else {
                                             Modifier
                                         }

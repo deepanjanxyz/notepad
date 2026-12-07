@@ -68,6 +68,9 @@
     <string name="theme_system">সিস্টেম</string>
     <string name="theme_light">হালকা</string>
     <string name="theme_dark">গাঢ়</string>
+    <string name="labels_appearance_setting">লেবেলের রং ও বিবরণ</string>
+    <string name="labels_appearance_desc">লেবেলের রং, বিবরণ এবং দীর্ঘক্ষণ চাপলে বিস্তারিত দেখান।</string>
+    <string name="labels_show_description">লেবেলের বিবরণ দেখান</string>
     <string name="backup_restore">ব্যাকআপ ও পুনরুদ্ধার</string>
     <string name="backup_restore_desc">ব্যাকআপ দিয়ে নোট সুরক্ষিত রাখুন এবং যেকোনও সময় ফিরিয়ে আনুন।</string>
     <string name="backup_location_desc">ব্যাকআপ %1$s-এ সংরক্ষিত থাকে। অ্যাপের ডেটা মুছলেও এটি থাকবে, তাই পরে নোট পুনরুদ্ধার করতে পারবেন।</string>
@@ -230,4 +233,11 @@
     <string name="bulk_labels_sheet_title">%1$dটি নোটের লেবেল</string>
     <string name="settings_backup_access_lost">ব্যাকআপ ফোল্ডারে প্রবেশাধিকার হারিয়ে গেছে। ব্যাকআপ চালিয়ে যেতে Downloads-এ %1$s ফোল্ডারের অনুমতি দিন।</string>
     <string name="settings_backup_access_lost_dialog">ব্যাকআপ ফোল্ডারে প্রবেশাধিকার হারিয়ে গেছে বা বাতিল হয়েছে। নোট ব্যাকআপ ও পুনরুদ্ধার চালিয়ে যেতে Downloads-এ %1$s ফোল্ডারের অনুমতি দিন।</string>
+    <string name="labels_edit_action">সম্পাদনা</string>
+    <string name="labels_new_title">নতুন লেবেল</string>
+    <string name="labels_description_optional">বিবরণ (ঐচ্ছিক)</string>
+    <string name="labels_color">রং</string>
+    <string name="labels_hex_code">হেক্স কোড</string>
+    <string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">কোনও রং নেই</string>
 </resources>

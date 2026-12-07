@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import com.deepanjanxyz.notepad.domain.model.DrawingData
 import com.deepanjanxyz.notepad.domain.model.DrawingStroke
 import com.deepanjanxyz.notepad.domain.util.DrawingFit
@@ -16,6 +17,9 @@ private const val MIN_STROKE_WIDTH = 1f
 
 /** Share of the thumbnail's shorter side kept clear, so strokes are not clipped. */
 private const val THUMBNAIL_PADDING_FRACTION = 0.04f
+
+/** Share of the thumbnail's shorter side used as the rounded corner radius. */
+private const val THUMBNAIL_CORNER_FRACTION = 0.09f
 
 /** Gives a single-point stroke a length to draw, so a dot still appears. */
 private const val DOT_LENGTH = 0.5f
@@ -35,6 +39,16 @@ internal fun drawingThumbnail(drawing: DrawingData, widthPx: Int, heightPx: Int)
         Bitmap.Config.ARGB_8888
     )
     val canvas = Canvas(bitmap)
+    val cornerRadius = minOf(bitmap.width, bitmap.height) * THUMBNAIL_CORNER_FRACTION
+    val clipPath = Path().apply {
+        addRoundRect(
+            RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()),
+            cornerRadius,
+            cornerRadius,
+            Path.Direction.CW
+        )
+    }
+    canvas.clipPath(clipPath)
     canvas.drawColor(drawing.backgroundColor.toInt())
 
     val padding = minOf(bitmap.width, bitmap.height) * THUMBNAIL_PADDING_FRACTION

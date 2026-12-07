@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -99,6 +101,7 @@ import com.deepanjanxyz.notepad.backup.MarkdownImport
 import com.deepanjanxyz.notepad.backup.BackupParseResult
 import com.deepanjanxyz.notepad.backup.parseBackupJson
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
 import com.deepanjanxyz.notepad.ui.components.EncryptedBackupExportDialog
 import com.deepanjanxyz.notepad.ui.components.EncryptedBackupRestoreDialog
@@ -128,9 +131,10 @@ fun SettingsScreen(
     importOutcome: ImportOutcome?,
     onThemeChange: (String) -> Unit,
     onLockToggle: (Boolean) -> Unit,
+    onLabelAppearanceChange: (Boolean) -> Unit,
     onAutoBackupChange: (Boolean) -> Unit,
     onBackUpNow: (String) -> Unit,
-    onImportNotes: (List<Note>) -> Unit,
+    onImportBackup: (List<Note>, List<Label>) -> Unit,
     onImportOutcomeShown: () -> Unit,
     markdownCopy: MarkdownCopy,
     encryptedBackup: EncryptedBackupWriter,
@@ -370,7 +374,7 @@ fun SettingsScreen(
 
     fun restoreFromText(text: String) {
         when (val parsed = parseBackupJson(text)) {
-            is BackupParseResult.Success -> onImportNotes(parsed.notes)
+            is BackupParseResult.Success -> onImportBackup(parsed.notes, parsed.labels)
             is BackupParseResult.Failure -> {
                 scope.launch { snackbarHostState.showSnackbar(parsed.reason) }
             }
@@ -602,6 +606,54 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.labels_appearance_setting),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            NewFeatureBadge(
+                                modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 24.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.labels_appearance_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = uiState.labelAppearanceEnabled,
+                        onCheckedChange = onLabelAppearanceChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.primary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                        ),
+                        modifier = Modifier.testTag("label_appearance_switch")
+                    )
                 }
             }
 
@@ -1239,7 +1291,8 @@ fun SettingsScreen(
                                     parseBackupJson(result.json)
                                 }
                                 when (parsed) {
-                                    is BackupParseResult.Success -> onImportNotes(parsed.notes)
+                                    is BackupParseResult.Success ->
+                                        onImportBackup(parsed.notes, parsed.labels)
                                     is BackupParseResult.Failure -> snackbarHostState.showSnackbar(
                                         parsed.reason
                                     )

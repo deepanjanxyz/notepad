@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.theme.ArchiveGreen
 import com.deepanjanxyz.notepad.ui.theme.ArchiveGreenAccent
@@ -124,6 +125,7 @@ internal class ReorderDragSession(
 @Composable
 internal fun NoteTouchGestureBox(
     note: Note,
+    labelDetails: List<Label> = emptyList(),
     isSelected: Boolean,
     isSelectionMode: Boolean,
     gesturesEnabled: Boolean,
@@ -235,13 +237,11 @@ internal fun NoteTouchGestureBox(
                 scope.launch { interactionSource.emit(press) }
 
                 val longPressed = withTimeoutOrNull(longPressTimeout) {
-                    var trackedId = down.id
+                    val trackedId = down.id
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == trackedId }
-                            ?: event.changes.firstOrNull()
                             ?: return@withTimeoutOrNull false
-                        trackedId = change.id
 
                         if (change.isConsumed) {
                             scope.launch { interactionSource.emit(PressInteraction.Cancel(press)) }
@@ -276,7 +276,7 @@ internal fun NoteTouchGestureBox(
                 isHeld = true
 
                 var phase = NoteGesturePhase.HELD
-                var trackedId = down.id
+                val trackedId = down.id
                 var releasedNormally = false
                 var readyHapticFired = false
                 val velocityTracker = VelocityTracker()
@@ -284,11 +284,7 @@ internal fun NoteTouchGestureBox(
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == trackedId }
-                            ?: event.changes.firstOrNull { it.pressed }
-                            ?: event.changes.firstOrNull()
-                            ?: break
-                        trackedId = change.id
+                        val change = event.changes.firstOrNull { it.id == trackedId } ?: break
 
                         val coords = layoutCoordinates?.takeIf { it.isAttached }
                         val currentRootPos = coords?.localToRoot(change.position) ?: downRootPos
@@ -403,7 +399,9 @@ internal fun NoteTouchGestureBox(
                         }
                     } else {
                         when (phase) {
-                            NoteGesturePhase.HELD -> currentOnLongClick()
+                            NoteGesturePhase.HELD -> {
+                                currentOnLongClick()
+                            }
                             NoteGesturePhase.ARCHIVE_SWIPE -> {
                                 val threshold = currentArchiveThresholdPx
                                 if (abs(swipeOffsetAnim.value) >= threshold) {
@@ -496,6 +494,7 @@ internal fun NoteTouchGestureBox(
 
         NoteCard(
             note = note,
+            labelDetails = labelDetails,
             isSelected = isSelected,
             isSelectionMode = isSelectionMode,
             searchQuery = searchQuery,
@@ -517,6 +516,7 @@ internal fun NoteTouchGestureBox(
             }
         )
     }
+
 }
 
 @Composable
@@ -723,6 +723,7 @@ private fun ArchiveSwipeBackground(
 @Composable
 internal fun ReorderDragOverlay(
     session: ReorderDragSession,
+    labelDetails: List<Label> = emptyList(),
     targetBoundsProvider: () -> Rect?,
     searchQuery: String,
     rootOffsetInRoot: Offset,
@@ -799,6 +800,7 @@ internal fun ReorderDragOverlay(
     ) {
         NoteCard(
             note = session.note,
+            labelDetails = labelDetails,
             isSelected = false,
             isSelectionMode = false,
             searchQuery = searchQuery,

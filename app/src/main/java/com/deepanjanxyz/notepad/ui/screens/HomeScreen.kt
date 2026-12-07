@@ -48,6 +48,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -106,6 +109,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -116,6 +120,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,6 +131,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.components.FloatingSearchBar
 import com.deepanjanxyz.notepad.ui.components.NewFeatureBadge
 import com.deepanjanxyz.notepad.ui.components.NoteCard
@@ -133,6 +140,8 @@ import com.deepanjanxyz.notepad.ui.components.PendingTrashDrop
 import com.deepanjanxyz.notepad.ui.components.ReorderDragOverlay
 import com.deepanjanxyz.notepad.ui.components.ReorderDragSession
 import com.deepanjanxyz.notepad.ui.components.TrashDropOverlay
+import com.deepanjanxyz.notepad.ui.components.LabelDescriptionPopup
+import com.deepanjanxyz.notepad.ui.components.resolveLabelChipColors
 import com.deepanjanxyz.notepad.ui.theme.NoteColorOptions
 import com.deepanjanxyz.notepad.ui.viewmodel.NoteSortOption
 import com.deepanjanxyz.notepad.ui.viewmodel.NotesUiState
@@ -163,6 +172,7 @@ fun HomeScreen(
     uiState: NotesUiState,
     notes: List<Note>,
     allTags: List<String>,
+    labelDetails: List<Label> = emptyList(),
     onOpenDrawer: () -> Unit,
     isDrawerOpen: () -> Boolean,
     onSearchQueryChange: (String) -> Unit,
@@ -751,27 +761,82 @@ fun HomeScreen(
                     }
 
                     // User Defined Tags (clean list from Room DB)
-                    items(allTags) { tag ->
+                    items(items = allTags, key = { it }) { tag ->
                         val isSelected = uiState.selectedTagFilter.equals(tag, ignoreCase = true)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                if (isSelected) onTagFilterChange(null) else onTagFilterChange(tag)
-                            },
-                            label = {
-                                Text(
-                                    text = tag,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                labelColor = MaterialTheme.colorScheme.onSurface,
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier.testTag("filter_chip_tag_$tag")
+                        val label = labelDetails.firstOrNull {
+                            it.name.equals(tag, ignoreCase = true)
+                        }
+                        val labelColor = label?.color
+                        val labelDescription = label?.description?.trim()?.takeIf { it.isNotEmpty() }
+                        val showDescriptionLabel = stringResource(R.string.labels_show_description)
+                        var showLabelDetails by remember(tag) { mutableStateOf(false) }
+                        val chipColors = resolveLabelChipColors(
+                            labelColor = labelColor,
+                            onColoredNote = false,
+                            defaultContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            defaultBorder = MaterialTheme.colorScheme.outlineVariant,
+                            defaultContent = MaterialTheme.colorScheme.onSurface
                         )
+                        Box {
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    if (isSelected) onTagFilterChange(null) else onTagFilterChange(tag)
+                                },
+                                label = {
+                                    Text(
+                                        text = tag,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = chipColors.container,
+                                    labelColor = chipColors.content,
+                                    selectedContainerColor = if (labelColor != null) {
+                                        chipColors.container
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    selectedLabelColor = if (labelColor != null) {
+                                        chipColors.content
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .then(
+                                        if (labelDescription != null) {
+                                            Modifier.pointerInput(tag) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val longPress = awaitLongPressOrCancellation(down.id)
+                                                    if (longPress != null) {
+                                                        longPress.consume()
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        showLabelDetails = true
+                                                    }
+                                                }
+                                            }
+                                                .semantics {
+                                                    onLongClick(label = showDescriptionLabel) {
+                                                        showLabelDetails = true
+                                                        true
+                                                    }
+                                                }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .testTag("filter_chip_tag_$tag")
+                            )
+                            if (showLabelDetails && labelDescription != null) {
+                                LabelDescriptionPopup(
+                                    name = tag,
+                                    description = labelDescription,
+                                    onDismiss = { showLabelDetails = false }
+                                )
+                            }
+                        }
                     }
 
                     // Color Palette Indicators (14 modern M3 Pastel Dark container tints)
@@ -1118,6 +1183,7 @@ fun HomeScreen(
                         items(visiblePinnedNotes, key = { it.id }) { note ->
                             NoteTouchGestureBox(
                                 note = note,
+                                labelDetails = labelDetails,
                                 isSelected = uiState.selectedNoteIds.contains(note.id),
                                 isSelectionMode = uiState.isSelectionMode,
                                 gesturesEnabled = gesturesEnabled,
@@ -1165,6 +1231,7 @@ fun HomeScreen(
                     items(visibleOtherNotes, key = { it.id }) { note ->
                         NoteTouchGestureBox(
                             note = note,
+                            labelDetails = labelDetails,
                             isSelected = uiState.selectedNoteIds.contains(note.id),
                             isSelectionMode = uiState.isSelectionMode,
                             gesturesEnabled = gesturesEnabled,
@@ -1203,6 +1270,7 @@ fun HomeScreen(
         reorderSession?.let { session ->
             ReorderDragOverlay(
                 session = session,
+                labelDetails = labelDetails,
                 targetBoundsProvider = { noteCardBounds[session.note.id] },
                 searchQuery = uiState.searchQuery,
                 rootOffsetInRoot = rootOffsetInRoot,

@@ -1,6 +1,13 @@
 package com.deepanjanxyz.notepad.ui.components
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -45,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +67,11 @@ import kotlinx.coroutines.delay
 private const val MAX_LABEL_NAME_LENGTH = 30
 private const val MAX_LABEL_DESCRIPTION_LENGTH = Label.MAX_DESCRIPTION_LENGTH
 private const val DESCRIPTION_LIMIT_FLASH_MS = 1_000L
+private const val LABEL_FORM_FADE_IN_MS = 180
+private const val LABEL_FORM_EXPAND_MS = 240
+private const val LABEL_FORM_FADE_OUT_MS = 150
+private const val LABEL_FORM_SHRINK_MS = 220
+private const val LABEL_MANAGER_NAME_MAX_LINES = 2
 
 /** One place to create and edit labels, including their optional appearance and description. */
 @Composable
@@ -68,24 +82,24 @@ fun LabelManagerDialog(
     onUpdateLabel: (String, String, Long?, String?) -> Unit,
     onDeleteLabel: (String) -> Unit,
     onDismiss: () -> Unit,
+    showAppearance: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var editingLabel by remember { mutableStateOf<Label?>(null) }
     var creatingLabel by remember { mutableStateOf(false) }
 
-    if (creatingLabel || editingLabel != null) {
+    if (editingLabel != null) {
         LabelEditorDialog(
             label = editingLabel,
             labels = labels,
+            showAppearance = showAppearance,
             onDismiss = {
-                creatingLabel = false
                 editingLabel = null
             },
             onSave = { name, color, description ->
                 val oldName = editingLabel?.name
                 if (oldName == null) onAddLabel(name, color, description)
                 else onUpdateLabel(oldName, name, color, description)
-                creatingLabel = false
                 editingLabel = null
             }
         )
@@ -108,13 +122,41 @@ fun LabelManagerDialog(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
-                            onClick = { creatingLabel = true },
+                            onClick = { creatingLabel = !creatingLabel },
                             modifier = Modifier.testTag("add_label_button")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.labels_add))
+                            Icon(
+                                imageVector = if (creatingLabel) Icons.Default.Close else Icons.Default.Add,
+                                contentDescription = stringResource(
+                                    if (creatingLabel) R.string.labels_cancel else R.string.labels_add
+                                )
+                            )
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    AnimatedVisibility(
+                        visible = creatingLabel,
+                        enter = fadeIn(tween(LABEL_FORM_FADE_IN_MS, easing = FastOutSlowInEasing)) +
+                            expandVertically(
+                                animationSpec = tween(LABEL_FORM_EXPAND_MS, easing = FastOutSlowInEasing),
+                                expandFrom = Alignment.Top
+                            ),
+                        exit = fadeOut(tween(LABEL_FORM_FADE_OUT_MS, easing = FastOutSlowInEasing)) +
+                            shrinkVertically(
+                                animationSpec = tween(LABEL_FORM_SHRINK_MS, easing = FastOutSlowInEasing),
+                                shrinkTowards = Alignment.Top
+                            )
+                    ) {
+                        InlineLabelCreationForm(
+                            labels = labels,
+                            showAppearance = showAppearance,
+                            onCancel = { creatingLabel = false },
+                            onSave = { name, color, description ->
+                                onAddLabel(name, color, description)
+                                creatingLabel = false
+                            }
+                        )
+                    }
                     if (labels.isEmpty()) {
                         Box(
                             Modifier.fillMaxWidth().height(100.dp),
@@ -133,6 +175,7 @@ fun LabelManagerDialog(
                             items(labels, key = { it.name.lowercase() }) { label ->
                                 LabelManagerRow(
                                     label = label,
+                                    showAppearance = showAppearance,
                                     onEdit = { editingLabel = label },
                                     onDelete = { onDeleteLabel(label.name) }
                                 )
@@ -151,7 +194,118 @@ fun LabelManagerDialog(
 }
 
 @Composable
-private fun LabelManagerRow(label: Label, onEdit: () -> Unit, onDelete: () -> Unit) {
+@Suppress("LongMethod") // Keep creation validation and focus handling together.
+private fun InlineLabelCreationForm(
+    labels: List<Label>,
+    showAppearance: Boolean,
+    onCancel: () -> Unit,
+    onSave: (String, Long?, String?) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var color by remember { mutableStateOf<Long?>(null) }
+    var nameLimitFlash by remember { mutableStateOf(false) }
+    var descriptionLimitFlash by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    val focusManager = LocalFocusManager.current
+    val cleanName = Label.sanitizeName(name)
+    val duplicate = cleanName.isNotBlank() && labels.any { it.name.equals(cleanName, ignoreCase = true) }
+    val editorFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+    )
+
+    LaunchedEffect(nameLimitFlash) {
+        if (nameLimitFlash) {
+            delay(DESCRIPTION_LIMIT_FLASH_MS)
+            nameLimitFlash = false
+        }
+    }
+
+    LaunchedEffect(descriptionLimitFlash) {
+        if (descriptionLimitFlash) {
+            delay(DESCRIPTION_LIMIT_FLASH_MS)
+            descriptionLimitFlash = false
+        }
+    }
+
+    val save = {
+        if (cleanName.isNotBlank() && !duplicate) {
+            focusManager.clearFocus(force = true)
+            onSave(cleanName, color, description)
+        }
+    }
+
+    Column(
+        modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { input ->
+                if (input.length > MAX_LABEL_NAME_LENGTH) {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    nameLimitFlash = true
+                }
+                name = input.take(MAX_LABEL_NAME_LENGTH)
+            },
+            label = { Text(stringResource(R.string.labels_name)) },
+            isError = duplicate || nameLimitFlash,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { save() }),
+            supportingText = {
+                if (duplicate) Text(stringResource(R.string.labels_duplicate))
+                else Text("${name.length}/$MAX_LABEL_NAME_LENGTH")
+            },
+            modifier = Modifier.fillMaxWidth().testTag("label_editor_name"),
+            shape = RoundedCornerShape(12.dp),
+            colors = editorFieldColors
+        )
+        if (showAppearance) {
+            OutlinedTextField(
+                value = description,
+                onValueChange = { input ->
+                    if (input.length > MAX_LABEL_DESCRIPTION_LENGTH) {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        descriptionLimitFlash = true
+                    }
+                    description = input.take(MAX_LABEL_DESCRIPTION_LENGTH)
+                },
+                label = { Text(stringResource(R.string.labels_description_optional)) },
+                isError = descriptionLimitFlash,
+                supportingText = { Text("${description.length}/$MAX_LABEL_DESCRIPTION_LENGTH") },
+                minLines = 2,
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth().testTag("label_editor_description"),
+                shape = RoundedCornerShape(12.dp),
+                colors = editorFieldColors
+            )
+            Text(stringResource(R.string.labels_color), style = MaterialTheme.typography.labelLarge)
+            LabelColorPicker(selectedColor = color, onColorSelected = { color = it })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.labels_cancel)) }
+            TextButton(
+                onClick = { save() },
+                enabled = cleanName.isNotBlank() && !duplicate,
+                modifier = Modifier.testTag("save_label_button")
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabelManagerRow(
+    label: Label,
+    showAppearance: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     var menuExpanded by remember(label.name) { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -164,11 +318,12 @@ private fun LabelManagerRow(label: Label, onEdit: () -> Unit, onDelete: () -> Un
         ) {
             LabelChip(
                 name = label.name,
-                color = label.color,
-                description = label.description,
+                color = label.color.takeIf { showAppearance },
+                description = label.description.takeIf { showAppearance },
                 defaultContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
                 defaultBorder = MaterialTheme.colorScheme.outlineVariant,
                 defaultContent = MaterialTheme.colorScheme.onSurface,
+                maxLines = LABEL_MANAGER_NAME_MAX_LINES,
                 modifier = Modifier.weight(1f)
             )
             Box {
@@ -206,6 +361,7 @@ private fun LabelManagerRow(label: Label, onEdit: () -> Unit, onDelete: () -> Un
 private fun LabelEditorDialog(
     label: Label?,
     labels: List<Label>,
+    showAppearance: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, Long?, String?) -> Unit
 ) {
@@ -215,6 +371,7 @@ private fun LabelEditorDialog(
     var nameLimitFlash by remember(originalName) { mutableStateOf(false) }
     var descriptionLimitFlash by remember(originalName) { mutableStateOf(false) }
     val view = LocalView.current
+    val focusManager = LocalFocusManager.current
     var color by remember(originalName) { mutableStateOf(label?.color) }
     val cleanName = if (name == originalName) originalName.orEmpty() else Label.sanitizeName(name)
     val duplicate = cleanName.isNotBlank() && labels.any {
@@ -273,31 +430,39 @@ private fun LabelEditorDialog(
                     shape = RoundedCornerShape(12.dp),
                     colors = editorFieldColors
                 )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { input ->
-                        if (input.length > MAX_LABEL_DESCRIPTION_LENGTH) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            descriptionLimitFlash = true
-                        }
-                        description = input.take(MAX_LABEL_DESCRIPTION_LENGTH)
-                    },
-                    label = { Text(stringResource(R.string.labels_description_optional)) },
-                    isError = descriptionLimitFlash,
-                    supportingText = { Text("${description.length}/$MAX_LABEL_DESCRIPTION_LENGTH") },
-                    minLines = 2,
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth().testTag("label_editor_description"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = editorFieldColors
-                )
-                Text(stringResource(R.string.labels_color), style = MaterialTheme.typography.labelLarge)
-                LabelColorPicker(selectedColor = color, onColorSelected = { color = it })
+                if (showAppearance) {
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { input ->
+                            if (input.length > MAX_LABEL_DESCRIPTION_LENGTH) {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                descriptionLimitFlash = true
+                            }
+                            description = input.take(MAX_LABEL_DESCRIPTION_LENGTH)
+                        },
+                        label = { Text(stringResource(R.string.labels_description_optional)) },
+                        isError = descriptionLimitFlash,
+                        supportingText = { Text("${description.length}/$MAX_LABEL_DESCRIPTION_LENGTH") },
+                        minLines = 2,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("label_editor_description"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = editorFieldColors
+                    )
+                    Text(stringResource(R.string.labels_color), style = MaterialTheme.typography.labelLarge)
+                    LabelColorPicker(
+                        selectedColor = color,
+                        onColorSelected = { color = it }
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(cleanName, color, description) },
+                onClick = {
+                    focusManager.clearFocus(force = true)
+                    onSave(cleanName, color, description)
+                },
                 enabled = cleanName.isNotBlank() && !duplicate,
                 modifier = Modifier.testTag("save_label_button")
             ) { Text(stringResource(R.string.action_save)) }

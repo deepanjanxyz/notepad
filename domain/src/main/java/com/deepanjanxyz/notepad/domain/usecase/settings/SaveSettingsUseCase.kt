@@ -14,6 +14,9 @@ class SaveSettingsUseCase(
 
     suspend fun setAutoBackup(enabled: Boolean) = settingsRepository.setAutoBackup(enabled)
 
+    suspend fun setLabelAppearanceEnabled(enabled: Boolean) =
+        settingsRepository.setLabelAppearanceEnabled(enabled)
+
     suspend fun setSortOption(sortOption: String) = settingsRepository.setSortOption(sortOption)
 
     suspend fun setCustomOrder(order: List<Long>) = settingsRepository.setCustomOrder(order)

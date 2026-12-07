@@ -86,7 +86,8 @@ data class NotesUiState(
     val selectedTagFilter: String? = null,
     val showEditLabelsDialog: Boolean = false,
     val sortOption: NoteSortOption = NoteSortOption.LAST_MODIFIED,
-    val autoBackup: Boolean = false
+    val autoBackup: Boolean = false,
+    val labelAppearanceEnabled: Boolean = false
 )
 
 /**
@@ -126,6 +127,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         isGridLayout = settings.isGridLayout,
                         lockEnabled = settings.lockEnabled,
                         autoBackup = settings.autoBackup,
+                        labelAppearanceEnabled = settings.labelAppearanceEnabled,
                         isLocked = if (isFirstEmission) settings.lockEnabled else current.isLocked
                     )
                 }
@@ -173,6 +175,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+    private val backupLabels: StateFlow<List<Label>> = labelUseCases.getLabelDetails()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
             initialValue = emptyList()
         )
 
@@ -516,7 +524,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         currentNotes = {
             (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
                 .distinctBy { it.id }
-        }
+        },
+        currentLabels = { labelUseCases.getLabelDetails().first() }
     )
 
     /**
@@ -529,11 +538,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         context = getApplication(),
         scope = viewModelScope,
         backupNotes = backupNotes,
+        backupLabels = backupLabels,
         currentNotes = {
             (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
                 .distinctBy { it.id }
         },
-        importNotes = ::importNotesNow
+        currentLabels = { labelUseCases.getLabelDetails().first() },
+        importBackup = ::importBackupNow
     )
 
     val autoBackupStatus: StateFlow<AutoBackupStatus?> = backupWriter.status
@@ -556,6 +567,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             onSuccess = { _uiState.update { it.copy(autoBackup = enabled) } }
         ) {
             settingsUseCases.saveSettings.setAutoBackup(enabled)
+        }
+    }
+
+    fun setLabelAppearanceEnabled(enabled: Boolean) {
+        persistSetting(
+            label = "label appearance",
+            onSuccess = { _uiState.update { it.copy(labelAppearanceEnabled = enabled) } }
+        ) {
+            settingsUseCases.saveSettings.setLabelAppearanceEnabled(enabled)
         }
     }
 
@@ -859,6 +879,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun importNotes(notes: List<Note>) {
         viewModelScope.launch { importNotesNow(notes) }
+    }
+
+    fun importBackup(notes: List<Note>, labels: List<Label>) {
+        viewModelScope.launch { importBackupNow(notes, labels) }
+    }
+
+    private suspend fun importBackupNow(notes: List<Note>, labels: List<Label>) {
+        labels.forEach { label ->
+            labelUseCases.updateLabel(label.name, label.name, label.color, label.description)
+        }
+        importNotesNow(notes)
     }
 
     /** The body of [importNotes], so a caller that has to wait for it can. */

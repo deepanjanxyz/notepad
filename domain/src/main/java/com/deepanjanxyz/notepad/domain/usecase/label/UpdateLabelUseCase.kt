@@ -11,7 +11,7 @@ class UpdateLabelUseCase(private val repository: NoteRepository) {
         color: Long?,
         description: String?
     ) {
-        val cleanName = Label.sanitizeName(newName)
+        val cleanName = if (newName == oldName) oldName else Label.sanitizeName(newName)
         if (cleanName.isNotBlank()) {
             repository.updateLabel(
                 oldName = oldName,

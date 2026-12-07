@@ -207,7 +207,7 @@ class NoteRepositoryImpl(
         color: Long?,
         description: String?
     ) = withContext(ioDispatcher) {
-        val cleanNew = Label.sanitizeName(newName)
+        val cleanNew = if (newName == oldName) oldName else Label.sanitizeName(newName)
         if (cleanNew.isEmpty()) return@withContext
         val cleanDesc = Label.sanitizeDescription(description)
         val existing = labelDao.getLabelByName(oldName)

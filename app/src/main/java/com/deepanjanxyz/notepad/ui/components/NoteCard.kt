@@ -276,17 +276,6 @@ fun NoteCard(
     val styledContent = remember(note.content, linkColor) { buildStyledCardContent(note.content, linkColor) }
     val highlightedContent = buildHighlightedText(text = styledContent, query = searchQuery)
 
-    val associatedLabelDescriptions = remember(note.tags, labelDetails) {
-        associatedLabelDescriptionsForNote(note, labelDetails)
-    }
-    var showAssociatedLabelDescriptions by remember(note.id) { mutableStateOf(false) }
-    val handleLongClick = {
-        onLongClick()
-        if (associatedLabelDescriptions.isNotEmpty()) {
-            showAssociatedLabelDescriptions = true
-        }
-    }
-
     val effectiveInteractionSource = gestureInteractionSource ?: remember { MutableInteractionSource() }
     val interactionModifier = if (customGestureEnabled) {
         val acceptedPresses = remember(note.id) { mutableSetOf<Key>() }
@@ -329,14 +318,14 @@ fun NoteCard(
                     true
                 }
                 onLongClick(label = null) {
-                    handleLongClick()
+                    onLongClick()
                     true
                 }
             }
     } else {
         Modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = handleLongClick
+            onLongClick = onLongClick
         )
     }
 
@@ -377,13 +366,6 @@ fun NoteCard(
         )
     }
 
-    if (showAssociatedLabelDescriptions) {
-        AssociatedLabelDescriptionsPopup(
-            noteId = note.id,
-            labels = associatedLabelDescriptions,
-            onDismiss = { showAssociatedLabelDescriptions = false }
-        )
-    }
 }
 
 /** The card's contents, in a padded column. */

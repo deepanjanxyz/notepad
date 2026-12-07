@@ -765,6 +765,7 @@ fun HomeScreen(
                             it.name.equals(tag, ignoreCase = true)
                         }
                         val labelColor = label?.color
+                        val labelDescription = label?.description?.trim()?.takeIf { it.isNotEmpty() }
                         var showLabelDetails by remember(tag) { mutableStateOf(false) }
                         val chipColors = resolveLabelChipColors(
                             labelColor = labelColor,
@@ -800,23 +801,29 @@ fun HomeScreen(
                                     }
                                 ),
                                 modifier = Modifier
-                                    .pointerInput(tag) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            val longPress = awaitLongPressOrCancellation(down.id)
-                                            if (longPress != null) {
-                                                longPress.consume()
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                showLabelDetails = true
+                                    .then(
+                                        if (labelDescription != null) {
+                                            Modifier.pointerInput(tag) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val longPress = awaitLongPressOrCancellation(down.id)
+                                                    if (longPress != null) {
+                                                        longPress.consume()
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        showLabelDetails = true
+                                                    }
+                                                }
                                             }
+                                        } else {
+                                            Modifier
                                         }
-                                    }
+                                    )
                                     .testTag("filter_chip_tag_$tag")
                             )
-                            if (showLabelDetails) {
+                            if (showLabelDetails && labelDescription != null) {
                                 LabelDescriptionPopup(
                                     name = tag,
-                                    description = label?.description?.trim()?.takeIf { it.isNotEmpty() },
+                                    description = labelDescription,
                                     onDismiss = { showLabelDetails = false }
                                 )
                             }

@@ -45,8 +45,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -179,6 +179,8 @@ fun LabelColorPicker(
     onColorSelected: (Long?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    val dismissKeyboard = { focusManager.clearFocus() }
     val initialHsv = remember(selectedColor) {
         selectedColor?.let(::argbLongToHsv)
             ?: Triple(DEFAULT_HUE, DEFAULT_SATURATION, DEFAULT_VALUE)
@@ -195,6 +197,7 @@ fun LabelColorPicker(
     ) {
         PresetSwatchRow(
             selectedColor = selectedColor,
+            onInteractionStart = dismissKeyboard,
             onSelectNone = {
                 hexInput = ""
                 hexError = false
@@ -216,6 +219,7 @@ fun LabelColorPicker(
             sat = sat,
             value = value,
             hasSelection = selectedColor != null,
+            onInteractionStart = dismissKeyboard,
             onPick = { newSat, newVal ->
                 sat = newSat
                 value = newVal
@@ -228,6 +232,7 @@ fun LabelColorPicker(
 
         HueSliderBar(
             hue = hue,
+            onInteractionStart = dismissKeyboard,
             onHueChange = { newHue ->
                 hue = newHue
                 val picked = hsvToArgbLong(newHue, sat, value)
@@ -286,6 +291,7 @@ fun LabelColorPicker(
 @Suppress("LongMethod") // The compact swatch row keeps its selected-state visuals together.
 private fun PresetSwatchRow(
     selectedColor: Long?,
+    onInteractionStart: () -> Unit,
     onSelectNone: () -> Unit,
     onSelectPreset: (Long) -> Unit
 ) {
@@ -308,7 +314,10 @@ private fun PresetSwatchRow(
                     color = if (isNone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     shape = CircleShape
                 )
-                .clickable(onClick = onSelectNone)
+                .clickable {
+                    onInteractionStart()
+                    onSelectNone()
+                }
                 .testTag("label_color_none")
         ) {
             Icon(
@@ -344,7 +353,10 @@ private fun PresetSwatchRow(
                     .selectable(
                         selected = isSelected,
                         role = Role.RadioButton,
-                        onClick = { onSelectPreset(preset) }
+                        onClick = {
+                            onInteractionStart()
+                            onSelectPreset(preset)
+                        }
                     )
                     .testTag("label_color_preset_${formatLabelHexColor(preset)}")
             ) {
@@ -368,6 +380,7 @@ private fun SaturationValuePanel(
     sat: Float,
     value: Float,
     hasSelection: Boolean,
+    onInteractionStart: () -> Unit,
     onPick: (Float, Float) -> Unit
 ) {
     val huePureColor = Color(hsvToArgbLong(hue, 1f, 1f))
@@ -381,6 +394,7 @@ private fun SaturationValuePanel(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    onInteractionStart()
                     fun report(pos: Offset) {
                         val s = (pos.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
                         val v = (1f - pos.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -429,6 +443,7 @@ private fun SaturationValuePanel(
 @Suppress("LoopWithTooManyJumpStatements") // Pointer cancellation and release both end this drag gesture.
 private fun HueSliderBar(
     hue: Float,
+    onInteractionStart: () -> Unit,
     onHueChange: (Float) -> Unit
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -441,6 +456,7 @@ private fun HueSliderBar(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    onInteractionStart()
                     fun report(pos: Offset) {
                         val nextHue =
                             ((pos.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)) * HUE_MAX

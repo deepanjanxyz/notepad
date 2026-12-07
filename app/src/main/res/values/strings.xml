@@ -67,6 +67,9 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="labels_appearance_setting">Label colors and descriptions</string>
+    <string name="labels_appearance_desc">Show label colors, descriptions, and long-press details.</string>
+    <string name="labels_show_description">Show label description</string>
     <string name="backup_restore">Backup &amp; Restore</string>
     <string name="backup_restore_desc">Keep your notes safe with backups and restore them anytime.</string>
     <string name="backup_location_desc">Backups are saved to %1$s and stay there even if you clear the app data, so you can restore your notes afterwards.</string>

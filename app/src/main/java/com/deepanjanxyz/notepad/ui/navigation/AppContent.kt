@@ -201,7 +201,7 @@ private fun AppDrawerLayout(
             DrawerHost(
                 uiState = routes.uiState,
                 roomLabels = roomLabels,
-                labelDetails = routes.labelDetails,
+                labelDetails = routes.displayLabelDetails,
                 onFilterAndClose = filterAndClose,
                 onNavigateAndClose = navigateAndClose,
                 onOpenEditLabels = {
@@ -237,8 +237,17 @@ private fun AppDrawerLayout(
         }
     }
 
+    EditLabelsDialogHost(routes)
+}
+
+@Composable
+private fun EditLabelsDialogHost(routes: ScreenRouteState) {
     if (routes.uiState.showEditLabelsDialog) {
-                    EditLabelsHost(viewModel = routes.viewModel, labels = routes.labelDetails)
+        EditLabelsHost(
+            viewModel = routes.viewModel,
+            labels = routes.labelDetails,
+            showAppearance = routes.uiState.labelAppearanceEnabled
+        )
     }
 }
 
@@ -321,9 +330,14 @@ private fun DrawerHost(
 
 /** The tag-management dialog, shown when the drawer or the editor asks for it. */
 @Composable
-private fun EditLabelsHost(viewModel: NotesViewModel, labels: List<Label>) {
+private fun EditLabelsHost(
+    viewModel: NotesViewModel,
+    labels: List<Label>,
+    showAppearance: Boolean
+) {
     LabelManagerDialog(
         labels = labels,
+        showAppearance = showAppearance,
         onAddLabel = { name, color, description -> viewModel.addLabel(name, color, description) },
         onUpdateLabel = { old, name, color, description ->
             viewModel.updateLabel(old, name, color, description)

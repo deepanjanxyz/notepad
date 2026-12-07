@@ -68,6 +68,9 @@
     <string name="theme_system">সিস্টেম</string>
     <string name="theme_light">হালকা</string>
     <string name="theme_dark">গাঢ়</string>
+    <string name="labels_appearance_setting">লেবেলের রং ও বিবরণ</string>
+    <string name="labels_appearance_desc">লেবেলের রং, বিবরণ এবং দীর্ঘক্ষণ চাপলে বিস্তারিত দেখান।</string>
+    <string name="labels_show_description">লেবেলের বিবরণ দেখান</string>
     <string name="backup_restore">ব্যাকআপ ও পুনরুদ্ধার</string>
     <string name="backup_restore_desc">ব্যাকআপ দিয়ে নোট সুরক্ষিত রাখুন এবং যেকোনও সময় ফিরিয়ে আনুন।</string>
     <string name="backup_location_desc">ব্যাকআপ %1$s-এ সংরক্ষিত থাকে। অ্যাপের ডেটা মুছলেও এটি থাকবে, তাই পরে নোট পুনরুদ্ধার করতে পারবেন।</string>

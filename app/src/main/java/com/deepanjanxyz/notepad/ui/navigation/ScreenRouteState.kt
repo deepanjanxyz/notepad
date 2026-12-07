@@ -31,4 +31,7 @@ internal data class ScreenRouteState(
     val snackbarHeight: MutableState<Dp>,
     val drawerState: DrawerState,
     val scope: CoroutineScope
-)
+) {
+    val displayLabelDetails: List<Label>
+        get() = if (uiState.labelAppearanceEnabled) labelDetails else emptyList()
+}

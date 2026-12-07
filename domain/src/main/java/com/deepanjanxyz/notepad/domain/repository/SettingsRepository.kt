@@ -22,6 +22,8 @@ interface SettingsRepository {
 
     suspend fun setAutoBackup(enabled: Boolean)
 
+    suspend fun setLabelAppearanceEnabled(enabled: Boolean)
+
     suspend fun setSortOption(sortOption: String)
 
     suspend fun setCustomOrder(order: List<Long>)

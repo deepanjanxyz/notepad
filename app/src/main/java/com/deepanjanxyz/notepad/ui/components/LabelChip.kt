@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -46,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.ui.theme.contrastRatioOver
 
 private const val TINTED_BORDER_ALPHA = 0.55f
@@ -125,6 +128,7 @@ fun LabelChip(
     fontSize: TextUnit = 12.sp,
     chipHeight: Dp? = null,
     onClick: (() -> Unit)? = null,
+    maxLines: Int = 1,
     modifier: Modifier = Modifier
 ) {
     val cleanDesc = remember(description) { description?.trim()?.takeIf { it.isNotEmpty() } }
@@ -143,20 +147,35 @@ fun LabelChip(
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         showDetails = true
     }
+    val showDescriptionLabel = if (cleanDesc != null) {
+        stringResource(R.string.labels_show_description)
+    } else {
+        null
+    }
     val interactiveModifier = if (onClick != null) {
         Modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = showDetailsOnLongPress
+            onLongClickLabel = showDescriptionLabel,
+            onLongClick = showDetailsOnLongPress.takeIf { cleanDesc != null }
         )
-    } else {
-        Modifier.pointerInput(name) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                if (awaitLongPressOrCancellation(down.id) != null) {
-                    showDetailsOnLongPress()
+    } else if (cleanDesc != null) {
+        Modifier
+            .pointerInput(name) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (awaitLongPressOrCancellation(down.id) != null) {
+                        showDetailsOnLongPress()
+                    }
                 }
             }
-        }
+            .semantics {
+                onLongClick(label = showDescriptionLabel) {
+                    showDetailsOnLongPress()
+                    true
+                }
+            }
+    } else {
+        Modifier
     }
 
     Box(modifier = modifier) {
@@ -186,7 +205,7 @@ fun LabelChip(
                     fontSize = fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = chipColors.content,
-                    maxLines = 1,
+                    maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -243,58 +262,6 @@ internal fun LabelDescriptionPopup(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AssociatedLabelDescriptionsPopup(
-    noteId: Long,
-    labels: List<Label>,
-    onDismiss: () -> Unit
-) {
-    if (labels.isEmpty()) return
-    Popup(
-        alignment = Alignment.TopStart,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .widthIn(min = 140.dp, max = POPUP_MAX_WIDTH)
-                .testTag("note_label_description_popup_$noteId")
-        ) {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                labels.forEach { label ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = label.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        label.description?.trim()?.takeIf { it.isNotEmpty() }?.let { description ->
-                            Text(
-                                text = description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
         }

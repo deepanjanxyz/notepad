@@ -74,8 +74,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
-import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.theme.ArchiveGreen
 import com.deepanjanxyz.notepad.ui.theme.ArchiveGreenAccent
 import com.deepanjanxyz.notepad.ui.theme.ArchiveGreenMuted
@@ -154,11 +154,6 @@ internal fun NoteTouchGestureBox(
 
     var cardWidthPx by remember(note.id) { mutableIntStateOf(0) }
     var isHeld by remember(note.id) { mutableStateOf(false) }
-    var showAssociatedLabelDescriptions by remember(note.id) { mutableStateOf(false) }
-    val associatedLabelDescriptions = remember(note.tags, labelDetails) {
-        associatedLabelDescriptionsForNote(note, labelDetails)
-    }
-    val currentAssociatedLabelDescriptions by rememberUpdatedState(associatedLabelDescriptions)
     var isSwipingArchive by remember(note.id) { mutableStateOf(false) }
     var isConfirmedArchive by remember(note.id) { mutableStateOf(false) }
     var archiveCommitted by remember(note.id) { mutableStateOf(false) }
@@ -405,9 +400,6 @@ internal fun NoteTouchGestureBox(
                     } else {
                         when (phase) {
                             NoteGesturePhase.HELD -> {
-                                if (currentAssociatedLabelDescriptions.isNotEmpty()) {
-                                    showAssociatedLabelDescriptions = true
-                                }
                                 currentOnLongClick()
                             }
                             NoteGesturePhase.ARCHIVE_SWIPE -> {
@@ -525,13 +517,6 @@ internal fun NoteTouchGestureBox(
         )
     }
 
-    if (showAssociatedLabelDescriptions) {
-        AssociatedLabelDescriptionsPopup(
-            noteId = note.id,
-            labels = associatedLabelDescriptions,
-            onDismiss = { showAssociatedLabelDescriptions = false }
-        )
-    }
 }
 
 @Composable

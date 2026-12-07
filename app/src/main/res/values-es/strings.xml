@@ -68,6 +68,9 @@
     <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
+    <string name="labels_appearance_setting">Colores y descripciones de etiquetas</string>
+    <string name="labels_appearance_desc">Mostrar colores, descripciones y detalles de las etiquetas al mantenerlas pulsadas.</string>
+    <string name="labels_show_description">Mostrar descripción de la etiqueta</string>
     <string name="backup_restore">Copia de seguridad y restauración</string>
     <string name="backup_restore_desc">Mantén tus notas a salvo con copias de seguridad y restáuralas cuando quieras.</string>
     <string name="backup_location_desc">Las copias se guardan en %1$s y permanecen ahí aunque borres los datos de la app, así podrás restaurar tus notas después.</string>

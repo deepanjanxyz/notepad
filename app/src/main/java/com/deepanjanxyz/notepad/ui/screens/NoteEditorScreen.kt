@@ -250,8 +250,11 @@ fun NoteEditorScreen(
     val saveMutex = remember { Mutex() }
 
     LaunchedEffect(noteId) {
-        if (noteId > 0L) {
-            val existing = onGetNote(noteId)
+        // After a configuration change the route still says 0 for a note that was
+        // created in this session, so fall back to the id the editor already saved.
+        val loadId = if (noteId > 0L) noteId else currentNoteId
+        if (loadId > 0L) {
+            val existing = onGetNote(loadId)
             if (existing != null) {
                 title = existing.title
                 colorIndex = existing.colorIndex

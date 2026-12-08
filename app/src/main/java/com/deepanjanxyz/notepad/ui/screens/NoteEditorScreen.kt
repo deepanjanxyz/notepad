@@ -145,7 +145,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -247,11 +246,15 @@ fun NoteEditorScreen(
     var focusedSegmentSelection by state.focusedSegmentSelection
     var linkDialogState by state.linkDialogState
     var lastSavedSnapshot by state.lastSavedSnapshot
-    val saveMutex = remember { Mutex() }
+    val saveMutex = NoteSaveGate.mutex
 
     LaunchedEffect(noteId) {
-        if (noteId > 0L) {
-            val existing = onGetNote(noteId)
+        // After a configuration change the route still says 0 for a note that was
+        // created in this session, so fall back to the id the editor already saved.
+        val loadId = if (noteId > 0L) noteId else currentNoteId
+        if (loadId > 0L) {
+            // Wait for a save from the previous composition to commit first.
+            val existing = saveMutex.withLock { onGetNote(loadId) }
             if (existing != null) {
                 title = existing.title
                 colorIndex = existing.colorIndex

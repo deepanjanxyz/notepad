@@ -5,7 +5,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.TextRange
 import com.deepanjanxyz.notepad.domain.model.NoteSegment
 import com.deepanjanxyz.notepad.domain.model.RichInlineKind
@@ -13,6 +14,7 @@ import com.deepanjanxyz.notepad.domain.model.RichInlineSpan
 import com.deepanjanxyz.notepad.domain.model.RichLinkSpan
 import com.deepanjanxyz.notepad.domain.model.RichTextDocument
 import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * The note editor's state, held outside the composable.
@@ -63,6 +65,28 @@ internal class NoteEditorState(noteId: Long) {
     val lastSavedSnapshot = mutableStateOf<String?>(null)
 }
 
-/** One holder per editor screen; it survives recomposition and is dropped with the screen. */
+/**
+ * Keeps the note the editor is working on across a configuration change or process
+ * death. Without it the editor comes back as a brand-new note, and the next autosave
+ * inserts a second row for content that is already stored.
+ */
+private val NoteEditorStateSaver = listSaver<NoteEditorState, Long>(
+    save = { listOf(it.currentNoteId.longValue) },
+    restore = { NoteEditorState(it.first()) }
+)
+
+/** One holder per editor screen; it survives recomposition and is kept across recreation. */
 @Composable
-internal fun rememberNoteEditorState(noteId: Long): NoteEditorState = remember { NoteEditorState(noteId) }
+internal fun rememberNoteEditorState(noteId: Long): NoteEditorState =
+    rememberSaveable(noteId, saver = NoteEditorStateSaver) { NoteEditorState(noteId) }
+
+/**
+ * Serialises saves for the whole process.
+ *
+ * A per-composition lock cannot order a save that is still in flight when the
+ * activity is recreated, so the lock lives here: a restored editor waits for that
+ * save before it reads the note, and cannot write stale content over it.
+ */
+internal object NoteSaveGate {
+    val mutex = Mutex()
+}

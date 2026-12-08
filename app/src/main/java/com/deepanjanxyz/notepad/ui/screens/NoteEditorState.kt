@@ -14,6 +14,7 @@ import com.deepanjanxyz.notepad.domain.model.RichInlineSpan
 import com.deepanjanxyz.notepad.domain.model.RichLinkSpan
 import com.deepanjanxyz.notepad.domain.model.RichTextDocument
 import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * The note editor's state, held outside the composable.
@@ -78,3 +79,14 @@ private val NoteEditorStateSaver = listSaver<NoteEditorState, Long>(
 @Composable
 internal fun rememberNoteEditorState(noteId: Long): NoteEditorState =
     rememberSaveable(noteId, saver = NoteEditorStateSaver) { NoteEditorState(noteId) }
+
+/**
+ * Serialises saves for the whole process.
+ *
+ * A per-composition lock cannot order a save that is still in flight when the
+ * activity is recreated, so the lock lives here: a restored editor waits for that
+ * save before it reads the note, and cannot write stale content over it.
+ */
+internal object NoteSaveGate {
+    val mutex = Mutex()
+}

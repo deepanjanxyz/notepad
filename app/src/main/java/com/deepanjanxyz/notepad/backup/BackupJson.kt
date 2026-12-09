@@ -23,7 +23,11 @@ fun Note.isBackupWorthy(): Boolean = title.isNotBlank() || content.isNotBlank()
  * The parser accepts every version up to this one, so a backup taken with an
  * older build still restores.
  */
-private const val BACKUP_VERSION = 3
+private const val KEY_NAME = "name"
+private const val KEY_COLOR = "color"
+private const val KEY_DESCRIPTION = "description"
+
+const val BACKUP_VERSION = 3
 private const val LABELS_BACKUP_VERSION = 3
 private const val MAX_BACKUP_TAG_LENGTH = 30
 
@@ -88,9 +92,9 @@ fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): Strin
     labels.forEach { label ->
         labelArray.put(
             JSONObject()
-                .put("name", label.name)
-                .put("color", label.color ?: JSONObject.NULL)
-                .put("description", label.description ?: JSONObject.NULL)
+                .put(KEY_NAME, label.name)
+                .put(KEY_COLOR, label.color ?: JSONObject.NULL)
+                .put(KEY_DESCRIPTION, label.description ?: JSONObject.NULL)
         )
     }
     root.put("labels", labelArray)

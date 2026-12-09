@@ -34,7 +34,7 @@ def table(report: dict) -> str:
         lines.append(f"| {lang['name']} `{key}` | " + " | ".join(cells) + f" | {lang['percent']}%{mark} |")
     totals = report["totals"]
     lines.append(
-        f"| **{totals['languages']} languages** | | | | | "
+        f"| **{totals['languages']} languages** | | | | | | "
         f"**{totals['complete']}/{totals['languages']} complete** |"
     )
     return "\n".join(lines)
@@ -59,9 +59,14 @@ def pending_files(report: dict, limit: int = 40) -> str:
 
 def summary_line(report: dict) -> str:
     t = report["totals"]
+    with_ui = sum(
+        1 for lang in report["languages"].values()
+        if lang["surfaces"].get("strings", {}).get("applicable")
+    )
     return (
         f"**{t['complete']}/{t['languages']} languages complete** "
-        f"({t['units_present']}/{t['units_expected']} units, {t['percent']}%)"
+        f"({t['units_present']}/{t['units_expected']} units, {t['percent']}%); "
+        f"in-app text is translated for {with_ui} of them"
     )
 
 

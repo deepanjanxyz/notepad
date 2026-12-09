@@ -2,7 +2,7 @@
 
 _Generated automatically. Do not edit by hand._
 
-**13/13 languages complete** (1002/1002 units, 100.0%)
+**13/13 languages complete** (1002/1002 units, 100.0%); in-app text is translated for 3 of them
 
 | Language | UI | Arrays | Title | Short | Full | Overall |
 |---|---|---|---|---|---|---|
@@ -19,7 +19,7 @@ _Generated automatically. Do not edit by hand._
 | Tamil `ta` | — | — | 1/1 ✓ | 1/1 ✓ | 1/1 ✓ | 100.0% |
 | Telugu `te` | — | — | 1/1 ✓ | 1/1 ✓ | 1/1 ✓ | 100.0% |
 | Urdu `ur` | — | — | 1/1 ✓ | 1/1 ✓ | 1/1 ✓ | 100.0% |
-| **13 languages** | | | | | **13/13 complete** |
+| **13 languages** | | | | | | **13/13 complete** |
 
 ## Files still needing translation
 

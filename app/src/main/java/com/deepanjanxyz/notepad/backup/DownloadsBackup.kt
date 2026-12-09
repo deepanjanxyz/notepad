@@ -444,14 +444,61 @@ object DownloadsBackup {
     }
 
     /** Reads the existing backup during adoption. Only a successful lookup may report it absent. */
-    internal fun readForAdoption(context: Context): String? {
+    internal fun readForAdoption(context: Context): String? = readGrantedBackup(context, FILE_NAME)
+
+    /** Reads the write target for preservation, distinguishing a missing backup from a read failure. */
+    internal fun readForPreservation(context: Context, name: String): String? = when {
+        BackupFolder.hasAccess(context) -> readGrantedBackup(context, name)
+        BackupFolder.isPermissionLost(context) -> throw IOException("Could not reach the backup folder")
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> readMediaStoreBackup(context, name)
+        else -> readLegacyBackup(name)
+    }
+
+    private fun readGrantedBackup(context: Context, name: String): String? {
         val children = BackupFolder.childrenOrThrow(context)
-        val file = children.firstOrNull { it.name == FILE_NAME } ?: newestFolderCopy(children, FILE_NAME)
-        return file?.let {
-            context.contentResolver.openInputStream(it.uri)?.use { stream ->
-                stream.readBytes().decodeToString()
-            } ?: throw IOException("Could not open the existing backup")
+        val file = children.firstOrNull { it.name == name } ?: newestFolderCopy(children, name)
+        return file?.let { readBackupOrThrow(context.contentResolver, it.uri) }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun readMediaStoreBackup(context: Context, name: String): String? {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val cursor = resolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf("$RELATIVE_DIR/"),
+            "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+        ) ?: throw IOException("Could not list the backup folder")
+        val id = cursor.use {
+            var newestCopy: Long? = null
+            while (cursor.moveToNext()) {
+                val found = cursor.getString(1) ?: continue
+                if (found == name) return@use cursor.getLong(0)
+                if (newestCopy == null && BackupFileNames.isNumberedCopy(found, name)) {
+                    newestCopy = cursor.getLong(0)
+                }
+            }
+            newestCopy
         }
+        return id?.let { readBackupOrThrow(resolver, ContentUris.withAppendedId(collection, it)) }
+    }
+
+    private fun readBackupOrThrow(resolver: ContentResolver, uri: Uri): String =
+        resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            ?: throw IOException("Could not open the existing backup")
+
+    private fun readLegacyBackup(name: String): String? {
+        val file = legacyFile(name)
+        val exists = try {
+            Os.stat(file.path)
+            true
+        } catch (error: ErrnoException) {
+            if (error.errno != OsConstants.ENOENT) throw error
+            false
+        }
+        return if (exists) file.readText() else null
     }
 
     /** True when [name] is a file this app keeps in the folder. */

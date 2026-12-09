@@ -139,7 +139,7 @@ class BackupWriter(
         }
         // A labels-only backup must not replace one that still holds notes, but it is
         // written when the folder has no such file, so labels can be restored alone.
-        if (notes.isEmpty() && existingBackupHoldsNotes()) {
+        if (notes.isEmpty() && existingBackupHoldsNotes(name)) {
             Log.d(TAG, "Skipped the backup: the existing backup still holds notes")
             return
         }
@@ -191,9 +191,9 @@ class BackupWriter(
      * True when the backup already in the folder carries notes this write would drop.
      * A file that cannot be read counts as true: keeping it beats risking its notes.
      */
-    private suspend fun existingBackupHoldsNotes(): Boolean {
+    private suspend fun existingBackupHoldsNotes(name: String): Boolean {
         val outcome = runCatching {
-            withContext(Dispatchers.IO) { DownloadsBackup.readForAdoption(context) }
+            withContext(Dispatchers.IO) { DownloadsBackup.readForPreservation(context, name) }
         }
         val error = outcome.exceptionOrNull()
         if (error is CancellationException) throw error

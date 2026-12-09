@@ -188,21 +188,24 @@ class BackupWriter(
     }
 
     /**
-     * True when the backup already in the folder carries notes this write would drop.
+     * True when an existing backup carries notes that the write or its cleanup could drop.
      * A file that cannot be read counts as true: keeping it beats risking its notes.
      */
     private suspend fun existingBackupHoldsNotes(name: String): Boolean {
         val outcome = runCatching {
-            withContext(Dispatchers.IO) { DownloadsBackup.readForPreservation(context, name) }
+            withContext(Dispatchers.IO) {
+                DownloadsBackup.readForPreservation(context, name).any { text ->
+                    when (val parsed = parseBackupJson(text)) {
+                        is BackupParseResult.Success -> parsed.notes.isNotEmpty()
+                        is BackupParseResult.Failure -> true
+                    }
+                }
+            }
         }
-        val error = outcome.exceptionOrNull()
-        if (error is CancellationException) throw error
-        error?.let { Log.w(TAG, "Could not read the existing backup", it) }
-        val parsed = outcome.getOrNull()?.let(::parseBackupJson)
-        return error != null || when (parsed) {
-            null -> false
-            is BackupParseResult.Success -> parsed.notes.isNotEmpty()
-            is BackupParseResult.Failure -> true
+        return outcome.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Could not read the existing backup", error)
+            true
         }
     }
 }

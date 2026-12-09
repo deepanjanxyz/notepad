@@ -326,4 +326,7 @@
     <string name="labels_hex_code">Código hexadecimal</string>
     <string name="labels_hex_hint">#RRGGBB</string>
     <string name="labels_color_none">Sin color</string>
+    <string name="storage_permission_export">Se necesita permiso de almacenamiento para exportar</string>
+    <string name="storage_permission_export_pdf">Se necesita permiso de almacenamiento para exportar el PDF a Descargas</string>
+    <string name="storage_permission_backup">Se necesita permiso de almacenamiento para hacer la copia en Descargas</string>
 </resources>

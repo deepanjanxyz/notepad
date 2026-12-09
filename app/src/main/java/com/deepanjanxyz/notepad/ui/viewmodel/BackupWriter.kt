@@ -131,11 +131,16 @@ class BackupWriter(
             }
             BackupFolder.finishAdoption(context)
         }
-        // An empty backup is never written: the last one holding data is kept.
         val notes = currentNotes().filter { it.isBackupWorthy() }
         val labels = currentLabels()
         if (notes.isEmpty() && labels.isEmpty()) {
             Log.d(TAG, "Skipped the backup: there are no notes or labels to store")
+            return
+        }
+        // A labels-only backup must not replace one that still holds notes, but it is
+        // written when the folder has no such file, so labels can be restored alone.
+        if (notes.isEmpty() && existingBackupHoldsNotes()) {
+            Log.d(TAG, "Skipped the backup: the existing backup still holds notes")
             return
         }
         runCatching {
@@ -179,6 +184,25 @@ class BackupWriter(
                 Log.w(TAG, "The backup already in the folder was not read: ${parsed.reason}")
                 true
             }
+        }
+    }
+
+    /**
+     * True when the backup already in the folder carries notes this write would drop.
+     * A file that cannot be read counts as true: keeping it beats risking its notes.
+     */
+    private suspend fun existingBackupHoldsNotes(): Boolean {
+        val outcome = runCatching {
+            withContext(Dispatchers.IO) { DownloadsBackup.readForAdoption(context) }
+        }
+        val error = outcome.exceptionOrNull()
+        if (error is CancellationException) throw error
+        error?.let { Log.w(TAG, "Could not read the existing backup", it) }
+        val parsed = outcome.getOrNull()?.let(::parseBackupJson)
+        return error != null || when (parsed) {
+            null -> false
+            is BackupParseResult.Success -> parsed.notes.isNotEmpty()
+            is BackupParseResult.Failure -> true
         }
     }
 }

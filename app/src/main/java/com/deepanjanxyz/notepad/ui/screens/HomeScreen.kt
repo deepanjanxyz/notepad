@@ -315,6 +315,8 @@ fun HomeScreen(
 
     // Below Android 10 an export writes to Downloads directly, which needs the
     // storage permission unless the backup folder itself has been handed over.
+    val storagePermissionMessage = stringResource(R.string.storage_permission_export)
+
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -324,7 +326,7 @@ fun HomeScreen(
             pending()
         } else {
             scope.launch {
-                homeSnackbarHostState.showSnackbar("Storage permission is needed to export")
+                homeSnackbarHostState.showSnackbar(storagePermissionMessage)
             }
         }
     }

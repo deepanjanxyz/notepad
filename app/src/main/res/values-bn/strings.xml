@@ -256,4 +256,10 @@
     <string name="elite_memo_api_install">ইনস্টল</string>
     <string name="elite_memo_api_open_release">রিলিজ পেজ খুলুন</string>
     <string name="elite_memo_api_refresh">রিফ্রেশ</string>
+    <string name="elite_memo_api_web_title">উইন্ডোজ ও ব্রাউজার</string>
+    <string name="elite_memo_api_web_body">একই ওয়াই-ফাইয়ের ব্রাউজারে এই নোটগুলো দেখুন। এলিট মেমো প্রো অফলাইনই থাকে; কম্প্যানিয়ন অ্যাপ পেজটি সার্ভ করে।</string>
+    <string name="elite_memo_api_web_share">ব্রাউজারে শেয়ার করুন</string>
+    <string name="elite_memo_api_web_stop">শেয়ারিং বন্ধ করুন</string>
+    <string name="elite_memo_api_web_url">আপনার কম্পিউটারে %1$s খুলুন</string>
+    <string name="elite_memo_api_web_hint">ব্রাউজার ব্যবহারের সময় এলিট মেমো প্রো খোলা রাখুন।</string>
 </resources>

@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel
 import com.deepanjanxyz.notepad.elitememoapi.ReleaseChannel
+import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.elitememoapi.ReleaseEntry
 import android.content.Intent
 import android.net.Uri
@@ -52,6 +53,7 @@ import android.net.Uri
 @Composable
 fun EliteMemoApiScreen(
     onNavigateBack: () -> Unit,
+    notes: List<Note>,
     modifier: Modifier = Modifier,
     viewModel: EliteMemoApiViewModel = viewModel()
 ) {
@@ -131,6 +133,58 @@ fun EliteMemoApiScreen(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.elite_memo_api_web_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.elite_memo_api_web_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val webUrl = state.webUrl
+                    if (webUrl == null) {
+                        Button(
+                            onClick = { viewModel.shareWithBrowser(notes) },
+                            enabled = state.connected && !state.loading
+                        ) {
+                            Text(stringResource(R.string.elite_memo_api_web_share))
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.elite_memo_api_web_url, webUrl),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = viewModel::stopSharing,
+                            enabled = !state.loading
+                        ) {
+                            Text(stringResource(R.string.elite_memo_api_web_stop))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.elite_memo_api_web_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

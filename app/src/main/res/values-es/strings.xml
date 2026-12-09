@@ -342,4 +342,10 @@
     <string name="elite_memo_api_install">Instalar</string>
     <string name="elite_memo_api_open_release">Abrir la página de la versión</string>
     <string name="elite_memo_api_refresh">Actualizar</string>
+    <string name="elite_memo_api_web_title">Windows y navegador</string>
+    <string name="elite_memo_api_web_body">Muestra estas notas en un navegador de la misma red Wi-Fi. Elite Memo Pro sigue sin conexión; la aplicación complementaria sirve la página.</string>
+    <string name="elite_memo_api_web_share">Compartir con el navegador</string>
+    <string name="elite_memo_api_web_stop">Dejar de compartir</string>
+    <string name="elite_memo_api_web_url">Abre %1$s en tu ordenador</string>
+    <string name="elite_memo_api_web_hint">Mantén Elite Memo Pro abierta mientras usas el navegador.</string>
 </resources>

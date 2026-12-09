@@ -252,4 +252,10 @@
     <string name="elite_memo_api_install">Install</string>
     <string name="elite_memo_api_open_release">Open release page</string>
     <string name="elite_memo_api_refresh">Refresh</string>
+    <string name="elite_memo_api_web_title">Windows and browser</string>
+    <string name="elite_memo_api_web_body">Show these notes in a browser on the same Wi-Fi. Elite Memo Pro stays offline; the companion app serves the page.</string>
+    <string name="elite_memo_api_web_share">Share with browser</string>
+    <string name="elite_memo_api_web_stop">Stop sharing</string>
+    <string name="elite_memo_api_web_url">Open %1$s on your computer</string>
+    <string name="elite_memo_api_web_hint">Keep Elite Memo Pro open while the browser is in use.</string>
 </resources>

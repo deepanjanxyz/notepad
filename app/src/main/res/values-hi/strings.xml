@@ -256,4 +256,10 @@
     <string name="elite_memo_api_install">इंस्टॉल करें</string>
     <string name="elite_memo_api_open_release">रिलीज़ पेज खोलें</string>
     <string name="elite_memo_api_refresh">रीफ़्रेश करें</string>
+    <string name="elite_memo_api_web_title">विंडोज़ और ब्राउज़र</string>
+    <string name="elite_memo_api_web_body">इसी वाई-फ़ाई के ब्राउज़र में ये नोट्स देखें। एलीट मेमो प्रो ऑफ़लाइन ही रहता है; साथी ऐप पेज परोसता है।</string>
+    <string name="elite_memo_api_web_share">ब्राउज़र के साथ साझा करें</string>
+    <string name="elite_memo_api_web_stop">साझा करना बंद करें</string>
+    <string name="elite_memo_api_web_url">अपने कंप्यूटर पर %1$s खोलें</string>
+    <string name="elite_memo_api_web_hint">ब्राउज़र इस्तेमाल करते समय एलीट मेमो प्रो खुला रखें।</string>
 </resources>

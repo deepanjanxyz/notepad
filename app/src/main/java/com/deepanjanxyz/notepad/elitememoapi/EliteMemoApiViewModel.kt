@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class EliteMemoApiUiState(
     val companionInstalled: Boolean = false,
@@ -14,7 +17,8 @@ data class EliteMemoApiUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val releases: Map<ReleaseChannel, ReleaseEntry> = emptyMap(),
-    val installedVersion: String = ""
+    val installedVersion: String = "",
+    val webUrl: String? = null
 )
 
 /**
@@ -90,6 +94,62 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun shareWithBrowser(notes: List<Note>) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            val payload = JSONObject()
+                .put("action", "share")
+                .put("notes", notesJson(notes))
+                .toString()
+            val result = bridge.invoke(WEB_CAPABILITY, payload)
+            applyWebResult(result)
+        }
+    }
+
+    fun stopSharing() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            val payload = JSONObject().put("action", "stop").toString()
+            applyWebResult(bridge.invoke(WEB_CAPABILITY, payload))
+        }
+    }
+
+    private fun applyWebResult(result: BridgeResult) {
+        when (result) {
+            is BridgeResult.Capability -> {
+                val url = runCatching {
+                    JSONObject(result.payloadJson).optString("url")
+                }.getOrDefault("")
+                _uiState.value = _uiState.value.copy(
+                    loading = false,
+                    webUrl = if (url.isBlank()) null else url
+                )
+            }
+
+            is BridgeResult.Failure -> _uiState.value = _uiState.value.copy(
+                loading = false,
+                error = result.message
+            )
+
+            else -> _uiState.value = _uiState.value.copy(loading = false)
+        }
+    }
+
+    private fun notesJson(notes: List<Note>): String {
+        val array = JSONArray()
+        notes.forEach { note ->
+            array.put(
+                JSONObject()
+                    .put("id", note.id.toString())
+                    .put("title", note.title)
+                    .put("content", note.content)
+                    .put("label", note.tags.firstOrNull().orEmpty())
+                    .put("updatedAt", note.updatedAt)
+            )
+        }
+        return array.toString()
+    }
+
     fun install(entry: ReleaseEntry) {
         val apkUrl = entry.apkUrl ?: return
         viewModelScope.launch {
@@ -113,3 +173,5 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             .versionName
     }.getOrNull().orEmpty()
 }
+
+private const val WEB_CAPABILITY = "web.ui"

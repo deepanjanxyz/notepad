@@ -242,6 +242,7 @@ private fun SettingsRoute(routes: ScreenRouteState) {
 @Composable
 private fun EliteMemoApiRoute(routes: ScreenRouteState) {
     EliteMemoApiScreen(
-        onNavigateBack = { routes.viewModel.navigateTo(Screen.Settings) }
+        onNavigateBack = { routes.viewModel.navigateTo(Screen.Settings) },
+        notes = routes.rawActiveNotes
     )
 }

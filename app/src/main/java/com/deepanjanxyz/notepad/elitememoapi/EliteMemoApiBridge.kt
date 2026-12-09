@@ -26,6 +26,8 @@ sealed interface BridgeResult {
 
     data class InstallPrompted(val versionLabel: String) : BridgeResult
 
+    data class Capability(val status: Int, val payloadJson: String) : BridgeResult
+
     data class Failure(val code: Int, val message: String) : BridgeResult
 }
 
@@ -59,6 +61,15 @@ class EliteMemoApiBridge(context: Context) {
 
         override fun onInstallPrompted(requestId: String?, versionLabel: String?) {
             complete(requestId, BridgeResult.InstallPrompted(versionLabel.orEmpty()))
+        }
+
+        override fun onCapabilityResult(
+            capability: String?,
+            requestId: String?,
+            status: Int,
+            payloadJson: String?
+        ) {
+            complete(requestId, BridgeResult.Capability(status, payloadJson.orEmpty()))
         }
 
         override fun onError(requestId: String?, errorCode: Int, message: String?) {
@@ -160,6 +171,33 @@ class EliteMemoApiBridge(context: Context) {
                 bridge.installRelease(session, requestId, apkUrl, versionLabel)
                 withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
                     ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
+            } catch (exception: RemoteException) {
+                BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
+            } finally {
+                pending.remove(requestId)
+            }
+        }
+
+    /** The capabilities this companion build offers, as a JSON array. */
+    suspend fun capabilities(): String? = withContext(Dispatchers.IO) {
+        val bridge = service ?: return@withContext null
+        runCatching { bridge.getCapabilities() }.getOrNull()
+    }
+
+    /** Runs a capability on the companion and waits for its result. */
+    suspend fun invoke(capability: String, payloadJson: String): BridgeResult =
+        withContext(Dispatchers.IO) {
+            val bridge = service
+                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+            val session = sessionId
+                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+            val requestId = UUID.randomUUID().toString()
+            val deferred = CompletableDeferred<BridgeResult>()
+            pending[requestId] = deferred
+            try {
+                bridge.invoke(session, capability, requestId, payloadJson)
+                withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
+                    ?: BridgeResult.Failure(ERROR_TIMEOUT, "The request timed out.")
             } catch (exception: RemoteException) {
                 BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
             } finally {

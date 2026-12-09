@@ -90,6 +90,10 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 is BridgeResult.InstallPrompted -> _uiState.value = _uiState.value.copy(
                     loading = false
                 )
+
+                is BridgeResult.Capability -> _uiState.value = _uiState.value.copy(
+                    loading = false
+                )
             }
         }
     }

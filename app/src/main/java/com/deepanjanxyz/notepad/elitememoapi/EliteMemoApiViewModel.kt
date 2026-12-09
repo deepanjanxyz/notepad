@@ -44,7 +44,8 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.value = _uiState.value.copy(
                     companionInstalled = false,
                     connected = false,
-                    loading = false
+                    loading = false,
+                    error = "Elite Memo Pro API is not installed."
                 )
                 return@launch
             }
@@ -52,7 +53,8 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.value = _uiState.value.copy(
                     companionInstalled = true,
                     connected = false,
-                    loading = false
+                    loading = false,
+                    error = "Could not reach Elite Memo Pro API. Open it once, then try again."
                 )
                 return@launch
             }

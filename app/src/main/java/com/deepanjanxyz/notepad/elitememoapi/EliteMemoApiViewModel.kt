@@ -94,12 +94,14 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun shareWithBrowser(notes: List<Note>) {
+    fun shareWithBrowser(notes: List<Note>, port: String, password: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             val payload = JSONObject()
                 .put("action", "share")
                 .put("notes", notesJson(notes))
+                .put("port", port.toIntOrNull() ?: 0)
+                .put("password", password)
                 .toString()
             val result = bridge.invoke(WEB_CAPABILITY, payload)
             applyWebResult(result)
@@ -117,12 +119,13 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     private fun applyWebResult(result: BridgeResult) {
         when (result) {
             is BridgeResult.Capability -> {
-                val url = runCatching {
-                    JSONObject(result.payloadJson).optString("url")
-                }.getOrDefault("")
+                val body = runCatching { JSONObject(result.payloadJson) }.getOrNull()
+                val url = body?.optString("url").orEmpty()
+                val problem = body?.optString("error").orEmpty()
                 _uiState.value = _uiState.value.copy(
                     loading = false,
-                    webUrl = if (url.isBlank()) null else url
+                    webUrl = if (url.isBlank()) null else url,
+                    error = if (problem.isBlank()) null else problem
                 )
             }
 

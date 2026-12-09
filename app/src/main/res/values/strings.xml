@@ -260,4 +260,8 @@
     <string name="elite_memo_api_web_hint">Keep Elite Memo Pro open while the browser is in use.</string>
     <string name="elite_memo_api_connect">Connect</string>
     <string name="elite_memo_api_locked_hint">Advanced features appear once the companion app is connected.</string>
+    <string name="elite_memo_api_port_label">Port</string>
+    <string name="elite_memo_api_password_label">Password</string>
+    <string name="elite_memo_api_password_hint">At least 8 characters. You will be asked for it when you open the page.</string>
+    <string name="elite_memo_api_port_invalid">Use a port between 1024 and 65535.</string>
 </resources>

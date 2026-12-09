@@ -350,4 +350,8 @@
     <string name="elite_memo_api_web_hint">Mantén Elite Memo Pro abierta mientras usas el navegador.</string>
     <string name="elite_memo_api_connect">Conectar</string>
     <string name="elite_memo_api_locked_hint">Las funciones avanzadas aparecen cuando la app complementaria está conectada.</string>
+    <string name="elite_memo_api_port_label">Puerto</string>
+    <string name="elite_memo_api_password_label">Contraseña</string>
+    <string name="elite_memo_api_password_hint">Al menos 8 caracteres. Te la pedirá al abrir la página.</string>
+    <string name="elite_memo_api_port_invalid">Usa un puerto entre 1024 y 65535.</string>
 </resources>

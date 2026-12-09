@@ -264,4 +264,8 @@
     <string name="elite_memo_api_web_hint">ब्राउज़र इस्तेमाल करते समय एलीट मेमो प्रो खुला रखें।</string>
     <string name="elite_memo_api_connect">कनेक्ट करें</string>
     <string name="elite_memo_api_locked_hint">साथी ऐप जुड़ने के बाद ही उन्नत सुविधाएँ दिखती हैं।</string>
+    <string name="elite_memo_api_port_label">पोर्ट</string>
+    <string name="elite_memo_api_password_label">पासवर्ड</string>
+    <string name="elite_memo_api_password_hint">कम से कम 8 अक्षर। पेज खोलते समय यह माँगा जाएगा।</string>
+    <string name="elite_memo_api_port_invalid">1024 से 65535 के बीच का पोर्ट चुनें।</string>
 </resources>

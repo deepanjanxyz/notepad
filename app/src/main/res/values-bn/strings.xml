@@ -264,4 +264,8 @@
     <string name="elite_memo_api_web_hint">ব্রাউজার ব্যবহারের সময় এলিট মেমো প্রো খোলা রাখুন।</string>
     <string name="elite_memo_api_connect">সংযুক্ত করুন</string>
     <string name="elite_memo_api_locked_hint">কম্প্যানিয়ন অ্যাপ সংযুক্ত হলেই উন্নত ফিচারগুলো দেখা যাবে।</string>
+    <string name="elite_memo_api_port_label">পোর্ট</string>
+    <string name="elite_memo_api_password_label">পাসওয়ার্ড</string>
+    <string name="elite_memo_api_password_hint">কমপক্ষে ৮ অক্ষর। পেজ খোলার সময় এটি চাইবে।</string>
+    <string name="elite_memo_api_port_invalid">১০২৪ থেকে ৬৫৫৩৫-এর মধ্যে একটি পোর্ট দিন।</string>
 </resources>

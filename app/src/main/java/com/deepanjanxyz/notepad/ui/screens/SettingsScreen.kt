@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
@@ -138,6 +139,7 @@ fun SettingsScreen(
     onImportOutcomeShown: () -> Unit,
     markdownCopy: MarkdownCopy,
     encryptedBackup: EncryptedBackupWriter,
+    onOpenEliteMemoApi: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1131,6 +1133,12 @@ fun SettingsScreen(
                         testTag = "github_issue_row",
                         url = "https://github.com/deepanjanxyz/notepad/issues"
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SettingsActionRow(
+                        label = stringResource(R.string.elite_memo_api_title),
+                        testTag = "elite_memo_api_row",
+                        onClick = onOpenEliteMemoApi
+                    )
                 }
             }
         }
@@ -1386,3 +1394,37 @@ private fun backupStatusText(
 
 /** The most recently added language, marked with the New badge in the picker. */
 private const val NEW_LANGUAGE_TAG = "es"
+
+@Composable
+private fun SettingsActionRow(label: String, testTag: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Extension,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}

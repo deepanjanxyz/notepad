@@ -124,6 +124,7 @@ android {
 
     buildFeatures {
         compose = true
+        aidl = true
     }
 
     // Disable the Google Play dependency metadata block: it is only consumed by

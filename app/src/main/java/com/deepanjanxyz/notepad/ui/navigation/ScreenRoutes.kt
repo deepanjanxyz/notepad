@@ -9,6 +9,7 @@ import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.screens.ArchiveScreen
 import com.deepanjanxyz.notepad.ui.screens.DrawingScreen
+import com.deepanjanxyz.notepad.ui.screens.EliteMemoApiScreen
 import com.deepanjanxyz.notepad.ui.screens.HomeScreen
 import com.deepanjanxyz.notepad.ui.screens.NoteEditorScreen
 import com.deepanjanxyz.notepad.ui.screens.SettingsScreen
@@ -27,6 +28,7 @@ internal fun ScreenRoutes(routes: ScreenRouteState, screen: Screen) {
         is Screen.Archive -> ArchiveRoute(routes = routes)
         is Screen.Trash -> TrashRoute(routes = routes)
         is Screen.Settings -> SettingsRoute(routes = routes)
+        is Screen.EliteMemoApi -> EliteMemoApiRoute(routes = routes)
     }
 }
 
@@ -232,6 +234,14 @@ private fun SettingsRoute(routes: ScreenRouteState) {
         onImportOutcomeShown = { routes.viewModel.clearImportOutcome() },
         markdownCopy = routes.markdownCopy,
         encryptedBackup = routes.viewModel.encryptedBackup,
+        onOpenEliteMemoApi = { routes.viewModel.navigateTo(Screen.EliteMemoApi) },
         onNavigateBack = { routes.viewModel.navigateTo(Screen.Home) }
+    )
+}
+
+@Composable
+private fun EliteMemoApiRoute(routes: ScreenRouteState) {
+    EliteMemoApiScreen(
+        onNavigateBack = { routes.viewModel.navigateTo(Screen.Settings) }
     )
 }

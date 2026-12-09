@@ -48,6 +48,7 @@ sealed interface Screen {
     data object Archive : Screen
     data object Trash : Screen
     data object Settings : Screen
+    data object EliteMemoApi : Screen
 }
 
 /** Sort orders offered for the home note list. */

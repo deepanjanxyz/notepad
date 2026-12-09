@@ -243,4 +243,17 @@
     <string name="storage_permission_export">এক্সপোর্ট করতে স্টোরেজ অনুমতি দরকার</string>
     <string name="storage_permission_export_pdf">Downloads-এ PDF এক্সপোর্ট করতে স্টোরেজ অনুমতি দরকার</string>
     <string name="storage_permission_backup">Downloads-এ ব্যাকআপ নিতে স্টোরেজ অনুমতি দরকার</string>
+    <string name="elite_memo_api_title">এলিট মেমো প্রো API</string>
+    <string name="elite_memo_api_intro">এলিট মেমো প্রো-র কোনো নেটওয়ার্ক পারমিশন নেই। কম্প্যানিয়ন অ্যাপটিই রিলিজ নামায় আর ইনস্টলার চালায়।</string>
+    <string name="elite_memo_api_status_connected">এলিট মেমো প্রো API-তে সংযুক্ত</string>
+    <string name="elite_memo_api_status_missing">এলিট মেমো প্রো API ইনস্টল করা নেই</string>
+    <string name="elite_memo_api_current_version">বর্তমান সংস্করণ: %1$s</string>
+    <string name="elite_memo_api_channels">রিলিজ চ্যানেল</string>
+    <string name="elite_memo_api_channel_stable">স্থিতিশীল</string>
+    <string name="elite_memo_api_channel_beta">বিটা</string>
+    <string name="elite_memo_api_channel_alpha">আলফা</string>
+    <string name="elite_memo_api_no_release">এখনো কোনো রিলিজ নেই</string>
+    <string name="elite_memo_api_install">ইনস্টল</string>
+    <string name="elite_memo_api_open_release">রিলিজ পেজ খুলুন</string>
+    <string name="elite_memo_api_refresh">রিফ্রেশ</string>
 </resources>

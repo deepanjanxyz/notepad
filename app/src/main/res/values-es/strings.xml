@@ -329,4 +329,17 @@
     <string name="storage_permission_export">Se necesita permiso de almacenamiento para exportar</string>
     <string name="storage_permission_export_pdf">Se necesita permiso de almacenamiento para exportar el PDF a Descargas</string>
     <string name="storage_permission_backup">Se necesita permiso de almacenamiento para hacer la copia en Descargas</string>
+    <string name="elite_memo_api_title">Elite Memo Pro API</string>
+    <string name="elite_memo_api_intro">Elite Memo Pro no tiene permiso de red. La aplicación complementaria descarga las versiones y ejecuta el instalador por ella.</string>
+    <string name="elite_memo_api_status_connected">Conectado a Elite Memo Pro API</string>
+    <string name="elite_memo_api_status_missing">Elite Memo Pro API no está instalada</string>
+    <string name="elite_memo_api_current_version">Versión actual: %1$s</string>
+    <string name="elite_memo_api_channels">Canales de versión</string>
+    <string name="elite_memo_api_channel_stable">Estable</string>
+    <string name="elite_memo_api_channel_beta">Beta</string>
+    <string name="elite_memo_api_channel_alpha">Alfa</string>
+    <string name="elite_memo_api_no_release">Aún no hay versiones</string>
+    <string name="elite_memo_api_install">Instalar</string>
+    <string name="elite_memo_api_open_release">Abrir la página de la versión</string>
+    <string name="elite_memo_api_refresh">Actualizar</string>
 </resources>

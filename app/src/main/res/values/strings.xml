@@ -239,4 +239,17 @@
     <string name="storage_permission_export">Storage permission is needed to export</string>
     <string name="storage_permission_export_pdf">Storage permission is needed to export PDF to Downloads</string>
     <string name="storage_permission_backup">Storage permission is needed to back up to Downloads</string>
+    <string name="elite_memo_api_title">Elite Memo Pro API</string>
+    <string name="elite_memo_api_intro">Elite Memo Pro has no network permission. The companion app fetches releases and runs the installer for it.</string>
+    <string name="elite_memo_api_status_connected">Connected to Elite Memo Pro API</string>
+    <string name="elite_memo_api_status_missing">Elite Memo Pro API is not installed</string>
+    <string name="elite_memo_api_current_version">Current version: %1$s</string>
+    <string name="elite_memo_api_channels">Release channels</string>
+    <string name="elite_memo_api_channel_stable">Stable</string>
+    <string name="elite_memo_api_channel_beta">Beta</string>
+    <string name="elite_memo_api_channel_alpha">Alpha</string>
+    <string name="elite_memo_api_no_release">No release yet</string>
+    <string name="elite_memo_api_install">Install</string>
+    <string name="elite_memo_api_open_release">Open release page</string>
+    <string name="elite_memo_api_refresh">Refresh</string>
 </resources>

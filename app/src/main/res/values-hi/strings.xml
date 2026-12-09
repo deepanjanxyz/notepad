@@ -243,4 +243,17 @@
     <string name="storage_permission_export">निर्यात के लिए स्टोरेज अनुमति चाहिए</string>
     <string name="storage_permission_export_pdf">Downloads में PDF निर्यात करने के लिए स्टोरेज अनुमति चाहिए</string>
     <string name="storage_permission_backup">Downloads में बैकअप लेने के लिए स्टोरेज अनुमति चाहिए</string>
+    <string name="elite_memo_api_title">एलीट मेमो प्रो API</string>
+    <string name="elite_memo_api_intro">एलीट मेमो प्रो के पास नेटवर्क अनुमति नहीं है। साथी ऐप रिलीज़ डाउनलोड करता है और इंस्टॉलर चलाता है।</string>
+    <string name="elite_memo_api_status_connected">एलीट मेमो प्रो API से जुड़ा है</string>
+    <string name="elite_memo_api_status_missing">एलीट मेमो प्रो API इंस्टॉल नहीं है</string>
+    <string name="elite_memo_api_current_version">मौजूदा संस्करण: %1$s</string>
+    <string name="elite_memo_api_channels">रिलीज़ चैनल</string>
+    <string name="elite_memo_api_channel_stable">स्थिर</string>
+    <string name="elite_memo_api_channel_beta">बीटा</string>
+    <string name="elite_memo_api_channel_alpha">अल्फा</string>
+    <string name="elite_memo_api_no_release">अभी कोई रिलीज़ नहीं</string>
+    <string name="elite_memo_api_install">इंस्टॉल करें</string>
+    <string name="elite_memo_api_open_release">रिलीज़ पेज खोलें</string>
+    <string name="elite_memo_api_refresh">रीफ़्रेश करें</string>
 </resources>

@@ -1,0 +1,204 @@
+package com.deepanjanxyz.notepad.elitememoapi
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import android.os.RemoteException
+import com.deepanjanxyz.notepad.core.ipc.ICoreBridge
+import com.deepanjanxyz.notepad.core.ipc.ICoreCallback
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+
+/** What a bridge call came back with. */
+sealed interface BridgeResult {
+    data class Response(
+        val statusCode: Int,
+        val headersJson: String,
+        val body: ByteArray
+    ) : BridgeResult
+
+    data class InstallPrompted(val versionLabel: String) : BridgeResult
+
+    data class Failure(val code: Int, val message: String) : BridgeResult
+}
+
+/**
+ * Client for the Elite Memo Pro API companion app.
+ *
+ * Elite Memo Pro deliberately holds no permissions, so everything that needs the network or
+ * the package installer is asked for over this signature-protected bound service. The service
+ * refuses callers signed with a different certificate, and nothing here can widen that.
+ */
+class EliteMemoApiBridge(context: Context) {
+    private val appContext = context.applicationContext
+    private val pending = ConcurrentHashMap<String, CompletableDeferred<BridgeResult>>()
+    private var service: ICoreBridge? = null
+    private var sessionId: String? = null
+    private var bound = false
+    private var awaitingService: CompletableDeferred<ICoreBridge>? = null
+
+    private val callback = object : ICoreCallback.Stub() {
+        override fun onNetworkResponse(
+            requestId: String?,
+            statusCode: Int,
+            headersJson: String?,
+            body: ByteArray?
+        ) {
+            complete(
+                requestId,
+                BridgeResult.Response(statusCode, headersJson.orEmpty(), body ?: ByteArray(0))
+            )
+        }
+
+        override fun onInstallPrompted(requestId: String?, versionLabel: String?) {
+            complete(requestId, BridgeResult.InstallPrompted(versionLabel.orEmpty()))
+        }
+
+        override fun onError(requestId: String?, errorCode: Int, message: String?) {
+            complete(requestId, BridgeResult.Failure(errorCode, message.orEmpty()))
+        }
+    }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val bridge = ICoreBridge.Stub.asInterface(binder)
+            service = bridge
+            awaitingService?.complete(bridge)
+            awaitingService = null
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            service = null
+            sessionId = null
+        }
+    }
+
+    /** Whether the companion package is installed at all. */
+    fun isCompanionInstalled(): Boolean = runCatching {
+        appContext.packageManager.getPackageInfo(COMPANION_PACKAGE, 0)
+    }.isSuccess
+
+    /** Binds the service and opens a session. Returns true when a session is usable. */
+    suspend fun connect(): Boolean = withContext(Dispatchers.IO) {
+        if (service != null && sessionId != null) return@withContext true
+        val deferred = CompletableDeferred<ICoreBridge>()
+        awaitingService = deferred
+        val boundNow = runCatching {
+            appContext.bindService(
+                Intent(BIND_ACTION).setPackage(COMPANION_PACKAGE),
+                connection,
+                Context.BIND_AUTO_CREATE
+            )
+        }.getOrDefault(false)
+        if (!boundNow) {
+            awaitingService = null
+            return@withContext false
+        }
+        bound = true
+        val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { deferred.await() }
+        awaitingService = null
+        if (bridge == null) {
+            disconnect()
+            return@withContext false
+        }
+        val opened = runCatching {
+            bridge.connect(ICoreBridge.PROTOCOL_VERSION, callback)
+        }.getOrNull()
+        sessionId = opened
+        opened != null
+    }
+
+    /** Sends one HTTPS request through the companion and waits for its response. */
+    suspend fun request(
+        method: String,
+        url: String,
+        headers: Map<String, String> = emptyMap()
+    ): BridgeResult = withContext(Dispatchers.IO) {
+        val bridge = service
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+        val session = sessionId
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<BridgeResult>()
+        pending[requestId] = deferred
+        try {
+            bridge.performNetworkRequest(
+                session,
+                requestId,
+                method,
+                url,
+                headersToJson(headers),
+                ByteArray(0)
+            )
+            withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
+                ?: BridgeResult.Failure(ERROR_TIMEOUT, "The request timed out.")
+        } catch (exception: RemoteException) {
+            BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
+        } finally {
+            pending.remove(requestId)
+        }
+    }
+
+    /** Asks the companion to download a release and open the system installer. */
+    suspend fun installRelease(apkUrl: String, versionLabel: String): BridgeResult =
+        withContext(Dispatchers.IO) {
+            val bridge = service
+                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+            val session = sessionId
+                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+            val requestId = UUID.randomUUID().toString()
+            val deferred = CompletableDeferred<BridgeResult>()
+            pending[requestId] = deferred
+            try {
+                bridge.installRelease(session, requestId, apkUrl, versionLabel)
+                withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
+                    ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
+            } catch (exception: RemoteException) {
+                BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
+            } finally {
+                pending.remove(requestId)
+            }
+        }
+
+    fun disconnect() {
+        val bridge = service
+        val session = sessionId
+        if (bridge != null && session != null) {
+            runCatching { bridge.disconnect(session) }
+        }
+        sessionId = null
+        service = null
+        if (bound) {
+            runCatching { appContext.unbindService(connection) }
+            bound = false
+        }
+    }
+
+    private fun complete(requestId: String?, result: BridgeResult) {
+        val key = requestId ?: return
+        pending.remove(key)?.complete(result)
+    }
+
+    private fun headersToJson(headers: Map<String, String>): String {
+        val json = JSONObject()
+        headers.forEach { (name, value) -> json.put(name, value) }
+        return json.toString()
+    }
+
+    companion object {
+        const val COMPANION_PACKAGE = "com.deepanjanxyz.notepad.core"
+        private const val BIND_ACTION = "com.deepanjanxyz.notepad.core.BIND_CORE"
+        private const val BIND_TIMEOUT_MS = 5_000L
+        private const val REQUEST_TIMEOUT_MS = 20_000L
+        private const val INSTALL_TIMEOUT_MS = 120_000L
+        private const val ERROR_UNAVAILABLE = -1
+        private const val ERROR_TIMEOUT = -2
+    }
+}

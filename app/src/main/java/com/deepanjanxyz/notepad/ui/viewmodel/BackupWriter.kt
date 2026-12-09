@@ -192,14 +192,15 @@ class BackupWriter(
      * A file that cannot be read counts as true: keeping it beats risking its notes.
      */
     private suspend fun existingBackupHoldsNotes(): Boolean {
-        val text = runCatching {
+        val outcome = runCatching {
             withContext(Dispatchers.IO) { DownloadsBackup.readForAdoption(context) }
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            Log.w(TAG, "Could not read the existing backup", error)
-            return true
-        } ?: return false
-        return when (val parsed = parseBackupJson(text)) {
+        }
+        val error = outcome.exceptionOrNull()
+        if (error is CancellationException) throw error
+        error?.let { Log.w(TAG, "Could not read the existing backup", it) }
+        val parsed = outcome.getOrNull()?.let(::parseBackupJson)
+        return error != null || when (parsed) {
+            null -> false
             is BackupParseResult.Success -> parsed.notes.isNotEmpty()
             is BackupParseResult.Failure -> true
         }

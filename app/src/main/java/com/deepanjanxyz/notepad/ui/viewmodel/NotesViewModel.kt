@@ -10,7 +10,9 @@ import com.deepanjanxyz.notepad.backup.EncryptedBackupWriter
 import com.deepanjanxyz.notepad.backup.MarkdownCopy
 import com.deepanjanxyz.notepad.domain.model.AppSettings
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.ThemeMode
 import com.deepanjanxyz.notepad.domain.usecase.label.LabelUseCases
 import com.deepanjanxyz.notepad.domain.usecase.note.NoteUseCases
 import com.deepanjanxyz.notepad.domain.usecase.note.SavedNote
@@ -27,6 +29,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 // How long the view model waits after a change before it saves, in milliseconds.
@@ -75,14 +79,15 @@ data class NotesUiState(
     val selectedNoteIds: Set<Long> = emptySet(),
     val isLocked: Boolean = false,
     val lockEnabled: Boolean = false,
-    val themeMode: String = "dark",
+    val themeMode: String = ThemeMode.SYSTEM,
     val isGridLayout: Boolean = true,
     val searchQuery: String = "",
     val selectedColorFilter: Int? = null,
     val selectedTagFilter: String? = null,
     val showEditLabelsDialog: Boolean = false,
     val sortOption: NoteSortOption = NoteSortOption.LAST_MODIFIED,
-    val autoBackup: Boolean = false
+    val autoBackup: Boolean = false,
+    val labelAppearanceEnabled: Boolean = false
 )
 
 /**
@@ -122,6 +127,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         isGridLayout = settings.isGridLayout,
                         lockEnabled = settings.lockEnabled,
                         autoBackup = settings.autoBackup,
+                        labelAppearanceEnabled = settings.labelAppearanceEnabled,
                         isLocked = if (isFirstEmission) settings.lockEnabled else current.isLocked
                     )
                 }
@@ -143,6 +149,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private val _sortOption = MutableStateFlow(NoteSortOption.LAST_MODIFIED)
     private val _customOrder = MutableStateFlow<List<Long>>(emptyList())
     private var pendingNoteOrderSave: Any? = null
+    private val noteOrderWriteMutex = Mutex()
 
     // Ids of the notes most recently moved to Trash or Archive, so the home
     // screen's Undo action can restore exactly that batch.
@@ -161,6 +168,19 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val roomLabelDetails: StateFlow<List<Label>> = labelUseCases.getLabelDetails()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+    private val backupLabels: StateFlow<List<Label>> = labelUseCases.getLabelDetails()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
             initialValue = emptyList()
         )
 
@@ -223,6 +243,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList()
     )
 
+    val allLabelDetails: StateFlow<List<Label>> = combine(allTags, roomLabelDetails) { names, details ->
+        val detailsByName = details.associateBy { it.name.lowercase() }
+        names.distinctBy { it.lowercase() }
+            .map { name -> detailsByName[name.lowercase()] ?: Label(name = name) }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     // Every note the user can back up: active notes plus archived notes.
     // Trashed notes are intentionally excluded from a backup.
     val backupNotes: StateFlow<List<Note>> = combine(
@@ -253,7 +283,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _sortOption.value = option
         _uiState.update { it.copy(sortOption = option) }
         persistNoteOrder("sortOption") {
-            settingsUseCases.saveSettings.setSortOption(option.name)
+            settingsUseCases.saveSettings.setCustomOrderAndSort(_customOrder.value, option.name)
         }
     }
 
@@ -309,7 +339,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             pendingNoteOrderSave = null
             applyPersistedNoteOrder(settings)
         }
-        persistSetting(label, onSuccess = ::syncPersistedOrder, onFailure = ::syncPersistedOrder, block = save)
+        persistSetting(
+            label,
+            onSuccess = ::syncPersistedOrder,
+            onFailure = ::syncPersistedOrder
+        ) {
+            noteOrderWriteMutex.withLock {
+                if (pendingNoteOrderSave === request) save()
+            }
+        }
     }
 
     fun toggleLayoutView() {
@@ -343,6 +381,29 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch {
                     labelUseCases.addLabel(trimmed)
                 }
+            }
+        }
+    }
+
+    fun addLabel(labelName: String, color: Long?, description: String?) {
+        val clean = Label.sanitizeName(labelName)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            if (allTags.value.none { it.equals(clean, ignoreCase = true) }) {
+                labelUseCases.addLabel(clean, color, description)
+            }
+        }
+    }
+
+    fun updateLabel(oldName: String, newName: String, color: Long?, description: String?) {
+        val clean = if (newName == oldName) oldName else Label.sanitizeName(newName)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            val conflicts = allTags.value.any {
+                it.equals(clean, ignoreCase = true) && !it.equals(oldName, ignoreCase = true)
+            }
+            if (!conflicts) {
+                labelUseCases.updateLabel(oldName, clean, color, description)
             }
         }
     }
@@ -463,7 +524,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         currentNotes = {
             (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
                 .distinctBy { it.id }
-        }
+        },
+        currentLabels = { labelUseCases.getLabelDetails().first() }
     )
 
     /**
@@ -476,11 +538,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         context = getApplication(),
         scope = viewModelScope,
         backupNotes = backupNotes,
+        backupLabels = backupLabels,
         currentNotes = {
             (noteUseCases.getNotes().first() + noteUseCases.getArchiveNotes().first())
                 .distinctBy { it.id }
         },
-        importNotes = ::importNotesNow
+        currentLabels = { labelUseCases.getLabelDetails().first() },
+        importBackup = ::importBackupNow
     )
 
     val autoBackupStatus: StateFlow<AutoBackupStatus?> = backupWriter.status
@@ -503,6 +567,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             onSuccess = { _uiState.update { it.copy(autoBackup = enabled) } }
         ) {
             settingsUseCases.saveSettings.setAutoBackup(enabled)
+        }
+    }
+
+    fun setLabelAppearanceEnabled(enabled: Boolean) {
+        persistSetting(
+            label = "label appearance",
+            onSuccess = { _uiState.update { it.copy(labelAppearanceEnabled = enabled) } }
+        ) {
+            settingsUseCases.saveSettings.setLabelAppearanceEnabled(enabled)
         }
     }
 
@@ -806,6 +879,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun importNotes(notes: List<Note>) {
         viewModelScope.launch { importNotesNow(notes) }
+    }
+
+    fun importBackup(notes: List<Note>, labels: List<Label>) {
+        viewModelScope.launch { importBackupNow(notes, labels) }
+    }
+
+    private suspend fun importBackupNow(notes: List<Note>, labels: List<Label>) {
+        labels.forEach { label ->
+            labelUseCases.updateLabel(label.name, label.name, label.color, label.description)
+        }
+        importNotesNow(notes)
     }
 
     /** The body of [importNotes], so a caller that has to wait for it can. */

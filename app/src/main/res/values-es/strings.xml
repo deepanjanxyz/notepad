@@ -68,6 +68,9 @@
     <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
+    <string name="labels_appearance_setting">Colores y descripciones de etiquetas</string>
+    <string name="labels_appearance_desc">Mostrar colores, descripciones y detalles de las etiquetas al mantenerlas pulsadas.</string>
+    <string name="labels_show_description">Mostrar descripción de la etiqueta</string>
     <string name="backup_restore">Copia de seguridad y restauración</string>
     <string name="backup_restore_desc">Mantén tus notas a salvo con copias de seguridad y restáuralas cuando quieras.</string>
     <string name="backup_location_desc">Las copias se guardan en %1$s y permanecen ahí aunque borres los datos de la app, así podrás restaurar tus notas después.</string>
@@ -316,4 +319,14 @@
     <string name="bulk_labels_sheet_title">ETIQUETAS DE NOTAS (%1$d)</string>
     <string name="settings_backup_access_lost">Se perdió el acceso a la carpeta de copias. Permite el acceso a la carpeta %1$s en Descargas para seguir haciendo copias.</string>
     <string name="settings_backup_access_lost_dialog">Se perdió o revocó el acceso a la carpeta de copias. Permite el acceso a la carpeta %1$s en Descargas para seguir haciendo copias y restaurando notas.</string>
+    <string name="labels_edit_action">Editar</string>
+    <string name="labels_new_title">Nueva etiqueta</string>
+    <string name="labels_description_optional">Descripción (opcional)</string>
+    <string name="labels_color">Color</string>
+    <string name="labels_hex_code">Código hexadecimal</string>
+    <string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">Sin color</string>
+    <string name="storage_permission_export">Se necesita permiso de almacenamiento para exportar</string>
+    <string name="storage_permission_export_pdf">Se necesita permiso de almacenamiento para exportar el PDF a Descargas</string>
+    <string name="storage_permission_backup">Se necesita permiso de almacenamiento para hacer la copia en Descargas</string>
 </resources>

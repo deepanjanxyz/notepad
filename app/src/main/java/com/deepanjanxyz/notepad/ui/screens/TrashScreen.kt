@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.components.NoteCard
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
 
@@ -73,6 +74,7 @@ private sealed interface TrashDialog {
 fun TrashScreen(
     trashNotes: List<Note>,
     isGridLayout: Boolean,
+    labelDetails: List<Label> = emptyList(),
     onOpenDrawer: () -> Unit,
     isDrawerOpen: () -> Boolean,
     onNavigateBack: () -> Unit,
@@ -116,6 +118,7 @@ fun TrashScreen(
     TrashContent(
         trashNotes = trashNotes,
         isGridLayout = isGridLayout,
+        labelDetails = labelDetails,
         isSelectionMode = isSelectionMode,
         selectedNoteIds = selectedNoteIds,
         onOpenDrawer = onOpenDrawer,
@@ -221,6 +224,7 @@ private fun TrashConfirmDialog(
 private fun TrashContent(
     trashNotes: List<Note>,
     isGridLayout: Boolean,
+    labelDetails: List<Label>,
     isSelectionMode: Boolean,
     selectedNoteIds: Set<Long>,
     onOpenDrawer: () -> Unit,
@@ -266,6 +270,7 @@ private fun TrashContent(
                 TrashGrid(
                     trashNotes = trashNotes,
                     isGridLayout = isGridLayout,
+                    labelDetails = labelDetails,
                     isSelectionMode = isSelectionMode,
                     selectedNoteIds = selectedNoteIds,
                     onToggleSelection = onToggleSelection,
@@ -509,6 +514,7 @@ private fun EmptyTrashState() {
 private fun TrashGrid(
     trashNotes: List<Note>,
     isGridLayout: Boolean,
+    labelDetails: List<Label>,
     isSelectionMode: Boolean,
     selectedNoteIds: Set<Long>,
     onToggleSelection: (Long) -> Unit,
@@ -526,6 +532,7 @@ private fun TrashGrid(
         items(trashNotes, key = { it.id }) { note ->
             NoteCard(
                 note = note,
+                labelDetails = labelDetails,
                 isSelected = selectedNoteIds.contains(note.id),
                 isSelectionMode = isSelectionMode,
                 searchQuery = "",

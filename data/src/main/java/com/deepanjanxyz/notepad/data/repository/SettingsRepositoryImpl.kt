@@ -30,6 +30,7 @@ class SettingsRepositoryImpl(
         val GRID_LAYOUT = booleanPreferencesKey("pref_grid_layout")
         val LOCK_ENABLED = booleanPreferencesKey("pref_lock")
         val AUTO_BACKUP = booleanPreferencesKey("pref_auto_backup")
+        val LABEL_APPEARANCE_ENABLED = booleanPreferencesKey("pref_label_appearance_enabled")
         val SORT_OPTION = stringPreferencesKey("pref_sort_option")
         val CUSTOM_ORDER = stringPreferencesKey("pref_custom_order")
     }
@@ -48,10 +49,11 @@ class SettingsRepositoryImpl(
                 rawOrder.split(",").mapNotNull { it.trim().toLongOrNull() }.distinct()
             }
             AppSettings(
-                themeMode = preferences[Keys.THEME_MODE] ?: ThemeMode.DARK,
+                themeMode = preferences[Keys.THEME_MODE] ?: ThemeMode.SYSTEM,
                 isGridLayout = preferences[Keys.GRID_LAYOUT] ?: true,
                 lockEnabled = preferences[Keys.LOCK_ENABLED] ?: false,
                 autoBackup = preferences[Keys.AUTO_BACKUP] ?: false,
+                labelAppearanceEnabled = preferences[Keys.LABEL_APPEARANCE_ENABLED] ?: false,
                 sortOption = preferences[Keys.SORT_OPTION] ?: "LAST_MODIFIED",
                 customOrder = parsedOrder
             )
@@ -71,6 +73,10 @@ class SettingsRepositoryImpl(
 
     override suspend fun setAutoBackup(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[Keys.AUTO_BACKUP] = enabled }
+    }
+
+    override suspend fun setLabelAppearanceEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.LABEL_APPEARANCE_ENABLED] = enabled }
     }
 
     override suspend fun setSortOption(sortOption: String) {

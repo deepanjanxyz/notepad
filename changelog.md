@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.2.0 (versionCode 36)
+
+### Label colours and descriptions
+- **Give a label a colour**: pick one from the presets, the saturation/brightness pad, the hue bar or a `#RRGGBB` code, and the chip carries that tint across the home screen, the archive, the editor and the filter row.
+- **An optional description per label**: long-press a label chip to read it, so a label like "Work" can explain itself without a note of its own.
+- **One place to manage them**: the label dialog now lists every label with its colour, and lets you add, edit or delete in the same sheet.
+
+### Fixes
+- **No more duplicate notes**: the editor now remembers which note it is editing across a split-screen resize or a restart, so it updates that note instead of saving a new untitled copy on every pause.
+- **Custom sort order survives a sort change**: switching sort mode no longer drops a drag-and-drop order that was waiting to be written.
+
+### Localisation
+- **Store listing and strings brought up to date** for Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Spanish, Tamil, Telugu and Urdu.
+
+### Under the hood
+- Removed two Gradle modules that contained no code, and refreshed the dependency and action versions.
+
 ## v1.1.1 (versionCode 35)
 
 ### Encrypted backups

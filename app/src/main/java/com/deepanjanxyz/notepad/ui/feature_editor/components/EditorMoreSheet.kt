@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +56,7 @@ internal fun EditorMoreSheet(
     onMakeCopy: () -> Unit,
     onSend: () -> Unit,
     onExportPdf: () -> Unit,
+    onExportMarkdown: () -> Unit,
     onOpenLabels: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -69,6 +73,7 @@ internal fun EditorMoreSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
                 .testTag("editor_overflow_menu")
@@ -137,6 +142,15 @@ internal fun EditorMoreSheet(
                 onClick = {
                     onDismiss()
                     onExportPdf()
+                }
+            )
+            MoreSheetRow(
+                icon = Icons.Outlined.FileDownload,
+                label = stringResource(R.string.home_export_markdown),
+                testTag = "export_markdown_button",
+                onClick = {
+                    onDismiss()
+                    onExportMarkdown()
                 }
             )
             MoreSheetRow(

@@ -4,6 +4,7 @@ import com.deepanjanxyz.notepad.data.local.dao.LabelDao
 import com.deepanjanxyz.notepad.data.local.dao.NoteDao
 import com.deepanjanxyz.notepad.data.local.entity.LabelEntity
 import com.deepanjanxyz.notepad.data.local.entity.NoteEntity
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.repository.NoteRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -168,24 +169,62 @@ class NoteRepositoryImpl(
         labels.map(LabelEntity::name)
     }
 
-    override suspend fun insertLabel(name: String) = withContext(ioDispatcher) {
-        val trimmed = name.replace("#", "").replace(",", "").trim().take(30).trim()
+    override fun getLabelDetails(): Flow<List<Label>> = labelDao.getAllLabels().map { labels ->
+        labels.map(LabelEntity::toDomain)
+    }
+
+    override suspend fun insertLabel(name: String) = insertLabel(name, color = null, description = null)
+
+    override suspend fun insertLabel(name: String, color: Long?, description: String?) = withContext(ioDispatcher) {
+        val trimmed = Label.sanitizeName(name)
+        val cleanDesc = Label.sanitizeDescription(description)
         if (trimmed.isNotEmpty()) {
             val existing = labelDao.getLabelByName(trimmed)
             if (existing == null) {
-                labelDao.insertLabel(LabelEntity(name = trimmed))
+                labelDao.insertLabel(
+                    LabelEntity(name = trimmed, color = color, description = cleanDesc)
+                )
             }
         }
         Unit
     }
 
     override suspend fun renameLabel(oldName: String, newName: String) = withContext(ioDispatcher) {
-        val cleanNew = newName.replace("#", "").trim().take(30).trim()
+        val cleanNew = Label.sanitizeName(newName)
         if (cleanNew.isNotEmpty() && !cleanNew.equals(oldName, ignoreCase = true)) {
             labelDao.renameLabel(oldName, cleanNew)
             // Labels are denormalized into each note, so the note rows are kept
             // in sync inside a single database transaction rather than one write
             // per note.
+            noteDao.renameTag(oldName, cleanNew)
+        }
+        Unit
+    }
+
+    override suspend fun updateLabel(
+        oldName: String,
+        newName: String,
+        color: Long?,
+        description: String?
+    ) = withContext(ioDispatcher) {
+        val cleanNew = if (newName == oldName) oldName else Label.sanitizeName(newName)
+        if (cleanNew.isEmpty()) return@withContext
+        val cleanDesc = Label.sanitizeDescription(description)
+        val existing = labelDao.getLabelByName(oldName)
+        if (existing != null) {
+            labelDao.updateLabel(
+                existing.copy(
+                    name = cleanNew,
+                    color = color,
+                    description = cleanDesc
+                )
+            )
+        } else {
+            labelDao.insertLabel(
+                LabelEntity(name = cleanNew, color = color, description = cleanDesc)
+            )
+        }
+        if (cleanNew != oldName) {
             noteDao.renameTag(oldName, cleanNew)
         }
         Unit

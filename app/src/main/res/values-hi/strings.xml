@@ -68,6 +68,9 @@
     <string name="theme_system">सिस्टम</string>
     <string name="theme_light">हल्का</string>
     <string name="theme_dark">गहरा</string>
+    <string name="labels_appearance_setting">लेबल के रंग और विवरण</string>
+    <string name="labels_appearance_desc">लेबल के रंग, विवरण और देर तक दबाने पर जानकारी दिखाएँ।</string>
+    <string name="labels_show_description">लेबल का विवरण दिखाएँ</string>
     <string name="backup_restore">बैकअप और पुनर्स्थापना</string>
     <string name="backup_restore_desc">बैकअप से अपने नोट सुरक्षित रखें और कभी भी वापस पाएँ।</string>
     <string name="backup_location_desc">बैकअप %1$s में सहेजे जाते हैं और ऐप का डेटा मिटाने पर भी वहीं रहते हैं, ताकि आप बाद में नोट वापस पा सकें।</string>
@@ -230,4 +233,14 @@
     <string name="bulk_labels_sheet_title">%1$d नोट्स के लेबल</string>
     <string name="settings_backup_access_lost">बैकअप फ़ोल्डर की अनुमति खो गई है। बैकअप जारी रखने के लिए Downloads में %1$s फ़ोल्डर की अनुमति दें।</string>
     <string name="settings_backup_access_lost_dialog">बैकअप फ़ोल्डर की अनुमति खो गई है या हटा दी गई है। नोट्स बैकअप और पुनर्स्थापित करना जारी रखने के लिए Downloads में %1$s फ़ोल्डर की अनुमति दें।</string>
+    <string name="labels_edit_action">संपादित करें</string>
+    <string name="labels_new_title">नया लेबल</string>
+    <string name="labels_description_optional">विवरण (वैकल्पिक)</string>
+    <string name="labels_color">रंग</string>
+    <string name="labels_hex_code">हेक्स कोड</string>
+    <string name="labels_hex_hint">#RRGGBB</string>
+    <string name="labels_color_none">कोई रंग नहीं</string>
+    <string name="storage_permission_export">निर्यात के लिए स्टोरेज अनुमति चाहिए</string>
+    <string name="storage_permission_export_pdf">Downloads में PDF निर्यात करने के लिए स्टोरेज अनुमति चाहिए</string>
+    <string name="storage_permission_backup">Downloads में बैकअप लेने के लिए स्टोरेज अनुमति चाहिए</string>
 </resources>

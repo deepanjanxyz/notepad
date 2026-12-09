@@ -8,6 +8,7 @@ import com.deepanjanxyz.notepad.backup.DownloadsBackup
 import com.deepanjanxyz.notepad.backup.buildBackupJson
 import com.deepanjanxyz.notepad.backup.isBackupWorthy
 import com.deepanjanxyz.notepad.backup.parseBackupJson
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,15 +36,17 @@ private const val AUTO_SAVE_DELAY_MS = 600L
  * Writes the JSON backup to Downloads, on the manual action and on every change
  * while automatic backup is on, and keeps the outcome the screen reports.
  *
- * The file work lives here so the view model only hands over the notes and the
- * place to put them back.
+ * The file work lives here so the view model only hands over backup data and
+ * the place to put it back.
  */
 class BackupWriter(
     private val context: Application,
     private val scope: CoroutineScope,
     private val backupNotes: StateFlow<List<Note>>,
+    private val backupLabels: StateFlow<List<Label>>,
     private val currentNotes: suspend () -> List<Note>,
-    private val importNotes: suspend (List<Note>) -> Unit
+    private val currentLabels: suspend () -> List<Label>,
+    private val importBackup: suspend (List<Note>, List<Label>) -> Unit
 ) {
 
     private val _status = MutableStateFlow<AutoBackupStatus?>(null)
@@ -72,6 +75,14 @@ class BackupWriter(
             // Somewhere to write even when there is nothing to write yet.
             withContext(Dispatchers.IO) { DownloadsBackup.ensureFolder(context) }
             writeAutoBackup()
+            launch {
+                backupLabels
+                    .dropWhile { it.isEmpty() }
+                    .collectLatest {
+                        delay(AUTO_SAVE_DELAY_MS)
+                        writeAutoBackup()
+                    }
+            }
             backupNotes
                 // Only the empty value from before the database loads is skipped: a
                 // change replayed while the first write runs is written too.
@@ -120,15 +131,21 @@ class BackupWriter(
             }
             BackupFolder.finishAdoption(context)
         }
-        // An empty backup is never written: the last one holding notes is kept.
         val notes = currentNotes().filter { it.isBackupWorthy() }
-        if (notes.isEmpty()) {
-            Log.d(TAG, "Skipped the backup: there are no notes to store")
+        val labels = currentLabels()
+        if (notes.isEmpty() && labels.isEmpty()) {
+            Log.d(TAG, "Skipped the backup: there are no notes or labels to store")
+            return
+        }
+        // A labels-only backup must not replace one that still holds notes, but it is
+        // written when the folder has no such file, so labels can be restored alone.
+        if (notes.isEmpty() && existingBackupHoldsNotes(name)) {
+            Log.d(TAG, "Skipped the backup: the existing backup still holds notes")
             return
         }
         runCatching {
             withContext(Dispatchers.IO) {
-                DownloadsBackup.write(context, buildBackupJson(notes), name)
+                DownloadsBackup.write(context, buildBackupJson(notes, labels), name)
             }
         }.onSuccess {
             _status.value = AutoBackupStatus(
@@ -160,13 +177,35 @@ class BackupWriter(
         return when (val parsed = text?.let(::parseBackupJson)) {
             null -> false
             is BackupParseResult.Success -> {
-                importNotes(parsed.notes)
+                importBackup(parsed.notes, parsed.labels)
                 false
             }
             is BackupParseResult.Failure -> {
                 Log.w(TAG, "The backup already in the folder was not read: ${parsed.reason}")
                 true
             }
+        }
+    }
+
+    /**
+     * True when an existing backup carries notes that the write or its cleanup could drop.
+     * A file that cannot be read counts as true: keeping it beats risking its notes.
+     */
+    private suspend fun existingBackupHoldsNotes(name: String): Boolean {
+        val outcome = runCatching {
+            withContext(Dispatchers.IO) {
+                DownloadsBackup.readForPreservation(context, name).any { text ->
+                    when (val parsed = parseBackupJson(text)) {
+                        is BackupParseResult.Success -> parsed.notes.isNotEmpty()
+                        is BackupParseResult.Failure -> true
+                    }
+                }
+            }
+        }
+        return outcome.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Could not read the existing backup", error)
+            true
         }
     }
 }

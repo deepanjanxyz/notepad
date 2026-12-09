@@ -1,0 +1,8 @@
+Label colours, label descriptions & a duplicate-note fix
+
+- Give a label a colour from presets, the colour pad or a hex code; the chip keeps that tint everywhere.
+- Add an optional description to a label and read it by long-pressing the chip.
+- Fixed: notes no longer duplicate themselves after a pause or a split-screen resize.
+- Fresh translations for thirteen languages.
+
+Full notes: https://github.com/deepanjanxyz/notepad/blob/main/changelog.md

@@ -38,9 +38,9 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6.0.0
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install detector
         run: pip install --disable-pip-version-check pyyaml lingua-language-detector
@@ -67,9 +67,9 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6.0.0
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install dependencies
         run: |
@@ -78,7 +78,7 @@ jobs:
           pip install --disable-pip-version-check "transformers>=4.44,<5" "optimum[onnxruntime]>=1.24" "torch>=2.4" "IndicTransToolkit>=1.0"
 
       - name: Restore model cache
-        uses: actions/cache@v4.2.0
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/huggingface
           key: i18n-models-v1

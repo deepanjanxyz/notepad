@@ -1,5 +1,6 @@
 package com.deepanjanxyz.notepad.backup
 
+import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,13 +18,30 @@ fun Note.isBackupWorthy(): Boolean = title.isNotBlank() || content.isNotBlank()
  * 1 - the original format (title, content, date, colour, flags, tags, reminder).
  * 2 - adds the createdAt/updatedAt timestamps, so a restore keeps the original
  *     ordering as well as the original creation date.
+ * 3 - adds label names, colours, and descriptions.
  *
  * The parser accepts every version up to this one, so a backup taken with an
  * older build still restores.
  */
-private const val BACKUP_VERSION = 2
+private const val KEY_NAME = "name"
+private const val KEY_COLOR = "color"
+private const val KEY_DESCRIPTION = "description"
+
+const val BACKUP_VERSION = 3
+private const val LABELS_BACKUP_VERSION = 3
+private const val MAX_BACKUP_TAG_LENGTH = 30
 
 private const val APP_NAME = "Elite Memo Pro"
+
+private sealed interface LabelsParseResult {
+    data class Success(val labels: List<Label>) : LabelsParseResult
+    data class Failure(val reason: String) : LabelsParseResult
+}
+
+private sealed interface LabelParseResult {
+    data class Success(val label: Label) : LabelParseResult
+    data class Failure(val reason: String) : LabelParseResult
+}
 
 /**
  * Outcome of reading a backup document.
@@ -34,7 +52,7 @@ private const val APP_NAME = "Elite Memo Pro"
  * get their notes back.
  */
 sealed interface BackupParseResult {
-    data class Success(val notes: List<Note>) : BackupParseResult
+    data class Success(val notes: List<Note>, val labels: List<Label> = emptyList()) : BackupParseResult
     data class Failure(val reason: String) : BackupParseResult
 }
 
@@ -46,11 +64,9 @@ sealed interface BackupParseResult {
  * never padded with empty entries, and an empty document is returned when there
  * is nothing to store at all, which the writer treats as "write nothing".
  */
-fun buildBackupJson(notes: List<Note>): String {
+fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): String {
     val worthBackingUp = notes.filter { it.isBackupWorthy() }
-    // With nothing to store, return an empty document so callers can tell the
-    // difference and avoid writing an empty file.
-    if (worthBackingUp.isEmpty()) return ""
+    if (worthBackingUp.isEmpty() && labels.isEmpty()) return ""
     val array = JSONArray()
     worthBackingUp.forEach { note ->
         val obj = JSONObject()
@@ -72,6 +88,16 @@ fun buildBackupJson(notes: List<Note>): String {
     root.put("app", APP_NAME)
     root.put("version", BACKUP_VERSION)
     root.put("notes", array)
+    val labelArray = JSONArray()
+    labels.forEach { label ->
+        labelArray.put(
+            JSONObject()
+                .put(KEY_NAME, label.name)
+                .put(KEY_COLOR, label.color ?: JSONObject.NULL)
+                .put(KEY_DESCRIPTION, label.description ?: JSONObject.NULL)
+        )
+    }
+    root.put("labels", labelArray)
     return root.toString(2)
 }
 
@@ -112,38 +138,89 @@ fun parseBackupJson(text: String): BackupParseResult {
     val array = root.optJSONArray("notes")
         ?: return BackupParseResult.Failure("That backup has no notes section")
 
-    val result = mutableListOf<Note>()
-    for (i in 0 until array.length()) {
-        val obj = array.optJSONObject(i) ?: continue
-        val tagArray = obj.optJSONArray("tags")
-        val tags = if (tagArray == null) {
-            emptyList()
-        } else {
-            (0 until tagArray.length())
-                .map { index -> tagArray.optString(index) }
-                // The name is trimmed and stripped of its # before the cap, the
-                // order every other label goes through, so a long tag is not cut
-                // into a different label and a blank one is dropped.
-                .map { it.replace("#", "").trim().take(30).trim() }
-                .filter { it.isNotBlank() }
-        }
-        result.add(
-            Note(
-                title = obj.optString("title"),
-                content = obj.optString("content"),
-                date = obj.optString("date"),
-                colorIndex = obj.optInt("colorIndex"),
-                isPinned = obj.optBoolean("isPinned"),
-                inArchive = obj.optBoolean("inArchive"),
-                tags = tags,
-                reminderTime = if (obj.isNull("reminderTime")) null else obj.optLong("reminderTime"),
-                createdAt = obj.optLong("createdAt"),
-                updatedAt = obj.optLong("updatedAt")
-            )
-        )
+    val labels = when (val parsed = parseBackupLabels(root, version)) {
+        is LabelsParseResult.Success -> parsed.labels
+        is LabelsParseResult.Failure -> return BackupParseResult.Failure(parsed.reason)
     }
-    if (result.isEmpty()) {
+
+    val result = parseBackupNotes(array)
+    if (result.isEmpty() && labels.isEmpty()) {
         return BackupParseResult.Failure("That backup contains no notes")
     }
-    return BackupParseResult.Success(result)
+    return BackupParseResult.Success(result, labels)
+}
+
+@Suppress("ReturnCount") // Fail without dropping any label metadata.
+private fun parseBackupLabels(root: JSONObject, version: Int): LabelsParseResult {
+    val labelArray = root.optJSONArray("labels")
+    if (labelArray == null && (root.has("labels") || version >= LABELS_BACKUP_VERSION)) {
+        return LabelsParseResult.Failure("That backup has an invalid labels section")
+    }
+    val labels = mutableListOf<Label>()
+    if (labelArray == null) return LabelsParseResult.Success(labels)
+
+    for (i in 0 until labelArray.length()) {
+        when (val parsed = parseBackupLabel(labelArray.optJSONObject(i), labels)) {
+            is LabelParseResult.Success -> labels.add(parsed.label)
+            is LabelParseResult.Failure -> return LabelsParseResult.Failure(parsed.reason)
+        }
+    }
+    return LabelsParseResult.Success(labels)
+}
+
+@Suppress("ReturnCount") // Report invalid fields rather than silently accepting a partial label.
+private fun parseBackupLabel(obj: JSONObject?, existing: List<Label>): LabelParseResult {
+    if (obj == null) return LabelParseResult.Failure("That backup contains invalid label data")
+    val rawName = obj.optString("name", "")
+    val name = rawName
+    if (name.isBlank() || name != name.trim() || name.length > Label.MAX_NAME_LENGTH) {
+        return LabelParseResult.Failure("That backup contains an invalid label name")
+    }
+    if (existing.any { it.name.equals(name, ignoreCase = true) }) {
+        return LabelParseResult.Failure("That backup contains duplicate labels")
+    }
+    val color = when (val rawColor = obj.opt("color")) {
+        null, JSONObject.NULL -> null
+        is Number -> rawColor.toLong()
+        else -> return LabelParseResult.Failure("That backup contains an invalid label color")
+    }
+    val description = when (val rawDescription = obj.opt("description")) {
+        null, JSONObject.NULL -> null
+        is String -> rawDescription
+        else -> return LabelParseResult.Failure("That backup contains an invalid label description")
+    }
+    if (description != null && description.length > Label.MAX_DESCRIPTION_LENGTH) {
+        return LabelParseResult.Failure("That backup contains an oversized label description")
+    }
+    return LabelParseResult.Success(
+        Label(name = name, color = color, description = Label.sanitizeDescription(description))
+    )
+}
+
+private fun parseBackupNotes(array: JSONArray): List<Note> =
+    (0 until array.length()).mapNotNull { index ->
+        array.optJSONObject(index)?.let(::parseBackupNote)
+    }
+
+private fun parseBackupNote(obj: JSONObject): Note =
+    Note(
+        title = obj.optString("title"),
+        content = obj.optString("content"),
+        date = obj.optString("date"),
+        colorIndex = obj.optInt("colorIndex"),
+        isPinned = obj.optBoolean("isPinned"),
+        inArchive = obj.optBoolean("inArchive"),
+        tags = parseBackupTags(obj),
+        reminderTime = if (obj.isNull("reminderTime")) null else obj.optLong("reminderTime"),
+        createdAt = obj.optLong("createdAt"),
+        updatedAt = obj.optLong("updatedAt")
+    )
+
+private fun parseBackupTags(obj: JSONObject): List<String> {
+    val tagArray = obj.optJSONArray("tags") ?: return emptyList()
+    // Keep the existing normalization order so long tags are not truncated into another label.
+    return (0 until tagArray.length())
+        .map { index -> tagArray.optString(index) }
+        .map { it.replace("#", "").trim().take(MAX_BACKUP_TAG_LENGTH).trim() }
+        .filter { it.isNotBlank() }
 }

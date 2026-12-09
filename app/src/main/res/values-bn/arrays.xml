@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string-array name="theme_entries">
+        <item>আলো</item>
+        <item>অন্ধকার</item>
+        <item>সিস্টেম ডিফল্ট</item>
+    </string-array>
+    <string-array name="font_size_entries">
+        <item>ছোট</item>
+        <item>মাঝারি</item>
+        <item>বড়</item>
+    </string-array>
+</resources>

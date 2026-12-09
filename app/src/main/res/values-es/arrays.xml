@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string-array name="theme_entries">
+        <item>Luz</item>
+        <item>Oscuro</item>
+        <item>Valor predeterminado del sistema</item>
+    </string-array>
+    <string-array name="font_size_entries">
+        <item>Pequeño</item>
+        <item>Mediano</item>
+        <item>Grande</item>
+    </string-array>
+</resources>

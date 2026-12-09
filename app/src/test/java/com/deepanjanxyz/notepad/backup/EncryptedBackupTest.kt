@@ -1,5 +1,7 @@
 package com.deepanjanxyz.notepad.backup
 
+import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.domain.model.Note
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
@@ -24,6 +26,19 @@ class EncryptedBackupTest {
 
         assertTrue(result is EncryptedBackup.ReadResult.Success)
         assertTrue((result as EncryptedBackup.ReadResult.Success).json == payload)
+    }
+
+    @Test
+    fun anEncryptedBackupRestoresLabelAppearanceAndDescription() {
+        val label = Label(name = "Work", color = 0xFF336699L, description = "Projects")
+        val plaintext = buildBackupJson(listOf(Note(title = "Task", tags = listOf("Work"))), listOf(label))
+
+        val decrypted = EncryptedBackup.decrypt(EncryptedBackup.encrypt(plaintext, "1234"), "1234")
+
+        assertTrue(decrypted is EncryptedBackup.ReadResult.Success)
+        val parsed = parseBackupJson((decrypted as EncryptedBackup.ReadResult.Success).json)
+        assertTrue(parsed is BackupParseResult.Success)
+        assertTrue((parsed as BackupParseResult.Success).labels.contains(label))
     }
 
     @Test

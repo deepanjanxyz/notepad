@@ -136,6 +136,24 @@ fun EliteMemoApiScreen(
                 }
             }
 
+            if (!state.connected) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = viewModel::refresh,
+                    enabled = !state.loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.elite_memo_api_connect))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.elite_memo_api_locked_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                return@Column
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
 
             Card(

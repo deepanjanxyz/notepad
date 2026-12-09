@@ -262,4 +262,6 @@
     <string name="elite_memo_api_web_stop">साझा करना बंद करें</string>
     <string name="elite_memo_api_web_url">अपने कंप्यूटर पर %1$s खोलें</string>
     <string name="elite_memo_api_web_hint">ब्राउज़र इस्तेमाल करते समय एलीट मेमो प्रो खुला रखें।</string>
+    <string name="elite_memo_api_connect">कनेक्ट करें</string>
+    <string name="elite_memo_api_locked_hint">साथी ऐप जुड़ने के बाद ही उन्नत सुविधाएँ दिखती हैं।</string>
 </resources>

@@ -149,6 +149,13 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val versionName = getAppVersionName(context)
+    // The companion row only exists when the companion app is actually installed; without it
+    // the settings screen stays exactly as it was.
+    val companionInstalled = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(COMPANION_PACKAGE, 0)
+        }.isSuccess
+    }
 
     var showLanguageDialog by remember { mutableStateOf(false) }
     var selectedLanguage by remember {
@@ -1133,12 +1140,14 @@ fun SettingsScreen(
                         testTag = "github_issue_row",
                         url = "https://github.com/deepanjanxyz/notepad/issues"
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SettingsActionRow(
-                        label = stringResource(R.string.elite_memo_api_title),
-                        testTag = "elite_memo_api_row",
-                        onClick = onOpenEliteMemoApi
-                    )
+                    if (companionInstalled) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SettingsActionRow(
+                            label = stringResource(R.string.elite_memo_api_title),
+                            testTag = "elite_memo_api_row",
+                            onClick = onOpenEliteMemoApi
+                        )
+                    }
                 }
             }
         }
@@ -1428,3 +1437,5 @@ private fun SettingsActionRow(label: String, testTag: String, onClick: () -> Uni
         )
     }
 }
+
+private const val COMPANION_PACKAGE = "com.deepanjanxyz.notepad.core"

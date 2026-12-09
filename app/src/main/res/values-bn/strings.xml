@@ -262,4 +262,6 @@
     <string name="elite_memo_api_web_stop">শেয়ারিং বন্ধ করুন</string>
     <string name="elite_memo_api_web_url">আপনার কম্পিউটারে %1$s খুলুন</string>
     <string name="elite_memo_api_web_hint">ব্রাউজার ব্যবহারের সময় এলিট মেমো প্রো খোলা রাখুন।</string>
+    <string name="elite_memo_api_connect">সংযুক্ত করুন</string>
+    <string name="elite_memo_api_locked_hint">কম্প্যানিয়ন অ্যাপ সংযুক্ত হলেই উন্নত ফিচারগুলো দেখা যাবে।</string>
 </resources>

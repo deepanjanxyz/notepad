@@ -348,4 +348,6 @@
     <string name="elite_memo_api_web_stop">Dejar de compartir</string>
     <string name="elite_memo_api_web_url">Abre %1$s en tu ordenador</string>
     <string name="elite_memo_api_web_hint">Mantén Elite Memo Pro abierta mientras usas el navegador.</string>
+    <string name="elite_memo_api_connect">Conectar</string>
+    <string name="elite_memo_api_locked_hint">Las funciones avanzadas aparecen cuando la app complementaria está conectada.</string>
 </resources>

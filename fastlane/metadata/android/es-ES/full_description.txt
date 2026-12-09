@@ -38,7 +38,7 @@ TUS NOTAS, TU CONTROL
 - Compartir notas individuales como texto sin formato
 - Proteja la aplicación con autenticación biométrica opcional o de credenciales de dispositivo
 - Elija el tema claro, oscuro o sistema
-- Utilice la aplicación en Inglés, bengalí o hindi
+- Utilice la aplicación en inglés, bengalí o hindi
 
 PRIVACIDAD DESDE EL DISEÑO
 

@@ -43,7 +43,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.15'
+          python-version: '3.14'
 
       - name: Install dependencies
         run: |
@@ -147,7 +147,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.15'
+          python-version: '3.14'
 
       - name: Install dependencies
         run: |

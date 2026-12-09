@@ -209,12 +209,20 @@ class EliteMemoApiBridge(context: Context) {
         val bridge = service
         val session = sessionId
         if (bridge != null && session != null) {
-            runCatching { bridge.disconnect(session) }
+            try {
+                bridge.disconnect(session)
+            } catch (exception: RemoteException) {
+                // The companion already dropped the session.
+            }
         }
         sessionId = null
         service = null
         if (bound) {
-            runCatching { appContext.unbindService(connection) }
+            try {
+                appContext.unbindService(connection)
+            } catch (exception: IllegalArgumentException) {
+                // Already unbound.
+            }
             bound = false
         }
     }

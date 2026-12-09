@@ -240,4 +240,7 @@
     <string name="labels_hex_code">हेक्स कोड</string>
     <string name="labels_hex_hint">#RRGGBB</string>
     <string name="labels_color_none">कोई रंग नहीं</string>
+    <string name="storage_permission_export">निर्यात के लिए स्टोरेज अनुमति चाहिए</string>
+    <string name="storage_permission_export_pdf">Downloads में PDF निर्यात करने के लिए स्टोरेज अनुमति चाहिए</string>
+    <string name="storage_permission_backup">Downloads में बैकअप लेने के लिए स्टोरेज अनुमति चाहिए</string>
 </resources>

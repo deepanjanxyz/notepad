@@ -131,11 +131,12 @@ class BackupWriter(
             }
             BackupFolder.finishAdoption(context)
         }
-        // An empty backup is never written: the last one holding data is kept.
+        // A backup without notes never replaces one that holds them: labels are written
+        // alongside notes, so a labels-only file would throw the note data away.
         val notes = currentNotes().filter { it.isBackupWorthy() }
         val labels = currentLabels()
-        if (notes.isEmpty() && labels.isEmpty()) {
-            Log.d(TAG, "Skipped the backup: there are no notes or labels to store")
+        if (notes.isEmpty()) {
+            Log.d(TAG, "Skipped the backup: there are no notes to store")
             return
         }
         runCatching {

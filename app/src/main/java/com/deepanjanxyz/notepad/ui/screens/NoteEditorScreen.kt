@@ -761,6 +761,8 @@ fun NoteEditorScreen(
         }
     }
 
+    val pdfPermissionMessage = stringResource(R.string.storage_permission_export_pdf)
+
     val pdfPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -768,7 +770,7 @@ fun NoteEditorScreen(
             runPdfExport()
         } else {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Storage permission is needed to export PDF to Downloads")
+                snackbarHostState.showSnackbar(pdfPermissionMessage)
             }
         }
     }
@@ -803,6 +805,8 @@ fun NoteEditorScreen(
         }
     }
 
+    val markdownPermissionMessage = stringResource(R.string.storage_permission_export)
+
     val markdownPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -810,7 +814,7 @@ fun NoteEditorScreen(
             runMarkdownExport()
         } else {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Storage permission is needed to export")
+                snackbarHostState.showSnackbar(markdownPermissionMessage)
             }
         }
     }

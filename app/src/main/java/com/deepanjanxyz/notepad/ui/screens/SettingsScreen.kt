@@ -314,6 +314,8 @@ fun SettingsScreen(
         }
     }
 
+    val storagePermissionMessage = stringResource(R.string.storage_permission_backup)
+
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -321,7 +323,7 @@ fun SettingsScreen(
             if (granted) {
                 onAutoBackupChange(true)
             } else {
-                snackbarHostState.showSnackbar("Storage permission is needed to back up to Downloads")
+                snackbarHostState.showSnackbar(storagePermissionMessage)
             }
         }
     }
@@ -335,7 +337,7 @@ fun SettingsScreen(
             action?.invoke()
         } else {
             scope.launch {
-                snackbarHostState.showSnackbar("Storage permission is needed to back up to Downloads")
+                snackbarHostState.showSnackbar(storagePermissionMessage)
             }
         }
     }

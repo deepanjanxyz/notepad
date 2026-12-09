@@ -122,6 +122,8 @@ fun ArchiveScreen(
         stringResource(R.string.archive_note_trashed_count, selectedNoteIds.size)
     }
 
+    val storagePermissionMessage = stringResource(R.string.storage_permission_export)
+
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -131,7 +133,7 @@ fun ArchiveScreen(
             pending()
         } else {
             scope.launch {
-                snackbarHostState.showSnackbar("Storage permission is needed to export")
+                snackbarHostState.showSnackbar(storagePermissionMessage)
             }
         }
     }

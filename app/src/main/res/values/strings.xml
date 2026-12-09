@@ -236,4 +236,7 @@
     <string name="bulk_labels_sheet_title">LABELS FOR %1$d NOTES</string>
     <string name="settings_backup_access_lost">Access to the backup folder was lost. Allow access to the %1$s folder in Downloads to continue backing up.</string>
     <string name="settings_backup_access_lost_dialog">Access to the backup folder was lost or revoked. Allow access to the %1$s folder in Downloads to continue backing up and restoring notes.</string>
+    <string name="storage_permission_export">Storage permission is needed to export</string>
+    <string name="storage_permission_export_pdf">Storage permission is needed to export PDF to Downloads</string>
+    <string name="storage_permission_backup">Storage permission is needed to back up to Downloads</string>
 </resources>

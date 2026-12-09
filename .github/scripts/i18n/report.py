@@ -62,6 +62,7 @@ def summary_line(report: dict) -> str:
     with_ui = sum(
         1 for lang in report["languages"].values()
         if lang["surfaces"].get("strings", {}).get("applicable")
+        and lang["surfaces"].get("strings", {}).get("present", 0) > 0
     )
     return (
         f"**{t['complete']}/{t['languages']} languages complete** "

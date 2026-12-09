@@ -131,12 +131,16 @@ class BackupWriter(
             }
             BackupFolder.finishAdoption(context)
         }
-        // A backup without notes never replaces one that holds them: labels are written
-        // alongside notes, so a labels-only file would throw the note data away.
         val notes = currentNotes().filter { it.isBackupWorthy() }
         val labels = currentLabels()
-        if (notes.isEmpty()) {
-            Log.d(TAG, "Skipped the backup: there are no notes to store")
+        if (notes.isEmpty() && labels.isEmpty()) {
+            Log.d(TAG, "Skipped the backup: there are no notes or labels to store")
+            return
+        }
+        // A labels-only backup must not replace one that still holds notes, but it is
+        // written when the folder has no such file, so labels can be restored alone.
+        if (notes.isEmpty() && existingBackupHoldsNotes()) {
+            Log.d(TAG, "Skipped the backup: the existing backup still holds notes")
             return
         }
         runCatching {
@@ -180,6 +184,24 @@ class BackupWriter(
                 Log.w(TAG, "The backup already in the folder was not read: ${parsed.reason}")
                 true
             }
+        }
+    }
+
+    /**
+     * True when the backup already in the folder carries notes this write would drop.
+     * A file that cannot be read counts as true: keeping it beats risking its notes.
+     */
+    private suspend fun existingBackupHoldsNotes(): Boolean {
+        val text = runCatching {
+            withContext(Dispatchers.IO) { DownloadsBackup.readForAdoption(context) }
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Could not read the existing backup", error)
+            return true
+        } ?: return false
+        return when (val parsed = parseBackupJson(text)) {
+            is BackupParseResult.Success -> parsed.notes.isNotEmpty()
+            is BackupParseResult.Failure -> true
         }
     }
 }

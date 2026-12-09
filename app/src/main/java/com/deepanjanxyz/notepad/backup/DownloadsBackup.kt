@@ -446,13 +446,25 @@ object DownloadsBackup {
     /** Reads the existing backup during adoption. Only a successful lookup may report it absent. */
     internal fun readForAdoption(context: Context): String? = readGrantedBackup(context, FILE_NAME)
 
-    /** Reads the write target for preservation, distinguishing a missing backup from a read failure. */
-    internal fun readForPreservation(context: Context, name: String): String? = when {
-        BackupFolder.hasAccess(context) -> readGrantedBackup(context, name)
+    /**
+     * Reads the write target and copies that cleanup can remove. Check all of the app's
+     * copies: replacing the primary file can also make a currently retained copy surplus.
+     * A failed listing or read must stop the write.
+     */
+    internal fun readForPreservation(context: Context, name: String): Sequence<String> = when {
+        BackupFolder.hasAccess(context) -> BackupFolder.childrenOrThrow(context).asSequence()
+            .filter { isPreservationCandidate(it.name, name) }
+            .map { readBackupOrThrow(context.contentResolver, it.uri) }
         BackupFolder.isPermissionLost(context) -> throw IOException("Could not reach the backup folder")
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> readMediaStoreBackup(context, name)
-        else -> readLegacyBackup(name)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> readMediaStoreBackupsForPreservation(context, name)
+        else -> legacyFilesForPreservation().asSequence()
+            .filter { isPreservationCandidate(it.name, name) }
+            .map { it.readText() }
     }
+
+    private fun isPreservationCandidate(found: String, name: String): Boolean =
+        BackupFileNames.isCopyOf(name, found) ||
+            (found != FILE_NAME && BackupFileNames.isOurBackupName(found))
 
     private fun readGrantedBackup(context: Context, name: String): String? {
         val children = BackupFolder.childrenOrThrow(context)
@@ -461,7 +473,7 @@ object DownloadsBackup {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun readMediaStoreBackup(context: Context, name: String): String? {
+    private fun readMediaStoreBackupsForPreservation(context: Context, name: String): Sequence<String> {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val cursor = resolver.query(
@@ -469,36 +481,32 @@ object DownloadsBackup {
             arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
             "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
             arrayOf("$RELATIVE_DIR/"),
-            "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            null
         ) ?: throw IOException("Could not list the backup folder")
-        val id = cursor.use {
-            var newestCopy: Long? = null
+        val ids = mutableListOf<Long>()
+        cursor.use {
             while (cursor.moveToNext()) {
                 val found = cursor.getString(1) ?: continue
-                if (found == name) return@use cursor.getLong(0)
-                if (newestCopy == null && BackupFileNames.isNumberedCopy(found, name)) {
-                    newestCopy = cursor.getLong(0)
-                }
+                if (isPreservationCandidate(found, name)) ids += cursor.getLong(0)
             }
-            newestCopy
         }
-        return id?.let { readBackupOrThrow(resolver, ContentUris.withAppendedId(collection, it)) }
+        return ids.asSequence().map { readBackupOrThrow(resolver, ContentUris.withAppendedId(collection, it)) }
     }
 
     private fun readBackupOrThrow(resolver: ContentResolver, uri: Uri): String =
         resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
             ?: throw IOException("Could not open the existing backup")
 
-    private fun readLegacyBackup(name: String): String? {
-        val file = legacyFile(name)
-        val exists = try {
-            Os.stat(file.path)
-            true
+    private fun legacyFilesForPreservation(): Array<File> {
+        val directory = legacyDir()
+        directory.listFiles()?.let { return it }
+        try {
+            Os.stat(directory.path)
         } catch (error: ErrnoException) {
-            if (error.errno != OsConstants.ENOENT) throw error
-            false
+            if (error.errno == OsConstants.ENOENT) return emptyArray()
+            throw error
         }
-        return if (exists) file.readText() else null
+        throw IOException("Could not list the backup folder")
     }
 
     /** True when [name] is a file this app keeps in the folder. */

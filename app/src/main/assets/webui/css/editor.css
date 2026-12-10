@@ -1,0 +1,50 @@
+.note {
+  max-width: 74ch;
+  margin: 0 auto;
+  padding: var(--space5) var(--space5) var(--space6);
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space3);
+}
+
+.note-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  font: 600 var(--step4)/1.25 var(--font-read);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius1);
+}
+
+.note-title:hover { border-color: var(--rule); }
+.note-title:focus { background: var(--surface); border-color: var(--rule); }
+
+.note-actions { display: flex; gap: var(--space1); flex: 0 0 auto; }
+
+.note-meta {
+  margin: var(--space2) 0 var(--space5);
+  padding-left: 6px;
+  font-size: var(--step0);
+  color: var(--ink-faint);
+}
+
+.note-body {
+  margin: 0;
+  padding-left: 6px;
+  font: var(--step3)/1.7 var(--font-read);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+@media (max-width: 820px) {
+  .note { padding: var(--space4) var(--space4) var(--space6); }
+  .note-title { font-size: var(--step3); }
+  .note-body { font-size: var(--step2); }
+}

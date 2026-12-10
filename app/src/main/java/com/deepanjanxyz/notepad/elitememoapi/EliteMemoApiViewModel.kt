@@ -203,5 +203,14 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 private const val WEB_CAPABILITY = "web.ui"
 
 private val WEB_ASSET_FILES = listOf(
-    "index.html"
+    "index.html",
+    "css/tokens.css",
+    "css/layout.css",
+    "css/components.css",
+    "css/editor.css",
+    "js/api.js",
+    "js/state.js",
+    "js/editor.js",
+    "js/ui.js",
+    "js/main.js"
 )

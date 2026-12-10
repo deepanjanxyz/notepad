@@ -172,7 +172,15 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             val bytes = runCatching {
                 assets.open("webui/$path").use { it.readBytes() }
             }.getOrNull() ?: return@forEach
-            bundle.put(path, String(bytes, Charsets.UTF_8))
+            // The WebAssembly module is binary, so it travels base64 encoded.
+            if (path.endsWith(".wasm")) {
+                bundle.put(
+                    "$path.b64",
+                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                )
+            } else {
+                bundle.put(path, String(bytes, Charsets.UTF_8))
+            }
         }
         return bundle.toString()
     }
@@ -231,6 +239,7 @@ private val WEB_ASSET_FILES = listOf(
     "js/api.js",
     "js/state.js",
     "js/editor.js",
-    "js/ui.js",
-    "js/main.js"
+    "js/glue.js",
+    "pkg/elite_memo_web.js",
+    "pkg/elite_memo_web_bg.wasm"
 )

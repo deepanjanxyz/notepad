@@ -18,6 +18,7 @@
   <span class="counter" id="counter"></span>
   <span class="connection" id="connection">Connecting…</span>
   <button class="icon-button" id="newNoteButton" type="button" aria-label="New note" title="New note">+</button>
+  <button class="icon-button" id="newDrawingButton" type="button" aria-label="New drawing" title="New drawing">✎</button>
   <button class="icon-button" id="themeButton" type="button" aria-label="Switch theme">◐</button>
 </header>
 
@@ -64,6 +65,17 @@
         <div class="tag-list" id="tagList"></div>
       </div>
       <textarea class="note-body" id="noteBody" spellcheck="true" aria-label="Note text"></textarea>
+
+      <section class="drawing" id="drawingSurface" hidden>
+        <div class="drawing-tools" role="toolbar" aria-label="Drawing tools">
+          <button class="text-button is-active" type="button" data-tool="pen">Pen</button>
+          <button class="text-button" type="button" data-tool="highlighter">Highlighter</button>
+          <button class="text-button" type="button" data-tool="eraser">Eraser</button>
+          <button class="text-button" type="button" data-tool="clear">Clear</button>
+          <div class="drawing-colours" id="drawingColours"></div>
+        </div>
+        <canvas class="drawing-canvas" id="drawingCanvas" width="1000" height="1400"></canvas>
+      </section>
     </article>
   </section>
 </main>
@@ -88,6 +100,7 @@
 
 <script src="js/api.js"></script>
 <script src="js/state.js"></script>
+<script src="js/drawing.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>

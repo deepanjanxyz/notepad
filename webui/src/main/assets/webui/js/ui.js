@@ -200,6 +200,10 @@
     global.Editor.startNew();
   });
 
+  document.getElementById("newDrawingButton").addEventListener("click", function () {
+    global.Editor.startNewDrawing();
+  });
+
   global.Store.subscribe(render);
   global.Toast = { show: toast };
   global.Clipboard = { copy: copy };

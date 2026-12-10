@@ -27,7 +27,9 @@
   var tagInput = document.getElementById("tagInput");
   var tagList = document.getElementById("tagList");
 
+  var drawingSurface = document.getElementById("drawingSurface");
   var draft = { id: "0", title: "", content: "", colorIndex: 0, tags: [], pinned: false };
+  var drawingMode = false;
   var dirty = false;
 
   function markDirty() {
@@ -88,7 +90,14 @@
     noteEl.hidden = false;
     document.body.setAttribute("data-view", "note");
     titleInput.value = draft.title;
-    bodyEl.value = draft.content;
+    drawingMode = global.DrawingFormat.isDrawing(draft.content);
+    bodyEl.hidden = drawingMode;
+    drawingSurface.hidden = !drawingMode;
+    if (drawingMode) {
+      global.DrawingEditor.load(draft.content);
+    } else {
+      bodyEl.value = draft.content;
+    }
     metaEl.textContent = note.updatedAt
       ? "Last modified " + new Date(note.updatedAt).toLocaleDateString()
       : "New note";
@@ -101,6 +110,16 @@
     global.Api.note(id).then(fill).catch(function () {
       global.Toast.show("Could not open that note.");
     });
+  }
+
+  function startNewDrawing() {
+    fill({ id: "0", title: "", content: "", colorIndex: 0, tags: "", pinned: false });
+    drawingMode = true;
+    bodyEl.hidden = true;
+    drawingSurface.hidden = false;
+    global.DrawingEditor.reset();
+    metaEl.textContent = "New drawing";
+    markDirty();
   }
 
   function startNew() {
@@ -128,13 +147,14 @@
     var payload = {
       id: draft.id,
       title: titleInput.value.trim(),
-      content: bodyEl.value,
+      content: drawingMode ? global.DrawingEditor.content() : bodyEl.value,
       colorIndex: draft.colorIndex,
       tags: draft.tags,
       pinned: draft.pinned
     };
     global.Api.save(payload).then(function (result) {
       draft.id = String(result.id || draft.id);
+      if (drawingMode) global.DrawingEditor.markSaved();
       dirty = false;
       metaEl.textContent = "Saved to Elite Memo Pro";
       global.Toast.show("Saved.");
@@ -151,6 +171,7 @@
   global.Editor = {
     open: open,
     startNew: startNew,
+    startNewDrawing: startNewDrawing,
     close: function () {
       noteEl.hidden = true;
       placeholderEl.hidden = false;

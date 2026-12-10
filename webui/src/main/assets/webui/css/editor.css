@@ -55,3 +55,38 @@
   .note-title { font-size: var(--step3); }
   .note-body { font-size: var(--step2); }
 }
+
+.drawing { padding: 0 6px var(--space4); }
+
+.drawing-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space1);
+  flex-wrap: wrap;
+  padding: var(--space2) 0 var(--space3);
+}
+
+.drawing-tools .text-button.is-active {
+  color: var(--surface);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.drawing-colours {
+  display: flex;
+  gap: var(--space1);
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.drawing-canvas {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 1000 / 1400;
+  background: #ffffff;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius2);
+  touch-action: none;
+  cursor: crosshair;
+}

@@ -6,7 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
-use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlInputElement, HtmlTextAreaElement};
+use wasm_bindgen::JsCast;
+use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
 const DRAWING_PREFIX: &str = "[DRAWING_V1]";
 const TEXT_SEPARATOR: &str = "\n---KEEP_TEXT_BODY---\n";
@@ -299,10 +300,10 @@ impl WebApp {
     }
 
     pub fn paint(&self, canvas: HtmlCanvasElement) {
-        let Ok(Some(context)) = canvas
-            .get_context("2d")
-            .map(|value| value.dyn_into::<CanvasRenderingContext2d>().ok())
-        else {
+        let Ok(Some(value)) = canvas.get_context("2d") else {
+            return;
+        };
+        let Ok(context) = value.dyn_into::<CanvasRenderingContext2d>() else {
             return;
         };
         let width = canvas.width() as f64;

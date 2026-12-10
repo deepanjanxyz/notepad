@@ -1,150 +1,238 @@
 import init, { WebApp } from "../pkg/elite_memo_web.js";
 
-const app = new WebApp();
-const listEl = document.getElementById("noteList");
-const searchEl = document.getElementById("search");
-const counterEl = document.getElementById("counter");
-const statusEl = document.getElementById("connection");
-const titleEl = document.getElementById("noteTitle");
-const bodyEl = document.getElementById("noteBody");
-const canvasEl = document.getElementById("drawingCanvas");
-const surfaceEl = document.getElementById("drawingSurface");
-const tagInput = document.getElementById("tagInput");
-const toastEl = document.getElementById("toast");
-
-let searchTimer = 0;
+const el = (id) => document.getElementById(id);
+let app = null;
 
 function toast(message) {
-  toastEl.textContent = message;
-  toastEl.hidden = false;
-  clearTimeout(toastEl._timer);
-  toastEl._timer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+  const box = el("toast");
+  box.textContent = message;
+  box.hidden = false;
+  box.classList.add("is-visible");
+  clearTimeout(box._timer);
+  box._timer = setTimeout(() => {
+    box.classList.remove("is-visible");
+    box.hidden = true;
+  }, 2200);
 }
 
-function drawList() {
-  listEl.innerHTML = app.render_list();
-  counterEl.textContent = String(listEl.children.length) + " notes";
+function post(body) {
+  return fetch("api/note", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "same-origin"
+  }).then((response) => response.json().catch(() => ({})).then((payload) => {
+    if (!response.ok || payload.error) throw new Error(payload.error || "Request failed");
+    return payload;
+  }));
 }
 
 function loadNotes() {
   return fetch("api/notes", { credentials: "same-origin", cache: "no-store" })
-    .then((response) => response.ok ? response.json() : Promise.reject(response.status))
+    .then((response) => (response.ok ? response.json() : Promise.reject(new Error("HTTP " + response.status))))
     .then((payload) => {
       app.set_notes(JSON.stringify(payload.notes || []));
-      statusEl.textContent = payload.editable ? "Connected" : "Read only";
+      el("connection").textContent = payload.editable ? "Connected" : "Read only";
       drawList();
     })
-    .catch(() => { statusEl.textContent = "Not reachable"; });
+    .catch(() => { el("connection").textContent = "Not reachable"; });
+}
+
+function drawList() {
+  const list = el("noteList");
+  list.innerHTML = app.render_list();
+  el("counter").textContent = list.children.length + " notes";
+  el("emptyState").hidden = list.children.length > 0;
+}
+
+function showNote(drawing) {
+  document.body.setAttribute("data-view", "note");
+  el("note").hidden = false;
+  el("placeholder").hidden = true;
+  el("note").classList.remove("is-entering");
+  void el("note").offsetWidth;
+  el("note").classList.add("is-entering");
+  el("noteBody").hidden = drawing;
+  el("drawingSurface").hidden = !drawing;
 }
 
 function openNote(id) {
   const drawing = app.open(id);
-  document.body.setAttribute("data-view", "note");
-  document.getElementById("note").hidden = false;
-  document.getElementById("placeholder").hidden = true;
-  bodyEl.hidden = drawing;
-  surfaceEl.hidden = !drawing;
+  showNote(drawing);
+  el("noteTitle").value = "";
+  el("noteBody").value = "";
   if (drawing) {
-    app.paint(canvasEl);
-  } else {
-    bodyEl.value = "";
-    fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
-      .then((response) => response.json())
-      .then((note) => { bodyEl.value = note.content || ""; titleEl.value = note.title || ""; });
+    app.paint(el("drawingCanvas"));
   }
+  fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
+    .then((response) => response.json())
+    .then((note) => {
+      el("noteTitle").value = note.title || "";
+      el("noteBody").value = note.content || "";
+      el("noteMeta").textContent = note.updatedAt
+        ? "Last modified " + new Date(note.updatedAt).toLocaleDateString()
+        : "";
+      if (drawing && window.__loadDrawing) window.__loadDrawing(note.content);
+    })
+    .catch(() => toast("Could not open that note."));
   drawList();
 }
 
 function save() {
-  const payload = app.save_payload(titleEl.value, bodyEl.value);
-  fetch("api/note", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: payload,
-    credentials: "same-origin"
-  }).then((response) => response.json().then((body) => {
-    if (!response.ok || body.error) throw new Error(body.error || "rejected");
-    toast("Saved.");
-    return loadNotes();
-  })).catch((error) => toast(error.message || "Could not save."));
+  const payload = app.save_payload(el("noteTitle").value, el("noteBody").value);
+  post(JSON.parse(payload))
+    .then(() => { toast("Saved."); return loadNotes(); })
+    .catch((error) => toast(error.message));
 }
 
-listEl.addEventListener("click", (event) => {
-  const row = event.target.closest(".note-row");
-  if (row) openNote(row.dataset.id);
-});
+function closeNote() {
+  document.body.setAttribute("data-view", "list");
+  el("note").hidden = true;
+  el("placeholder").hidden = false;
+}
 
-searchEl.addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { app.set_query(searchEl.value); drawList(); }, 120);
-});
+function menuFor(id) {
+  const menu = el("menu");
+  menu.dataset.id = id;
+  menu.hidden = false;
+  menu.classList.add("is-visible");
+}
 
-document.getElementById("sortSelect").addEventListener("change", (event) => {
-  app.set_sort(event.target.value);
-  drawList();
-});
+function hideMenu() {
+  el("menu").hidden = true;
+  el("menu").classList.remove("is-visible");
+}
 
-document.querySelectorAll(".chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    document.querySelectorAll(".chip").forEach((other) => other.classList.toggle("is-active", other === chip));
-    app.set_filter(chip.dataset.filter);
+async function start() {
+  const wasm = await init();
+  app = new wasm.WebApp();
+
+  el("search").addEventListener("input", (event) => {
+    clearTimeout(window.__searchTimer);
+    window.__searchTimer = setTimeout(() => {
+      app.set_query(event.target.value);
+      drawList();
+    }, 120);
+  });
+
+  el("sortSelect").addEventListener("change", (event) => {
+    app.set_sort(event.target.value);
     drawList();
   });
-});
 
-document.getElementById("newNoteButton").addEventListener("click", () => {
-  app.start_note();
-  document.getElementById("note").hidden = false;
-  document.getElementById("placeholder").hidden = true;
-  bodyEl.hidden = false;
-  surfaceEl.hidden = true;
-  titleEl.value = "";
-  bodyEl.value = "";
-  document.body.setAttribute("data-view", "note");
-});
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll(".chip").forEach((other) =>
+        other.classList.toggle("is-active", other === chip));
+      app.set_filter(chip.dataset.filter);
+      drawList();
+    });
+  });
 
-document.getElementById("newDrawingButton").addEventListener("click", () => {
-  app.start_drawing();
-  document.getElementById("note").hidden = false;
-  document.getElementById("placeholder").hidden = true;
-  bodyEl.hidden = true;
-  surfaceEl.hidden = false;
-  titleEl.value = "";
-  app.paint(canvasEl);
-  document.body.setAttribute("data-view", "note");
-});
+  el("noteList").addEventListener("click", (event) => {
+    const row = event.target.closest(".note-row");
+    if (row) openNote(row.dataset.id);
+  });
 
-document.getElementById("saveButton").addEventListener("click", save);
+  el("noteList").addEventListener("contextmenu", (event) => {
+    const row = event.target.closest(".note-row");
+    if (!row) return;
+    event.preventDefault();
+    menuFor(row.dataset.id);
+    el("menu").style.left = Math.min(event.clientX, window.innerWidth - 190) + "px";
+    el("menu").style.top = Math.min(event.clientY, window.innerHeight - 190) + "px";
+  });
 
-tagInput.addEventListener("keydown", (event) => {
-  if (event.key !== "Enter") return;
-  event.preventDefault();
-  app.add_tag(tagInput.value);
-  tagInput.value = "";
-});
+  let press = 0;
+  el("noteList").addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") return;
+    const row = event.target.closest(".note-row");
+    if (!row) return;
+    press = setTimeout(() => menuFor(row.dataset.id), 450);
+  });
+  ["pointerup", "pointercancel"].forEach((name) =>
+    el("noteList").addEventListener(name, () => clearTimeout(press)));
 
-let drawing = false;
-canvasEl.addEventListener("pointerdown", (event) => {
-  const box = canvasEl.getBoundingClientRect();
-  drawing = true;
-  canvasEl.setPointerCapture(event.pointerId);
-  app.begin_stroke(
-    (event.clientX - box.left) * (canvasEl.width / box.width),
-    (event.clientY - box.top) * (canvasEl.height / box.height)
-  );
-});
-canvasEl.addEventListener("pointermove", (event) => {
-  if (!drawing) return;
-  const box = canvasEl.getBoundingClientRect();
-  app.extend_stroke(
-    (event.clientX - box.left) * (canvasEl.width / box.width),
-    (event.clientY - box.top) * (canvasEl.height / box.height)
-  );
-  app.paint(canvasEl);
-});
-["pointerup", "pointercancel"].forEach((name) => canvasEl.addEventListener(name, () => {
-  drawing = false;
-  app.end_stroke();
-}));
+  el("menu").addEventListener("click", (event) => {
+    const action = event.target.dataset.action;
+    const id = el("menu").dataset.id;
+    if (!action || !id) return;
+    hideMenu();
+    if (action === "open") return openNote(id);
+    if (action === "pin") return post({ action: "pin", id: id }).then(loadNotes).catch((e) => toast(e.message));
+    if (action === "archive") return post({ action: "archive", id: id }).then(loadNotes).catch((e) => toast(e.message));
+    if (action === "trash") return post({ action: "trash", id: id }).then(() => { closeNote(); return loadNotes(); }).catch((e) => toast(e.message));
+  });
 
-init().then(loadNotes);
+  document.addEventListener("click", (event) => {
+    if (!el("menu").hidden && !el("menu").contains(event.target)) hideMenu();
+  });
+
+  el("newNoteButton").addEventListener("click", () => {
+    app.start_note();
+    showNote(false);
+    el("noteTitle").value = "";
+    el("noteBody").value = "";
+    el("noteTitle").focus();
+  });
+
+  el("newDrawingButton").addEventListener("click", () => {
+    app.start_drawing();
+    showNote(true);
+    app.paint(el("drawingCanvas"));
+  });
+
+  el("saveButton").addEventListener("click", save);
+  el("backButton").addEventListener("click", closeNote);
+
+  el("themeButton").addEventListener("click", () => {
+    const root = document.documentElement;
+    const dark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+    try { localStorage.setItem("theme", dark ? "light" : "dark"); } catch (e) { /* private mode */ }
+  });
+
+  try {
+    const saved = localStorage.getItem("theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  } catch (e) { /* private mode */ }
+
+  const canvas = el("drawingCanvas");
+  let painting = false;
+  const point = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return [
+      (event.clientX - box.left) * (canvas.width / box.width),
+      (event.clientY - box.top) * (canvas.height / box.height)
+    ];
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    painting = true;
+    canvas.setPointerCapture(event.pointerId);
+    app.begin_stroke(...point(event));
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!painting) return;
+    app.extend_stroke(...point(event));
+    app.paint(canvas);
+  });
+  ["pointerup", "pointercancel"].forEach((name) =>
+    canvas.addEventListener(name, () => { painting = false; app.end_stroke(); }));
+
+  el("tagInput").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    app.add_tag(event.target.value);
+    event.target.value = "";
+  });
+
+  document.body.setAttribute("data-view", "list");
+  loadNotes();
+  setInterval(loadNotes, 60000);
+}
+
+start().catch((error) => {
+  el("connection").textContent = "Workspace failed to load";
+  toast("The workspace did not start: " + error.message);
+});

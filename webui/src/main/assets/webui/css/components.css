@@ -285,3 +285,36 @@
   border-radius: 50%;
   vertical-align: middle;
 }
+
+/* Motion: short, plain and interruptible - nothing bounces. */
+.note-row,
+.chip,
+.text-button,
+.icon-button,
+.swatch {
+  transition: background-color 140ms ease, color 140ms ease,
+    border-color 140ms ease, transform 140ms ease;
+}
+
+.note-row:active { transform: scale(0.995); }
+
+.note.is-entering { animation: note-in 180ms ease-out; }
+
+@keyframes note-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.menu.is-visible { animation: menu-in 120ms ease-out; }
+
+@keyframes menu-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.toast { opacity: 0; transform: translate(-50%, 6px); transition: opacity 160ms ease, transform 160ms ease; }
+.toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

@@ -251,7 +251,11 @@ class EliteMemoApiBridge(context: Context) {
             val bridge = service
             val session = sessionId
             if (bridge != null && session != null) {
-                runCatching { bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, reply.toString()) }
+                try {
+                    bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, reply.toString())
+                } catch (exception: RemoteException) {
+                    // The session ended before the reply could be sent.
+                }
             }
             onNotesChanged?.invoke()
         }

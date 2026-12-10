@@ -44,8 +44,8 @@ android {
         applicationId = "com.deepanjanxyz.notepad"
         minSdk = 24
         targetSdk = 37
-        versionCode = 36
-        versionName = "alpha03"
+        versionCode = 37
+        versionName = "alpha04"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -136,6 +136,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":webui"))
     implementation(project(":data"))
     implementation(project(":domain"))
 

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "EliteMemoPro"
-include(":app", ":data", ":domain")
+include(":app", ":data", ":domain", ":webui")

@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Elite Memo Pro</title>
+<style>
+  :root {
+    --paper: #faf8f4;
+    --ink: #1f1d1a;
+    --muted: #6b645c;
+    --rule: #e2ddd4;
+    --accent: #8c4a2f;
+    --panel: #f2eee6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #191816;
+      --ink: #ece7df;
+      --muted: #a0988c;
+      --rule: #322e29;
+      --accent: #d08b63;
+      --panel: #22201d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.55 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  header h1 {
+    font: 600 19px/1.2 Georgia, "Times New Roman", serif;
+    letter-spacing: 0.01em;
+    margin: 0;
+  }
+  header .count { color: var(--muted); font-size: 13px; }
+  header .status { margin-left: auto; color: var(--muted); font-size: 12.5px; }
+  main {
+    display: grid;
+    grid-template-columns: minmax(260px, 340px) 1fr;
+    height: calc(100% - 58px);
+  }
+  .list { border-right: 1px solid var(--rule); overflow-y: auto; }
+  .search { padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+  .search input {
+    width: 100%;
+    padding: 9px 11px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+  }
+  .search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 12px 14px;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  li button:hover { background: var(--panel); }
+  li button[aria-current="true"] { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
+  .note-title { font-weight: 600; font-size: 14.5px; display: block; }
+  .note-meta { color: var(--muted); font-size: 12.5px; display: block; margin-top: 2px; }
+  .note-preview { color: var(--muted); font-size: 12.5px; display: block; margin-top: 4px; }
+  .empty { padding: 24px 16px; color: var(--muted); font-size: 14px; }
+  .pane { overflow-y: auto; padding: 22px 26px 40px; }
+  .pane h2 {
+    font: 600 22px/1.3 Georgia, "Times New Roman", serif;
+    margin: 0 0 4px;
+  }
+  .pane .meta { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .pane pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font: 15px/1.6 Georgia, "Times New Roman", serif;
+    margin: 0 0 24px;
+  }
+  .editor { border-top: 1px solid var(--rule); padding-top: 16px; }
+  .editor label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .editor input {
+    width: 100%;
+    max-width: 520px;
+    padding: 9px 11px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+  }
+  .editor .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button.primary {
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 16px;
+    color: #fff;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button.primary:disabled { opacity: 0.55; cursor: default; }
+  button.ghost {
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 14px;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .back { display: none; }
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; }
+    .list { border-right: 0; }
+    body.detail .list { display: none; }
+    body:not(.detail) .pane { display: none; }
+    .back { display: inline-block; margin-bottom: 14px; }
+    .pane { padding: 18px 18px 32px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Elite Memo Pro</h1>
+  <span class="count" id="count"></span>
+  <span class="status" id="status">Reading notes…</span>
+</header>
+<main>
+  <section class="list">
+    <div class="search">
+      <input id="q" type="search" placeholder="Search titles and text" autocomplete="off">
+    </div>
+    <ul id="notes"></ul>
+    <div class="empty" id="empty" hidden>No notes match.</div>
+  </section>
+  <section class="pane" id="pane">
+    <div class="empty" id="placeholder">
+      Choose a note on the left to read it here.
+    </div>
+    <article id="detail" hidden>
+      <button class="ghost back" id="back">Back to the list</button>
+      <h2 id="title"></h2>
+      <p class="meta" id="meta"></p>
+      <pre id="body"></pre>
+      <form class="editor" id="editor" hidden>
+        <label for="newTitle">Rename this note</label>
+        <input id="newTitle" maxlength="200" autocomplete="off">
+        <div class="row">
+          <button class="primary" type="submit" id="save">Save</button>
+          <span class="hint" id="editorHint">Saves through Elite Memo Pro on your phone.</span>
+        </div>
+      </form>
+    </article>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var notes = [];
+  var editable = false;
+  var current = null;
+  var listEl = document.getElementById("notes");
+  var emptyEl = document.getElementById("empty");
+  var countEl = document.getElementById("count");
+  var statusEl = document.getElementById("status");
+  var detailEl = document.getElementById("detail");
+  var placeholderEl = document.getElementById("placeholder");
+  var titleEl = document.getElementById("title");
+  var metaEl = document.getElementById("meta");
+  var bodyEl = document.getElementById("body");
+  var editorEl = document.getElementById("editor");
+  var newTitleEl = document.getElementById("newTitle");
+  var editorHintEl = document.getElementById("editorHint");
+  var saveEl = document.getElementById("save");
+
+  function escapeText(value) {
+    return value == null ? "" : String(value);
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+
+  function render() {
+    var term = document.getElementById("q").value.trim().toLowerCase();
+    var visible = notes.filter(function (note) {
+      if (!term) return true;
+      var haystack = (note.title + " " + note.preview).toLowerCase();
+      return haystack.indexOf(term) !== -1;
+    });
+
+    listEl.textContent = "";
+    visible.forEach(function (note) {
+      var item = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-current", current && current === note.id ? "true" : "false");
+
+      var title = document.createElement("span");
+      title.className = "note-title";
+      title.textContent = note.title || "Untitled";
+
+      var meta = document.createElement("span");
+      meta.className = "note-meta";
+      meta.textContent = [note.label, formatDate(note.updatedAt)].filter(Boolean).join(" · ");
+
+      var preview = document.createElement("span");
+      preview.className = "note-preview";
+      preview.textContent = note.preview || "";
+
+      button.appendChild(title);
+      button.appendChild(meta);
+      if (note.preview) button.appendChild(preview);
+      button.addEventListener("click", function () { openNote(note.id); });
+      item.appendChild(button);
+      listEl.appendChild(item);
+    });
+
+    emptyEl.hidden = visible.length > 0;
+    countEl.textContent = notes.length === 1 ? "1 note" : notes.length + " notes";
+  }
+
+  function openNote(id) {
+    current = id;
+    render();
+    document.body.classList.add("detail");
+    fetch("api/note?id=" + encodeURIComponent(id))
+      .then(function (response) { return response.json(); })
+      .then(function (note) {
+        placeholderEl.hidden = true;
+        detailEl.hidden = false;
+        titleEl.textContent = note.title || "Untitled";
+        metaEl.textContent = [note.label, formatDate(note.updatedAt)].filter(Boolean).join(" · ");
+        bodyEl.textContent = note.content || "";
+        newTitleEl.value = note.title || "";
+        var canEdit = note.editable === true;
+        editorEl.hidden = !canEdit;
+        saveEl.disabled = false;
+        editorHintEl.textContent = canEdit
+          ? "Saves through Elite Memo Pro on your phone."
+          : "Open Elite Memo Pro and connect this session to rename notes.";
+      })
+      .catch(function () {
+        statusEl.textContent = "Could not read that note.";
+      });
+  }
+
+  function closeNote() {
+    current = null;
+    document.body.classList.remove("detail");
+    detailEl.hidden = true;
+    placeholderEl.hidden = false;
+    render();
+  }
+
+  document.getElementById("back").addEventListener("click", closeNote);
+  document.getElementById("q").addEventListener("input", render);
+
+  editorEl.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!current) return;
+    var title = newTitleEl.value.trim();
+    if (!title) return;
+    saveEl.disabled = true;
+    editorHintEl.textContent = "Saving…";
+    fetch("api/title", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: current, title: title })
+    }).then(function (response) {
+      if (response.ok) {
+        editorHintEl.textContent = "Saved.";
+        load();
+        titleEl.textContent = title;
+      } else {
+        editorHintEl.textContent = "Elite Memo Pro did not accept that rename.";
+      }
+      saveEl.disabled = false;
+    }).catch(function () {
+      editorHintEl.textContent = "Could not reach the phone.";
+      saveEl.disabled = false;
+    });
+  });
+
+  function load() {
+    fetch("api/notes")
+      .then(function (response) { return response.json(); })
+      .then(function (payload) {
+        notes = payload.notes || [];
+        editable = payload.editable === true;
+        statusEl.textContent = editable ? "Connected to Elite Memo Pro" : "Read only";
+        render();
+      })
+      .catch(function () {
+        statusEl.textContent = "Not reachable";
+      });
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

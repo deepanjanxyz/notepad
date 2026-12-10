@@ -106,6 +106,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             val payload = JSONObject()
                 .put("action", "share")
                 .put("notes", notesJson(notes))
+                .put("assets", assetsJson())
                 .put("port", port.toIntOrNull() ?: 0)
                 .put("password", password)
                 .toString()
@@ -142,6 +143,22 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
             else -> _uiState.value = _uiState.value.copy(loading = false)
         }
+    }
+
+    /**
+     * The web UI files, read from this app's own assets. The companion serves whatever it is
+     * handed, so changing the page never requires updating the companion.
+     */
+    private fun assetsJson(): String {
+        val assets = getApplication<Application>().assets
+        val bundle = JSONObject()
+        WEB_ASSET_FILES.forEach { path ->
+            val bytes = runCatching {
+                assets.open("webui/$path").use { it.readBytes() }
+            }.getOrNull() ?: return@forEach
+            bundle.put(path, String(bytes, Charsets.UTF_8))
+        }
+        return bundle.toString()
     }
 
     private fun notesJson(notes: List<Note>): String {
@@ -184,3 +201,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 }
 
 private const val WEB_CAPABILITY = "web.ui"
+
+private val WEB_ASSET_FILES = listOf(
+    "index.html"
+)

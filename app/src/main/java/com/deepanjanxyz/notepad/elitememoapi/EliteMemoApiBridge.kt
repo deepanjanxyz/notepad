@@ -2,6 +2,11 @@ package com.deepanjanxyz.notepad.elitememoapi
 
 import android.content.ComponentName
 import android.content.Context
+import com.deepanjanxyz.notepad.NotepadApplication
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
@@ -41,6 +46,10 @@ sealed interface BridgeResult {
 class EliteMemoApiBridge(context: Context) {
     private val appContext = context.applicationContext
     private val pending = ConcurrentHashMap<String, CompletableDeferred<BridgeResult>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Called after a write lands in the database, so the browser can be refreshed. */
+    var onNotesChanged: (() -> Unit)? = null
     private var service: ICoreBridge? = null
     private var sessionId: String? = null
     private var bound = false
@@ -69,6 +78,10 @@ class EliteMemoApiBridge(context: Context) {
             status: Int,
             payloadJson: String?
         ) {
+            if (capability == WRITE_CAPABILITY) {
+                applyWrite(requestId, payloadJson)
+                return
+            }
             complete(requestId, BridgeResult.Capability(status, payloadJson.orEmpty()))
         }
 
@@ -227,6 +240,77 @@ class EliteMemoApiBridge(context: Context) {
         }
     }
 
+    /** Runs a write from the browser against the real database, then answers the companion. */
+    private fun applyWrite(requestId: String?, payloadJson: String?) {
+        if (requestId == null) return
+        scope.launch {
+            val reply = try {
+                applyWriteNow(JSONObject(payloadJson.orEmpty()))
+            } catch (exception: Exception) {
+                JSONObject().put("error", exception.message ?: "The write failed.")
+            }
+            val bridge = service
+            val session = sessionId
+            if (bridge != null && session != null) {
+                runCatching { bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, reply.toString()) }
+            }
+            onNotesChanged?.invoke()
+        }
+    }
+
+    private suspend fun applyWriteNow(payload: JSONObject): JSONObject {
+        val useCases = (appContext as NotepadApplication).container.noteUseCases
+        val action = payload.optString("action")
+        val id = payload.optString("id").toLongOrNull() ?: 0L
+        return when (action) {
+            "save" -> {
+                val tags = mutableListOf<String>()
+                val array = payload.optJSONArray("tags")
+                if (array != null) {
+                    for (index in 0 until array.length()) {
+                        val tag = array.optString(index).trim()
+                        if (tag.isNotEmpty()) tags.add(tag)
+                    }
+                }
+                val saved = useCases.saveNote(
+                    id = id,
+                    title = payload.optString("title"),
+                    content = payload.optString("content"),
+                    colorIndex = payload.optInt("colorIndex", 0),
+                    tags = tags,
+                    isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null
+                )
+                JSONObject().put("id", saved.id.toString())
+            }
+
+            "pin" -> {
+                if (id == 0L) return JSONObject().put("error", "No note given.")
+                useCases.togglePin(id, payload.optBoolean("pinned"))
+                JSONObject().put("id", id.toString())
+            }
+
+            "trash" -> {
+                if (id == 0L) return JSONObject().put("error", "No note given.")
+                useCases.trashNote(id)
+                JSONObject().put("id", id.toString())
+            }
+
+            "archive" -> {
+                if (id == 0L) return JSONObject().put("error", "No note given.")
+                useCases.archiveNote.moveToArchive(id)
+                JSONObject().put("id", id.toString())
+            }
+
+            "restore" -> {
+                if (id == 0L) return JSONObject().put("error", "No note given.")
+                useCases.restoreNote(id)
+                JSONObject().put("id", id.toString())
+            }
+
+            else -> JSONObject().put("error", "Unknown action.")
+        }
+    }
+
     private fun complete(requestId: String?, result: BridgeResult) {
         val key = requestId ?: return
         pending.remove(key)?.complete(result)
@@ -248,3 +332,6 @@ class EliteMemoApiBridge(context: Context) {
         private const val ERROR_TIMEOUT = -2
     }
 }
+
+private const val WRITE_CAPABILITY = "notes.write"
+private const val WRITE_RESULT_CAPABILITY = "notes.write.result"

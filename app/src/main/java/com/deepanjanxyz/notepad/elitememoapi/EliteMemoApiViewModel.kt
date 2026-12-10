@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.deepanjanxyz.notepad.data.NoteRepositoryProvider
 import com.deepanjanxyz.notepad.domain.model.Note
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,12 +31,26 @@ data class EliteMemoApiUiState(
  */
 class EliteMemoApiViewModel(application: Application) : AndroidViewModel(application) {
     private val bridge = EliteMemoApiBridge(application)
+    private val repository = NoteRepositoryProvider.create(application)
     private val _uiState = MutableStateFlow(EliteMemoApiUiState())
     val uiState: StateFlow<EliteMemoApiUiState> = _uiState.asStateFlow()
 
     init {
         _uiState.value = EliteMemoApiUiState(installedVersion = installedVersion())
+        bridge.onNotesChanged = { republish() }
         refresh()
+    }
+
+    /** Sends the fresh snapshot after a write, so the browser shows what the app now holds. */
+    private fun republish() {
+        viewModelScope.launch {
+            val notes = repository.getAllNotes().first()
+            val payload = JSONObject()
+                .put("action", "share")
+                .put("notes", notesJson(notes))
+                .put("assets", assetsJson())
+            bridge.invoke(WEB_CAPABILITY, payload.toString())
+        }
     }
 
     fun refresh() {

@@ -11,6 +11,10 @@
   var toastTimer = 0;
   var menuTarget = null;
   var pressTimer = 0;
+  var COLOUR_HEX = [
+    "", "#85222E", "#803926", "#8A5E19", "#2C5535", "#146252",
+    "#4C3529", "#1F4C68", "#4B2354", "#232B5C", "#4A1E36", "#2C3440"
+  ];
 
   function toast(message) {
     toastEl.textContent = message;
@@ -61,6 +65,12 @@
 
     var title = document.createElement("span");
     title.className = "note-row-title";
+    if (note.colorIndex) {
+      var dot = document.createElement("span");
+      dot.className = "note-row-dot";
+      dot.style.background = COLOUR_HEX[note.colorIndex] || "transparent";
+      title.appendChild(dot);
+    }
     if (note.pinned) {
       var badge = document.createElement("span");
       badge.className = "badge";
@@ -142,6 +152,12 @@
       global.Api.note(id).then(function (full) {
         copy(full.content || "", "Text copied.");
       });
+    } else if (action === "pin") {
+      global.Api.pin(id, !note.pinned).then(reload).catch(failed);
+    } else if (action === "archive") {
+      global.Api.archive(id).then(reload).catch(failed);
+    } else if (action === "trash") {
+      global.Api.trash(id).then(reload).catch(failed);
     } else if (action === "select") {
       global.Store.toggleSelection(id);
     }
@@ -168,6 +184,20 @@
 
   document.getElementById("clearSelection").addEventListener("click", function () {
     global.Store.clearSelection();
+  });
+
+  function reload() {
+    global.Api.notes().then(function (payload) {
+      global.Store.setNotes(payload.notes, payload.editable);
+    }).catch(failed);
+  }
+
+  function failed(error) {
+    toast(error && error.message ? error.message : "That did not work.");
+  }
+
+  document.getElementById("newNoteButton").addEventListener("click", function () {
+    global.Editor.startNew();
   });
 
   global.Store.subscribe(render);

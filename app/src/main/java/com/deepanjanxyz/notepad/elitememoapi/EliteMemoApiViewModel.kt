@@ -187,6 +187,10 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                     .put("content", note.content)
                     .put("label", note.tags.firstOrNull().orEmpty())
                     .put("updatedAt", note.updatedAt)
+                    .put("colorIndex", note.colorIndex)
+                    .put("pinned", note.isPinned)
+                    .put("archived", note.inArchive)
+                    .put("tags", note.tags.joinToString(","))
             )
         }
         return array.toString()

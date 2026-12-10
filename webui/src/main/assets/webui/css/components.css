@@ -208,3 +208,80 @@
   max-width: 80vw;
   text-align: center;
 }
+
+.colour-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space1);
+  padding: var(--space3) 6px var(--space2);
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.swatch.is-default {
+  background:
+    linear-gradient(135deg, transparent 45%, var(--ink-faint) 45%, var(--ink-faint) 55%, transparent 55%);
+}
+
+.tag-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space2);
+  padding: 0 6px var(--space3);
+}
+
+.tag-input {
+  width: 100%;
+  max-width: 320px;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: var(--step0);
+  color: var(--ink);
+  background: var(--surface-sunken);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius1);
+}
+
+.tag-list { display: flex; flex-wrap: wrap; gap: var(--space1); }
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  font-size: var(--step-1);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+}
+
+.tag-chip button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.note-row-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+}

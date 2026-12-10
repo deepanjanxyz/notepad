@@ -34,8 +34,15 @@
 }
 
 .note-body {
+  display: block;
+  width: 100%;
+  min-height: 40vh;
   margin: 0;
   padding-left: 6px;
+  background: transparent;
+  border: 0;
+  resize: none;
+  outline: none;
   font: var(--step3)/1.7 var(--font-read);
   color: var(--ink);
   white-space: pre-wrap;

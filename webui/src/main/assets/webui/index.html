@@ -17,6 +17,7 @@
   <span class="brand">Elite Memo Pro</span>
   <span class="counter" id="counter"></span>
   <span class="connection" id="connection">Connecting…</span>
+  <button class="icon-button" id="newNoteButton" type="button" aria-label="New note" title="New note">+</button>
   <button class="icon-button" id="themeButton" type="button" aria-label="Switch theme">◐</button>
 </header>
 
@@ -57,7 +58,12 @@
         </div>
       </div>
       <p class="note-meta" id="noteMeta"></p>
-      <pre class="note-body" id="noteBody"></pre>
+      <div class="colour-row" id="colourRow" role="group" aria-label="Note colour"></div>
+      <div class="tag-row">
+        <input class="tag-input" id="tagInput" type="text" placeholder="Add a tag and press Enter" autocomplete="off" spellcheck="false">
+        <div class="tag-list" id="tagList"></div>
+      </div>
+      <textarea class="note-body" id="noteBody" spellcheck="true" aria-label="Note text"></textarea>
     </article>
   </section>
 </main>
@@ -72,6 +78,9 @@
   <button type="button" data-action="open" role="menuitem">Open</button>
   <button type="button" data-action="copy-title" role="menuitem">Copy title</button>
   <button type="button" data-action="copy-body" role="menuitem">Copy text</button>
+  <button type="button" data-action="pin" role="menuitem">Pin / unpin</button>
+  <button type="button" data-action="archive" role="menuitem">Archive</button>
+  <button type="button" data-action="trash" role="menuitem">Move to trash</button>
   <button type="button" data-action="select" role="menuitem">Select</button>
 </div>
 

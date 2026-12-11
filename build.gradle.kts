@@ -13,7 +13,7 @@ buildscript {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
         // R8 pinned ahead of the one bundled with AGP: R8 9.5.29 (AGP 9.5.x) does not
         // always produce the same dex from identical inputs, which broke F-Droid's
-        // reproducible build verification. See .github/workflows/r8-determinism.yml.
+        // reproducible build verification. See Grigoriym/Wallosmobile#177.
         classpath("com.android.tools:r8:9.6.1")
     }
 }

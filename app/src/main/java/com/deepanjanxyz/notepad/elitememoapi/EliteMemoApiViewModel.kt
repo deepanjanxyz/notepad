@@ -1,6 +1,7 @@
 package com.deepanjanxyz.notepad.elitememoapi
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,12 +14,34 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The lifecycle of one channel's install, as reported by the companion. */
+enum class InstallStage { IDLE, DOWNLOADING, VERIFYING, READY, PROMPTED, PERMISSION, FAILED }
+
+/** Everything the update cards need to draw a real, per-channel progress bar. */
+data class InstallState(
+    val stage: InstallStage = InstallStage.IDLE,
+    val bytesRead: Long = 0L,
+    val totalBytes: Long = -1L,
+    val bytesPerSecond: Long = 0L,
+    val path: String = "",
+    val message: String? = null
+) {
+    val fraction: Float?
+        get() = if (totalBytes > 0L) {
+            (bytesRead.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+        } else {
+            null
+        }
+}
+
 data class EliteMemoApiUiState(
     val companionInstalled: Boolean = false,
     val connected: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
     val releases: Map<ReleaseChannel, ReleaseEntry> = emptyMap(),
+    val installs: Map<ReleaseChannel, InstallState> = emptyMap(),
+    val permissionPrompt: Boolean = false,
     val installedVersion: String = "",
     val webUrl: String? = null
 )
@@ -206,14 +229,92 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     fun install(entry: ReleaseEntry) {
         val apkUrl = entry.apkUrl ?: return
+        val channel = entry.channel
+        if (_uiState.value.installs[channel]?.stage == InstallStage.DOWNLOADING) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
-            val result = bridge.installRelease(apkUrl, entry.tag)
-            _uiState.value = _uiState.value.copy(
-                loading = false,
-                error = (result as? BridgeResult.Failure)?.message
+            val meter = SpeedMeter()
+            putInstall(
+                channel,
+                InstallState(
+                    stage = InstallStage.DOWNLOADING,
+                    totalBytes = entry.apkSizeBytes ?: UNKNOWN_TOTAL
+                )
             )
+            _uiState.value = _uiState.value.copy(error = null, permissionPrompt = false)
+            val result = bridge.installRelease(apkUrl, entry.tag) { progress ->
+                applyInstallProgress(channel, entry, progress, meter)
+            }
+            finishInstall(channel, result)
         }
+    }
+
+    private fun applyInstallProgress(
+        channel: ReleaseChannel,
+        entry: ReleaseEntry,
+        progress: InstallProgress,
+        meter: SpeedMeter
+    ) {
+        val stage = when (progress.stage) {
+            "downloading" -> InstallStage.DOWNLOADING
+            "verifying" -> InstallStage.VERIFYING
+            "ready" -> InstallStage.READY
+            "permission" -> InstallStage.PERMISSION
+            else -> InstallStage.DOWNLOADING
+        }
+        putInstall(
+            channel,
+            InstallState(
+                stage = stage,
+                bytesRead = progress.bytesRead,
+                totalBytes = progress.totalBytes.takeIf { it > 0L }
+                    ?: (entry.apkSizeBytes ?: UNKNOWN_TOTAL),
+                bytesPerSecond = meter.sample(progress.bytesRead),
+                path = progress.path
+            )
+        )
+        if (stage == InstallStage.PERMISSION) {
+            _uiState.value = _uiState.value.copy(permissionPrompt = true)
+        }
+    }
+
+    private fun finishInstall(channel: ReleaseChannel, result: BridgeResult) {
+        when (result) {
+            is BridgeResult.InstallPrompted -> {
+                val current = _uiState.value.installs[channel] ?: InstallState()
+                putInstall(
+                    channel,
+                    current.copy(stage = InstallStage.PROMPTED, bytesPerSecond = 0L)
+                )
+            }
+
+            is BridgeResult.Failure -> {
+                val permission =
+                    result.message == EliteMemoApiBridge.INSTALL_PERMISSION_REQUIRED ||
+                        _uiState.value.installs[channel]?.stage == InstallStage.PERMISSION
+                putInstall(
+                    channel,
+                    InstallState(
+                        stage = if (permission) InstallStage.PERMISSION else InstallStage.FAILED,
+                        message = if (permission) null else result.message
+                    )
+                )
+                if (permission) {
+                    _uiState.value = _uiState.value.copy(permissionPrompt = true)
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    fun dismissPermissionPrompt() {
+        _uiState.value = _uiState.value.copy(permissionPrompt = false)
+    }
+
+    private fun putInstall(channel: ReleaseChannel, state: InstallState) {
+        _uiState.value = _uiState.value.copy(
+            installs = _uiState.value.installs + (channel to state)
+        )
     }
 
     override fun onCleared() {
@@ -229,6 +330,26 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 }
 
 private const val WEB_CAPABILITY = "web.ui"
+
+/** Turns the streamed byte counts into a per-second rate between two progress events. */
+private class SpeedMeter {
+    private var lastBytes = 0L
+    private var lastAt = SystemClock.elapsedRealtime()
+
+    fun sample(bytes: Long): Long {
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = (now - lastAt).coerceAtLeast(1L)
+        val delta = (bytes - lastBytes).coerceAtLeast(0L)
+        if (bytes > 0L) {
+            lastBytes = bytes
+            lastAt = now
+        }
+        return (delta * MILLIS_PER_SECOND) / elapsed
+    }
+}
+
+private const val MILLIS_PER_SECOND = 1_000L
+private const val UNKNOWN_TOTAL = -1L
 
 private val WEB_ASSET_FILES = listOf(
     "index.html",

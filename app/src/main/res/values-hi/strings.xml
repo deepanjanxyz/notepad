@@ -268,4 +268,23 @@
     <string name="elite_memo_api_password_label">पासवर्ड</string>
     <string name="elite_memo_api_password_hint">कम से कम 8 अक्षर। पेज खोलते समय यह माँगा जाएगा।</string>
     <string name="elite_memo_api_port_invalid">1024 से 65535 के बीच का पोर्ट चुनें।</string>
+    <string name="elite_memo_api_status_online">जुड़ा है</string>
+    <string name="elite_memo_api_status_offline">जुड़ा नहीं है</string>
+    <string name="elite_memo_api_open_releases">GitHub पर रिलीज़</string>
+    <string name="elite_memo_api_visit_website">memo.deepanjan.xyz देखें</string>
+    <string name="elite_memo_api_published">%1$s को प्रकाशित</string>
+    <string name="elite_memo_api_size">%1$s</string>
+    <string name="elite_memo_api_verifying">डाउनलोड जाँचा जा रहा है…</string>
+    <string name="elite_memo_api_progress">%1$s / %2$s</string>
+    <string name="elite_memo_api_speed">%1$s/सेकंड</string>
+    <string name="elite_memo_api_saved_to">यहाँ सहेजा गया: %1$s</string>
+    <string name="elite_memo_api_ready">इंस्टॉल के लिए तैयार</string>
+    <string name="elite_memo_api_installer_opened">इंस्टॉलर खुल गया</string>
+    <string name="elite_memo_api_permission_title">साथी ऐप में इंस्टॉल की अनुमति दें</string>
+    <string name="elite_memo_api_permission_body">अपडेट इंस्टॉल करने से पहले Android अनुमति माँगता है। इसे चालू करें, फिर दोबारा कोशिश करें।</string>
+    <string name="elite_memo_api_allow_installs">सेटिंग्स खोलें</string>
+    <string name="elite_memo_api_permission_dialog_title">एक और अनुमति</string>
+    <string name="elite_memo_api_permission_dialog_confirm">सेटिंग्स खोलें</string>
+    <string name="elite_memo_api_permission_dialog_dismiss">बाद में</string>
+    <string name="elite_memo_api_error_generic">अपडेट इंस्टॉल नहीं हो सका।</string>
 </resources>

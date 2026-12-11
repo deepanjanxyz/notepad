@@ -13,6 +13,7 @@ data class ReleaseEntry(
     val prerelease: Boolean,
     val publishedAt: String,
     val apkUrl: String?,
+    val apkSizeBytes: Long?,
     val htmlUrl: String
 ) {
     val channel: ReleaseChannel
@@ -48,12 +49,14 @@ object ReleaseCatalog {
             val item = array.optJSONObject(index) ?: continue
             val tag = item.optString("tag_name")
             if (tag.isBlank()) continue
+            val apk = firstApkAsset(item.optJSONArray("assets"))
             releases += ReleaseEntry(
                 tag = tag,
                 name = item.optString("name"),
                 prerelease = item.optBoolean("prerelease"),
                 publishedAt = item.optString("published_at"),
-                apkUrl = firstApkUrl(item.optJSONArray("assets")),
+                apkUrl = apk?.first,
+                apkSizeBytes = apk?.second,
                 htmlUrl = item.optString("html_url")
             )
         }
@@ -69,14 +72,17 @@ object ReleaseCatalog {
         return latest
     }
 
-    private fun firstApkUrl(assets: JSONArray?): String? {
+    private fun firstApkAsset(assets: JSONArray?): Pair<String, Long?>? {
         if (assets == null) return null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
             val name = asset.optString("name")
             if (!name.endsWith(".apk", ignoreCase = true)) continue
             val url = asset.optString("browser_download_url")
-            if (url.isNotBlank()) return url
+            if (url.isNotBlank()) {
+                val size = asset.optLong("size", -1L).takeIf { it > 0 }
+                return url to size
+            }
         }
         return null
     }

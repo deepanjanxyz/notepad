@@ -264,4 +264,23 @@
     <string name="elite_memo_api_password_label">Password</string>
     <string name="elite_memo_api_password_hint">At least 8 characters. You will be asked for it when you open the page.</string>
     <string name="elite_memo_api_port_invalid">Use a port between 1024 and 65535.</string>
+    <string name="elite_memo_api_status_online">Connected</string>
+    <string name="elite_memo_api_status_offline">Not connected</string>
+    <string name="elite_memo_api_open_releases">Releases on GitHub</string>
+    <string name="elite_memo_api_visit_website">Visit memo.deepanjan.xyz</string>
+    <string name="elite_memo_api_published">Published %1$s</string>
+    <string name="elite_memo_api_size">%1$s</string>
+    <string name="elite_memo_api_verifying">Verifying download…</string>
+    <string name="elite_memo_api_progress">%1$s of %2$s</string>
+    <string name="elite_memo_api_speed">%1$s/s</string>
+    <string name="elite_memo_api_saved_to">Saved to %1$s</string>
+    <string name="elite_memo_api_ready">Ready to install</string>
+    <string name="elite_memo_api_installer_opened">Installer opened</string>
+    <string name="elite_memo_api_permission_title">Allow installs in the companion</string>
+    <string name="elite_memo_api_permission_body">Android needs your permission before the companion can install updates. Turn it on, then try again.</string>
+    <string name="elite_memo_api_allow_installs">Open settings</string>
+    <string name="elite_memo_api_permission_dialog_title">One more permission</string>
+    <string name="elite_memo_api_permission_dialog_confirm">Open settings</string>
+    <string name="elite_memo_api_permission_dialog_dismiss">Later</string>
+    <string name="elite_memo_api_error_generic">The update could not be installed.</string>
 </resources>

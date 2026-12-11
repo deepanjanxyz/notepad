@@ -36,6 +36,17 @@ sealed interface BridgeResult {
 }
 
 /**
+ * A live update event streamed by the companion while it downloads and verifies a build.
+ * Kept off [BridgeResult] so progress never resolves the install request.
+ */
+data class InstallProgress(
+    val stage: String,
+    val bytesRead: Long,
+    val totalBytes: Long,
+    val path: String
+)
+
+/**
  * Client for the Elite Memo Pro API companion app.
  *
  * Elite Memo Pro deliberately holds no permissions, so everything that needs the network or
@@ -45,6 +56,8 @@ sealed interface BridgeResult {
 class EliteMemoApiBridge(context: Context) {
     private val appContext = context.applicationContext
     private val pending = ConcurrentHashMap<String, CompletableDeferred<BridgeResult>>()
+    private val installListeners =
+        ConcurrentHashMap<String, (InstallProgress) -> Unit>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Called after a write lands in the database, so the browser can be refreshed. */
@@ -81,6 +94,11 @@ class EliteMemoApiBridge(context: Context) {
                 applyWrite(requestId, payloadJson)
                 return
             }
+            if (capability == INSTALL_STATE_CAPABILITY) {
+                val listener = requestId?.let { installListeners[it] }
+                listener?.invoke(parseInstallProgress(payloadJson))
+                return
+            }
             complete(requestId, BridgeResult.Capability(status, payloadJson.orEmpty()))
         }
 
@@ -100,6 +118,13 @@ class EliteMemoApiBridge(context: Context) {
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
             sessionId = null
+            pending.values.forEach { deferred ->
+                deferred.complete(
+                    BridgeResult.Failure(ERROR_UNAVAILABLE, "The companion disconnected.")
+                )
+            }
+            pending.clear()
+            installListeners.clear()
         }
     }
 
@@ -170,25 +195,40 @@ class EliteMemoApiBridge(context: Context) {
     }
 
     /** Asks the companion to download a release and open the system installer. */
-    suspend fun installRelease(apkUrl: String, versionLabel: String): BridgeResult =
-        withContext(Dispatchers.IO) {
-            val bridge = service
-                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
-            val session = sessionId
-                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
-            val requestId = UUID.randomUUID().toString()
-            val deferred = CompletableDeferred<BridgeResult>()
-            pending[requestId] = deferred
-            try {
-                bridge.installRelease(session, requestId, apkUrl, versionLabel)
-                withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
-                    ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
-            } catch (exception: RemoteException) {
-                BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
-            } finally {
-                pending.remove(requestId)
-            }
+    suspend fun installRelease(
+        apkUrl: String,
+        versionLabel: String,
+        onProgress: (InstallProgress) -> Unit = {}
+    ): BridgeResult = withContext(Dispatchers.IO) {
+        val bridge = service
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+        val session = sessionId
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<BridgeResult>()
+        pending[requestId] = deferred
+        installListeners[requestId] = onProgress
+        try {
+            bridge.installRelease(session, requestId, apkUrl, versionLabel)
+            withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
+                ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
+        } catch (exception: RemoteException) {
+            BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
+        } finally {
+            pending.remove(requestId)
+            installListeners.remove(requestId)
         }
+    }
+
+    private fun parseInstallProgress(payloadJson: String?): InstallProgress {
+        val body = runCatching { JSONObject(payloadJson.orEmpty()) }.getOrNull()
+        return InstallProgress(
+            stage = body?.optString("stage").orEmpty(),
+            bytesRead = body?.optLong("bytes", 0L) ?: 0L,
+            totalBytes = body?.optLong("total", -1L) ?: -1L,
+            path = body?.optString("path").orEmpty()
+        )
+    }
 
     /** The capabilities this companion build offers, as a JSON array. */
     suspend fun capabilities(): String? = withContext(Dispatchers.IO) {
@@ -327,10 +367,11 @@ class EliteMemoApiBridge(context: Context) {
 
     companion object {
         const val COMPANION_PACKAGE = "com.deepanjanxyz.notepad.core"
+        const val INSTALL_PERMISSION_REQUIRED = "install.permission_required"
         private const val BIND_ACTION = "com.deepanjanxyz.notepad.core.BIND_CORE"
         private const val BIND_TIMEOUT_MS = 5_000L
         private const val REQUEST_TIMEOUT_MS = 20_000L
-        private const val INSTALL_TIMEOUT_MS = 120_000L
+        private const val INSTALL_TIMEOUT_MS = 300_000L
         private const val ERROR_UNAVAILABLE = -1
         private const val ERROR_TIMEOUT = -2
     }
@@ -338,3 +379,4 @@ class EliteMemoApiBridge(context: Context) {
 
 private const val WRITE_CAPABILITY = "notes.write"
 private const val WRITE_RESULT_CAPABILITY = "notes.write.result"
+private const val INSTALL_STATE_CAPABILITY = "install.state"

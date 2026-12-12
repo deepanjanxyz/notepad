@@ -106,6 +106,7 @@ import com.deepanjanxyz.notepad.domain.model.hasNoText
 import com.deepanjanxyz.notepad.domain.model.lineText
 import com.deepanjanxyz.notepad.domain.model.parseNoteSegments
 import com.deepanjanxyz.notepad.domain.model.renumberNumberedSegments
+import com.deepanjanxyz.notepad.ui.components.AudioNoteBlock
 import com.deepanjanxyz.notepad.ui.components.ReminderDialog
 import com.deepanjanxyz.notepad.ui.components.StatefulBasicTextField
 import com.deepanjanxyz.notepad.ui.components.resolveLabelChipColors
@@ -203,6 +204,12 @@ fun NoteEditorScreen(
     val state = rememberNoteEditorState(noteId)
 
     val coroutineScope = rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            voicePlayer?.release()
+            voicePlayer = null
+        }
+    }
     val context = LocalContext.current
     val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -211,6 +218,10 @@ fun NoteEditorScreen(
     var bodyViewportWidthDp by state.bodyViewportWidthDp
     var bodyViewportHeightDp by state.bodyViewportHeightDp
     var isExportingPdf by state.isExportingPdf
+    var voicePlaying by remember { mutableStateOf(false) }
+    var voiceSeconds by remember { mutableStateOf(0) }
+    var voicePlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var voiceRecording by remember { mutableStateOf(startWithVoice) }
 
     var currentNoteId by state.currentNoteId
     var title by state.title
@@ -1404,6 +1415,13 @@ fun NoteEditorScreen(
         label = "editor_delete_scale"
     )
 
+    androidx.compose.runtime.LaunchedEffect(voicePlaying) {
+        while (voicePlaying) {
+            voiceSeconds = ((voicePlayer?.currentPosition ?: 0) / 1000)
+            kotlinx.coroutines.delay(250)
+        }
+    }
+
     Scaffold(
         containerColor = editorBackground,
         snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
@@ -1490,6 +1508,53 @@ fun NoteEditorScreen(
                         findQuery = ""
                         plainMatchToReveal = null
                         activeMatchIndex = 0
+                    }
+                )
+            }
+
+            val voiceBody = bodyTextFieldState.text.toString()
+            if (voiceBody.startsWith("[AUDIO_V1]")) {
+                AudioNoteBlock(
+                    recording = voiceRecording,
+                    playing = voicePlaying,
+                    seconds = voiceSeconds,
+                    onPlayPause = {
+                        val file = com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+                            .fileFor(context, voiceBody)
+                        if (file == null) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("The recording file is missing.")
+                            }
+                        } else if (voicePlayer == null) {
+                            val player = android.media.MediaPlayer()
+                            try {
+                                player.setDataSource(file.absolutePath)
+                                player.prepare()
+                                player.start()
+                                voicePlayer = player
+                                voicePlaying = true
+                            } catch (exception: Exception) {
+                                player.release()
+                                voicePlayer = null
+                                voicePlaying = false
+                            }
+                        } else {
+                            val player = voicePlayer
+                            if (voicePlaying) {
+                                player?.pause()
+                                voicePlaying = false
+                            } else {
+                                player?.start()
+                                voicePlaying = true
+                            }
+                        }
+                    },
+                    onDeleteConfirmed = {
+                        voicePlayer?.release()
+                        voicePlayer = null
+                        voicePlaying = false
+                        voiceSeconds = 0
+                        bodyTextFieldState.setTextAndPlaceCursorAtEnd("")
                     }
                 )
             }

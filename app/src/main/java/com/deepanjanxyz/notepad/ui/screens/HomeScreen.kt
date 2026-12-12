@@ -190,6 +190,7 @@ fun HomeScreen(
     onAddVoiceNote: () -> Unit = {},
     companionConnected: Boolean = true,
     onVoiceCaptured: (String) -> Unit = {},
+    onOpenVoiceCapture: () -> Unit = {},
     onDownloadCompanion: () -> Unit = {},
     onAddNewDrawingNote: () -> Unit = {},
     onClearSelection: () -> Unit,
@@ -1522,16 +1523,7 @@ fun HomeScreen(
                     onClick = {
                         showCreateOptionsSheet = false
                         if (companionConnected) {
-                            try {
-                                voiceLauncher.launch(
-                                    com.deepanjanxyz.notepad.elitememoapi.MediaNotes
-                                        .captureIntent("audio", 120_000L)
-                                )
-                            } catch (exception: android.content.ActivityNotFoundException) {
-                                // The companion is installed but its capture screen is not
-                                // reachable - explain that instead of crashing the app.
-                                showCompanionDialog = true
-                            }
+                            onOpenVoiceCapture()
                         } else {
                             showCompanionDialog = true
                         }

@@ -18,6 +18,7 @@ import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel
 import com.deepanjanxyz.notepad.ui.screens.EliteMemoApiScreen
 import com.deepanjanxyz.notepad.ui.screens.HomeScreen
 import com.deepanjanxyz.notepad.ui.screens.NoteEditorScreen
+import com.deepanjanxyz.notepad.ui.screens.VoiceCaptureScreen
 import com.deepanjanxyz.notepad.ui.screens.SettingsScreen
 import com.deepanjanxyz.notepad.ui.screens.TrashScreen
 import com.deepanjanxyz.notepad.ui.viewmodel.Screen
@@ -35,7 +36,18 @@ internal fun ScreenRoutes(routes: ScreenRouteState, screen: Screen) {
         is Screen.Trash -> TrashRoute(routes = routes)
         is Screen.Settings -> SettingsRoute(routes = routes)
         is Screen.EliteMemoApi -> EliteMemoApiRoute(routes = routes)
+        is Screen.VoiceCapture -> VoiceCaptureRoute(routes = routes)
     }
+}
+
+/** The recording screen; the companion supplies the microphone, this screen supplies the UI. */
+@Composable
+private fun VoiceCaptureRoute(routes: ScreenRouteState) {
+    val apiViewModel: EliteMemoApiViewModel = viewModel()
+    VoiceCaptureScreen(
+        onClose = { routes.viewModel.navigateTo(Screen.Home) },
+        viewModel = apiViewModel
+    )
 }
 
 /** Opens [note], on the drawing screen when it holds a drawing, back to [from]. */
@@ -75,6 +87,7 @@ private fun HomeRoute(routes: ScreenRouteState) {
         onAddVoiceNote = { apiViewModel.captureVoiceNote() },
         companionConnected = apiState.companionBound,
         onVoiceCaptured = { payload -> apiViewModel.storeCapturedVoice(payload) },
+        onOpenVoiceCapture = { routes.viewModel.navigateTo(Screen.VoiceCapture()) },
         onDownloadCompanion = {
             try {
                 context.startActivity(

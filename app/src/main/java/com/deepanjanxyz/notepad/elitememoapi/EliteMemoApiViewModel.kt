@@ -188,6 +188,42 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    /** Starts the companion recorder; returns null on success or a reason on failure. */
+    suspend fun startAudio(): String? {
+        val payload = JSONObject().put("kind", "audio.start").toString()
+        return when (val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)) {
+            is BridgeResult.Capability -> runCatching {
+                JSONObject(result.payloadJson).optString("error").ifEmpty { null }
+            }.getOrNull()
+
+            is BridgeResult.Failure -> result.message
+            else -> "The recorder did not start."
+        }
+    }
+
+    /** Stops the recorder and returns the stored audio reference, or null. */
+    suspend fun stopAudio(): String? {
+        val payload = JSONObject().put("kind", "audio.stop").toString()
+        val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
+        if (result !is BridgeResult.Capability) return null
+        return MediaNotes(getApplication()).storeRecording(result.payloadJson)
+    }
+
+    /** Saves a voice note with its title and text in one note. */
+    fun saveVoiceNote(title: String, notes: String, audioRef: String) {
+        viewModelScope.launch {
+            val content = if (notes.isBlank()) audioRef else "$audioRef\n\n$notes"
+            repository.insertOrUpdate(
+                Note(
+                    title = title.ifBlank { "Voice note" },
+                    content = content,
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
     fun stopSharing() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)

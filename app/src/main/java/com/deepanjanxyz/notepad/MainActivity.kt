@@ -268,6 +268,7 @@ private fun screenRank(screen: Screen): Int = when (screen) {
     is Screen.Trash -> DestinationRank.TRASH
     is Screen.Settings -> DestinationRank.SETTINGS
     is Screen.EliteMemoApi -> DestinationRank.SETTINGS
+    is Screen.VoiceCapture -> DestinationRank.EDITOR
     is Screen.Editor -> DestinationRank.EDITOR
     is Screen.Drawing -> DestinationRank.DRAWING
 }.ordinal

@@ -73,7 +73,7 @@ private fun HomeRoute(routes: ScreenRouteState) {
         },
         onAddNewDrawingNote = { routes.viewModel.navigateTo(Screen.Drawing(0L)) },
         onAddVoiceNote = { apiViewModel.captureVoiceNote() },
-        companionConnected = apiState.connected,
+        companionConnected = apiState.companionBound,
         onVoiceCaptured = { payload -> apiViewModel.storeCapturedVoice(payload) },
         onDownloadCompanion = {
             try {

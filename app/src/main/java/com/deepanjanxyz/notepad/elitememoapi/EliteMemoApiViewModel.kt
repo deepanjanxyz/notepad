@@ -16,6 +16,7 @@ import org.json.JSONObject
 data class EliteMemoApiUiState(
     val companionInstalled: Boolean = false,
     val connected: Boolean = false,
+    val companionBound: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
     val releases: Map<ReleaseChannel, ReleaseEntry> = emptyMap(),
@@ -69,11 +70,13 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.value = _uiState.value.copy(
                     companionInstalled = true,
                     connected = false,
+                    companionBound = false,
                     loading = false,
                     error = "Could not reach Elite Memo Pro API. Open it once, then try again."
                 )
                 return@launch
             }
+            _uiState.value = _uiState.value.copy(companionBound = true)
             when (
                 val result = bridge.request(
                     method = "GET",

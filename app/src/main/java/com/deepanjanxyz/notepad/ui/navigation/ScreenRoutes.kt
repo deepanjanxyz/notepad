@@ -134,6 +134,7 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
         startWithVoice = screen.startWithVoice,
+        apiViewModel = viewModel(),
         availableTags = routes.allTags,
         labelDetails = routes.displayLabelDetails,
         onGetNote = { id -> routes.viewModel.getNote(id) },

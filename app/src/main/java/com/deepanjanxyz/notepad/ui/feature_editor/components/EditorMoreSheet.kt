@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -58,6 +59,7 @@ internal fun EditorMoreSheet(
     onExportPdf: () -> Unit,
     onExportMarkdown: () -> Unit,
     onOpenLabels: () -> Unit,
+    onVoiceNote: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     sheetState: SheetState
@@ -160,6 +162,15 @@ internal fun EditorMoreSheet(
                 onClick = {
                     onDismiss()
                     onOpenLabels()
+                }
+            )
+            MoreSheetRow(
+                icon = Icons.Default.Mic,
+                label = "Voice note",
+                testTag = "voice_note_button",
+                onClick = {
+                    onDismiss()
+                    onVoiceNote()
                 }
             )
             MoreSheetRow(

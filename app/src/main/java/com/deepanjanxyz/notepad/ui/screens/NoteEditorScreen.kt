@@ -187,6 +187,7 @@ fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
     startWithVoice: Boolean = false,
+    apiViewModel: com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel? = null,
     availableTags: List<String>,
     labelDetails: List<Label> = emptyList(),
     onGetNote: suspend (Long) -> Note?,
@@ -1970,6 +1971,19 @@ fun NoteEditorScreen(
             onExportPdf = { exportPdf() },
             onExportMarkdown = { exportMarkdown() },
             onOpenLabels = { showLabelsSheet = true },
+            onVoiceNote = {
+                showMoreSheet = false
+                coroutineScope.launch {
+                    val problem = apiViewModel?.startAudio()
+                    val message = when {
+                        apiViewModel == null -> "Elite Memo Pro API is not available."
+                        problem == null -> "Recording started."
+                        problem == "permission" -> "Elite Memo Pro API needs the microphone permission."
+                        else -> problem
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+            },
             onDelete = {
                 if (!isDeleting) {
                     isDeleting = true

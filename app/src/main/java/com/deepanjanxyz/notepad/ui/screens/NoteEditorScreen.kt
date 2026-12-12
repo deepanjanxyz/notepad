@@ -216,6 +216,16 @@ fun NoteEditorScreen(
     var voiceSeconds by remember { mutableStateOf(0) }
     var voicePlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     var voiceRecording by remember { mutableStateOf(startWithVoice) }
+    val voicePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        coroutineScope.launch {
+            val retry = apiViewModel?.startAudio()
+            snackbarHostState.showSnackbar(
+                if (retry == null) "Recording started." else (retry ?: "The recorder did not start.")
+            )
+        }
+    }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             voicePlayer?.release()
@@ -2043,10 +2053,17 @@ fun NoteEditorScreen(
                     val message = when {
                         apiViewModel == null -> "Elite Memo Pro API is not available."
                         problem == null -> "Recording started."
-                        problem == "permission" -> "Elite Memo Pro API needs the microphone permission."
+                        problem == "permission" -> "Allow the microphone for Elite Memo Pro API."
                         else -> problem
                     }
-                    snackbarHostState.showSnackbar(message)
+                    if (problem == "permission" && apiViewModel != null) {
+                        voicePermissionLauncher.launch(
+                            com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+                                .captureIntent("permission", 0L)
+                        )
+                    } else {
+                        snackbarHostState.showSnackbar(message)
+                    }
                 }
             },
             onDelete = {

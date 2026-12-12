@@ -44,8 +44,8 @@ android {
         applicationId = "com.deepanjanxyz.notepad"
         minSdk = 24
         targetSdk = 37
-        versionCode = 49
-        versionName = "alpha16"
+        versionCode = 50
+        versionName = "alpha17"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

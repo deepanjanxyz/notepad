@@ -75,13 +75,15 @@ private fun HomeRoute(routes: ScreenRouteState) {
         onAddVoiceNote = { apiViewModel.captureVoiceNote() },
         companionConnected = apiState.connected,
         onDownloadCompanion = {
-            runCatching {
+            try {
                 context.startActivity(
                     Intent(
                         Intent.ACTION_VIEW,
                         android.net.Uri.parse(COMPANION_RELEASES_URL)
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
+            } catch (exception: android.content.ActivityNotFoundException) {
+                // No browser on this device; the dialog simply closes.
             }
         },
         onClearSelection = { routes.viewModel.clearSelection() },

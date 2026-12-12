@@ -186,6 +186,7 @@ private data class LineFindMatch(
 fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
+    startWithVoice: Boolean = false,
     availableTags: List<String>,
     labelDetails: List<Label> = emptyList(),
     onGetNote: suspend (Long) -> Note?,

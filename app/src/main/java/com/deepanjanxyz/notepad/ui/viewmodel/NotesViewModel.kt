@@ -42,7 +42,8 @@ sealed interface Screen {
     data class Editor(
         val noteId: Long = 0L,
         val returnTo: Screen = Home,
-        val startInChecklist: Boolean = false
+        val startInChecklist: Boolean = false,
+        val startWithVoice: Boolean = false
     ) : Screen
     data class Drawing(val noteId: Long = 0L, val returnTo: Screen = Home) : Screen
     data object Archive : Screen

@@ -201,6 +201,25 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    suspend fun pauseAudio(): Boolean = sendAudioCommand("audio.pause", "paused")
+
+    suspend fun resumeAudio(): Boolean = sendAudioCommand("audio.resume", "resumed")
+
+    /** Peak amplitude of the last buffer, for drawing the real waveform. */
+    suspend fun audioLevel(): Int {
+        val payload = JSONObject().put("kind", "audio.level").toString()
+        val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
+        if (result !is BridgeResult.Capability) return 0
+        return runCatching { JSONObject(result.payloadJson).optInt("level", 0) }.getOrDefault(0)
+    }
+
+    private suspend fun sendAudioCommand(kind: String, key: String): Boolean {
+        val payload = JSONObject().put("kind", kind).toString()
+        val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
+        if (result !is BridgeResult.Capability) return false
+        return runCatching { JSONObject(result.payloadJson).optBoolean(key, false) }.getOrDefault(false)
+    }
+
     /** Stops the recorder and returns the stored audio reference, or null. */
     suspend fun stopAudio(): String? {
         val payload = JSONObject().put("kind", "audio.stop").toString()

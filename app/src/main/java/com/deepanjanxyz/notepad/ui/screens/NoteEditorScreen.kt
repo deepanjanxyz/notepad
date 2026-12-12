@@ -204,12 +204,6 @@ fun NoteEditorScreen(
     val state = rememberNoteEditorState(noteId)
 
     val coroutineScope = rememberCoroutineScope()
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose {
-            voicePlayer?.release()
-            voicePlayer = null
-        }
-    }
     val context = LocalContext.current
     val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -222,6 +216,12 @@ fun NoteEditorScreen(
     var voiceSeconds by remember { mutableStateOf(0) }
     var voicePlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     var voiceRecording by remember { mutableStateOf(startWithVoice) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            voicePlayer?.release()
+            voicePlayer = null
+        }
+    }
 
     var currentNoteId by state.currentNoteId
     var title by state.title

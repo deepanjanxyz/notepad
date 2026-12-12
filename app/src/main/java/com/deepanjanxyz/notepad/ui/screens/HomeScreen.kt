@@ -83,6 +83,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -189,6 +191,7 @@ fun HomeScreen(
     onAddNewChecklistNote: () -> Unit = {},
     onAddVoiceNote: () -> Unit = {},
     companionConnected: Boolean = true,
+    onVoiceCaptured: (String) -> Unit = {},
     onDownloadCompanion: () -> Unit = {},
     onAddNewDrawingNote: () -> Unit = {},
     onClearSelection: () -> Unit,
@@ -210,6 +213,15 @@ fun HomeScreen(
 ) {
     var showCreateOptionsSheet by remember { mutableStateOf(false) }
     var showCompanionDialog by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val payload = result.data?.getStringExtra("payload").orEmpty()
+            if (payload.isNotEmpty()) onVoiceCaptured(payload)
+        }
+    }
     var showExportSheet by remember { mutableStateOf(false) }
     var showBulkColorSheet by remember { mutableStateOf(false) }
     var showBulkLabelsSheet by remember { mutableStateOf(false) }
@@ -1512,7 +1524,14 @@ fun HomeScreen(
                 Surface(
                     onClick = {
                         showCreateOptionsSheet = false
-                        if (companionConnected) onAddVoiceNote() else showCompanionDialog = true
+                        if (companionConnected) {
+                            voiceLauncher.launch(
+                                com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+                                    .captureIntent("audio", 120_000L)
+                            )
+                        } else {
+                            showCompanionDialog = true
+                        }
                     },
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,

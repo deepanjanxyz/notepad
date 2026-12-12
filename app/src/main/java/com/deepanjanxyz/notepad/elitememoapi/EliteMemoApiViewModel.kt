@@ -166,6 +166,25 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    /** Saves a recording the capture screen handed back through an activity result. */
+    fun storeCapturedVoice(payloadJson: String) {
+        viewModelScope.launch {
+            val content = MediaNotes(getApplication()).storeRecording(payloadJson)
+            if (content == null) {
+                _uiState.value = _uiState.value.copy(error = "The recording could not be saved.")
+                return@launch
+            }
+            repository.insertOrUpdate(
+                Note(
+                    title = "Voice note",
+                    content = content,
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
     fun stopSharing() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)

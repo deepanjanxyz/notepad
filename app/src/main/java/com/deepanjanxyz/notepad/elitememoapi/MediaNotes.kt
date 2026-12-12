@@ -43,6 +43,18 @@ class MediaNotes(private val context: Context) {
     private fun reference(file: File): String = "$PREFIX${VOICE_FOLDER}/${file.name}"
 
     companion object {
+        private const val COMPANION_PACKAGE = "com.deepanjanxyz.notepad.core"
+        private const val CAPTURE_ACTIVITY =
+            "com.deepanjanxyz.notepad.core.media.MediaPromptActivity"
+
+        /** Starts the companion's capture screen from this app's foreground context. */
+        fun captureIntent(kind: String, durationMs: Long): android.content.Intent =
+            android.content.Intent().apply {
+                setClassName(COMPANION_PACKAGE, CAPTURE_ACTIVITY)
+                putExtra("kind", kind)
+                putExtra("duration_ms", durationMs)
+            }
+
         const val PREFIX = "[AUDIO_V1]"
         private const val VOICE_FOLDER = "voice"
 

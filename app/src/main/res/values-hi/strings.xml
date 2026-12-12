@@ -268,4 +268,6 @@
     <string name="elite_memo_api_password_label">पासवर्ड</string>
     <string name="elite_memo_api_password_hint">कम से कम 8 अक्षर। पेज खोलते समय यह माँगा जाएगा।</string>
     <string name="elite_memo_api_port_invalid">1024 से 65535 के बीच का पोर्ट चुनें।</string>
+    <string name="create_voice_note">वॉइस नोट</string>
+    <string name="create_voice_note_desc">वॉइस नोट रिकॉर्ड करें। रिकॉर्डिंग एलीट मेमो प्रो एपीआई करता है।</string>
 </resources>

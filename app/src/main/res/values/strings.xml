@@ -264,4 +264,6 @@
     <string name="elite_memo_api_password_label">Password</string>
     <string name="elite_memo_api_password_hint">At least 8 characters. You will be asked for it when you open the page.</string>
     <string name="elite_memo_api_port_invalid">Use a port between 1024 and 65535.</string>
+    <string name="create_voice_note">Voice note</string>
+    <string name="create_voice_note_desc">Record a voice note. Recording is done by Elite Memo Pro API.</string>
 </resources>

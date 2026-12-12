@@ -3,12 +3,14 @@ package com.deepanjanxyz.notepad.ui.navigation
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.res.stringResource
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.screens.ArchiveScreen
 import com.deepanjanxyz.notepad.ui.screens.DrawingScreen
+import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel
 import com.deepanjanxyz.notepad.ui.screens.EliteMemoApiScreen
 import com.deepanjanxyz.notepad.ui.screens.HomeScreen
 import com.deepanjanxyz.notepad.ui.screens.NoteEditorScreen
@@ -44,6 +46,7 @@ private fun openNote(routes: ScreenRouteState, note: Note, from: Screen) {
 
 @Composable
 private fun HomeRoute(routes: ScreenRouteState) {
+    val apiViewModel: EliteMemoApiViewModel = viewModel()
     HomeScreen(
         uiState = routes.uiState,
         notes = routes.filteredNotes,
@@ -63,6 +66,7 @@ private fun HomeRoute(routes: ScreenRouteState) {
             routes.viewModel.navigateTo(Screen.Editor(0L, startInChecklist = true))
         },
         onAddNewDrawingNote = { routes.viewModel.navigateTo(Screen.Drawing(0L)) },
+        onAddVoiceNote = { apiViewModel.captureVoiceNote() },
         onClearSelection = { routes.viewModel.clearSelection() },
         onSelectAll = { routes.viewModel.selectAll(routes.filteredNotes) },
         onMoveSelectedToTrash = { selectedIds ->

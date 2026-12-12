@@ -268,4 +268,6 @@
     <string name="elite_memo_api_password_label">পাসওয়ার্ড</string>
     <string name="elite_memo_api_password_hint">কমপক্ষে ৮ অক্ষর। পেজ খোলার সময় এটি চাইবে।</string>
     <string name="elite_memo_api_port_invalid">১০২৪ থেকে ৬৫৫৩৫-এর মধ্যে একটি পোর্ট দিন।</string>
+    <string name="create_voice_note">ভয়েস নোট</string>
+    <string name="create_voice_note_desc">ভয়েস নোট রেকর্ড করুন। রেকর্ডিং করে এলিট মেমো প্রো এপিআই।</string>
 </resources>

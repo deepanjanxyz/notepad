@@ -131,6 +131,41 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    /** Records a voice note through the companion and stores it as a note of this app. */
+    fun captureVoiceNote() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            val payload = JSONObject()
+                .put("kind", "audio")
+                .put("durationMs", VOICE_NOTE_MS)
+                .toString()
+            val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
+            _uiState.value = _uiState.value.copy(loading = false)
+            when (result) {
+                is BridgeResult.Capability -> {
+                    val content = MediaNotes(getApplication()).storeRecording(result.payloadJson)
+                    if (content == null) {
+                        _uiState.value = _uiState.value.copy(error = "The recording could not be saved.")
+                        return@launch
+                    }
+                    repository.insertOrUpdate(
+                        Note(
+                            title = "Voice note",
+                            content = content,
+                            createdAt = System.currentTimeMillis(),
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+
+                is BridgeResult.Failure -> _uiState.value =
+                    _uiState.value.copy(error = result.message)
+
+                else -> Unit
+            }
+        }
+    }
+
     fun stopSharing() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
@@ -229,6 +264,8 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 }
 
 private const val WEB_CAPABILITY = "web.ui"
+private const val MEDIA_CAPTURE_CAPABILITY = "media.capture"
+private const val VOICE_NOTE_MS = 120_000L
 
 private val WEB_ASSET_FILES = listOf(
     "index.html",

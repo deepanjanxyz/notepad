@@ -3,6 +3,10 @@ package com.deepanjanxyz.notepad.ui.navigation
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.res.stringResource
 import com.deepanjanxyz.notepad.R
@@ -47,6 +51,8 @@ private fun openNote(routes: ScreenRouteState, note: Note, from: Screen) {
 @Composable
 private fun HomeRoute(routes: ScreenRouteState) {
     val apiViewModel: EliteMemoApiViewModel = viewModel()
+    val apiState by apiViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     HomeScreen(
         uiState = routes.uiState,
         notes = routes.filteredNotes,
@@ -67,6 +73,17 @@ private fun HomeRoute(routes: ScreenRouteState) {
         },
         onAddNewDrawingNote = { routes.viewModel.navigateTo(Screen.Drawing(0L)) },
         onAddVoiceNote = { apiViewModel.captureVoiceNote() },
+        companionConnected = apiState.connected,
+        onDownloadCompanion = {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse(COMPANION_RELEASES_URL)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        },
         onClearSelection = { routes.viewModel.clearSelection() },
         onSelectAll = { routes.viewModel.selectAll(routes.filteredNotes) },
         onMoveSelectedToTrash = { selectedIds ->
@@ -250,3 +267,6 @@ private fun EliteMemoApiRoute(routes: ScreenRouteState) {
         notes = routes.rawActiveNotes
     )
 }
+
+private const val COMPANION_RELEASES_URL =
+    "https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest"

@@ -270,4 +270,7 @@
     <string name="elite_memo_api_port_invalid">১০২৪ থেকে ৬৫৫৩৫-এর মধ্যে একটি পোর্ট দিন।</string>
     <string name="create_voice_note">ভয়েস নোট</string>
     <string name="create_voice_note_desc">ভয়েস নোট রেকর্ড করুন। রেকর্ডিং করে এলিট মেমো প্রো এপিআই।</string>
+    <string name="companion_missing_title">এলিট মেমো প্রো এপিআই সংযুক্ত নেই</string>
+    <string name="companion_missing_body">ভয়েস নোট রেকর্ড করে এলিট মেমো প্রো এপিআই। ব্যবহার করতে এটি ইনস্টল বা সংযুক্ত করুন।</string>
+    <string name="companion_download">ডাউনলোড</string>
 </resources>

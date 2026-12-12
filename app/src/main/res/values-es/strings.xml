@@ -356,4 +356,7 @@
     <string name="elite_memo_api_port_invalid">Usa un puerto entre 1024 y 65535.</string>
     <string name="create_voice_note">Nota de voz</string>
     <string name="create_voice_note_desc">Graba una nota de voz. La grabación la hace Elite Memo Pro API.</string>
+    <string name="companion_missing_title">Elite Memo Pro API no está conectada</string>
+    <string name="companion_missing_body">Las notas de voz las graba Elite Memo Pro API. Instálala o conéctala para usarlas.</string>
+    <string name="companion_download">Descargar</string>
 </resources>

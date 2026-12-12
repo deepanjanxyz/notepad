@@ -83,6 +83,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -186,6 +187,8 @@ fun HomeScreen(
     onAddNewNote: () -> Unit,
     onAddNewChecklistNote: () -> Unit = {},
     onAddVoiceNote: () -> Unit = {},
+    companionConnected: Boolean = true,
+    onDownloadCompanion: () -> Unit = {},
     onAddNewDrawingNote: () -> Unit = {},
     onClearSelection: () -> Unit,
     onSelectAll: () -> Unit,
@@ -205,6 +208,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     var showCreateOptionsSheet by remember { mutableStateOf(false) }
+    var showCompanionDialog by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showBulkColorSheet by remember { mutableStateOf(false) }
     var showBulkLabelsSheet by remember { mutableStateOf(false) }
@@ -1364,6 +1368,27 @@ fun HomeScreen(
         )
     }
 
+    if (showCompanionDialog) {
+        AlertDialog(
+            onDismissRequest = { showCompanionDialog = false },
+            title = { Text(stringResource(R.string.companion_missing_title)) },
+            text = { Text(stringResource(R.string.companion_missing_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCompanionDialog = false
+                    onDownloadCompanion()
+                }) {
+                    Text(stringResource(R.string.companion_download))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCompanionDialog = false }) {
+                    Text(stringResource(R.string.trash_cancel))
+                }
+            }
+        )
+    }
+
     if (showCreateOptionsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showCreateOptionsSheet = false },
@@ -1382,7 +1407,7 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Option 1: Text Note (Standard text & checklist editor)
                 Surface(
@@ -1397,7 +1422,7 @@ fun HomeScreen(
                         .testTag("create_text_note_option")
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1431,7 +1456,7 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Option 2: Checklist (Editor that opens straight into tickable items)
                 Surface(
@@ -1446,7 +1471,7 @@ fun HomeScreen(
                         .testTag("create_checklist_note_option")
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1480,13 +1505,13 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Option 3: Voice note (recorded by the companion, stored in this app)
                 Surface(
                     onClick = {
                         showCreateOptionsSheet = false
-                        onAddVoiceNote()
+                        if (companionConnected) onAddVoiceNote() else showCompanionDialog = true
                     },
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1495,7 +1520,7 @@ fun HomeScreen(
                         .testTag("create_voice_note_option")
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1529,7 +1554,7 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Option 4: Drawing Note (Dedicated drawing canvas screen)
                 Surface(
@@ -1544,7 +1569,7 @@ fun HomeScreen(
                         .testTag("create_drawing_note_option")
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(

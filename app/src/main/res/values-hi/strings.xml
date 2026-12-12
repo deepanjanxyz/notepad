@@ -270,4 +270,7 @@
     <string name="elite_memo_api_port_invalid">1024 से 65535 के बीच का पोर्ट चुनें।</string>
     <string name="create_voice_note">वॉइस नोट</string>
     <string name="create_voice_note_desc">वॉइस नोट रिकॉर्ड करें। रिकॉर्डिंग एलीट मेमो प्रो एपीआई करता है।</string>
+    <string name="companion_missing_title">एलीट मेमो प्रो एपीआई जुड़ा नहीं है</string>
+    <string name="companion_missing_body">वॉइस नोट एलीट मेमो प्रो एपीआई रिकॉर्ड करता है। उपयोग के लिए इसे इंस्टॉल या कनेक्ट करें।</string>
+    <string name="companion_download">डाउनलोड</string>
 </resources>

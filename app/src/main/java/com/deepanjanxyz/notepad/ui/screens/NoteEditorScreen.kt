@@ -222,7 +222,7 @@ fun NoteEditorScreen(
         coroutineScope.launch {
             val retry = apiViewModel?.startAudio()
             snackbarHostState.showSnackbar(
-                if (retry == null) "Recording started." else (retry ?: "The recorder did not start.")
+                if (retry == null) "Recording started." else retry
             )
         }
     }
@@ -2056,7 +2056,7 @@ fun NoteEditorScreen(
                         problem == "permission" -> "Allow the microphone for Elite Memo Pro API."
                         else -> problem
                     }
-                    if (problem == "permission" && apiViewModel != null) {
+                    if (problem == "permission") {
                         voicePermissionLauncher.launch(
                             com.deepanjanxyz.notepad.elitememoapi.MediaNotes
                                 .captureIntent("permission", 0L)

@@ -71,6 +71,10 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          # Nothing is restored and nothing is saved: every release downloads its
+          # dependencies again, so the published APK is reproducible from a cold tree.
+          cache-disabled: true
 
       - name: Set up Android SDK tools and accept licenses
         uses: android-actions/setup-android@v4.0.4
@@ -337,7 +341,7 @@ jobs:
             echo "🔴 Release failed: decoded keystore is empty."
             exit 1
           fi
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon --no-build-cache --refresh-dependencies
 
       - name: Delete the decoded keystore
         if: always()

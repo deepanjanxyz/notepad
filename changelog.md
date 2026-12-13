@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.2.0.PoC (versionCode 53) — proof of concept
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+**Companion app:** [latest Elite Memo Pro API release](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Windows and browser support
+- **Notes in a browser on the same Wi-Fi**: the companion serves the page over HTTPS; the phone shows the address and the certificate fingerprint to compare.
+- **Read and write**: create, edit, colour, tag and trash notes from the browser, saved straight into the app's own database.
+- **Drawings** made in the browser open in the app's drawing screen and the other way round, in the same `[DRAWING_V1]` format.
+- **Compiled workspace**: the browser logic is a Rust module built to WebAssembly, shipped inside the app.
+
+### Voice notes
+- **Recording screen** with a live amplitude waveform, elapsed timer, pause, resume and stop.
+- **Microphone stays in the companion**: Elite Memo Pro declares no microphone permission and never asks for one.
+- **Audio strip inside the note**, above the text, with playback and a five-second undo on delete.
+
+### Permissions and updates
+- **Companion holds the permissions**: internet, camera, microphone, wake lock, install packages and the battery-optimisation exemption.
+- **Foreground service** while recording, so Android does not cut the microphone off.
+- **Signed updates**: each release carries both APKs, an `update.json` with SHA-256 hashes, and a version-code check that refuses a downgrade.
+
 ## v1.2.0 (versionCode 36)
 
 ### Label colours and descriptions

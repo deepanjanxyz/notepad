@@ -66,6 +66,14 @@ function setDirty(value) {
   if (button) button.disabled = !value;
 }
 
+// The page has no autosave, so closing the tab with the save button still lit
+// would drop whatever was typed since the last save.
+window.addEventListener("beforeunload", (event) => {
+  if (!dirty) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
+
 function loadNotes() {
   return fetch("api/notes", { credentials: "same-origin", cache: "no-store" })
     .then((response) => (response.ok ? response.json() : Promise.reject(new Error("HTTP " + response.status))))

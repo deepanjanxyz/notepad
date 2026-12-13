@@ -16,6 +16,8 @@ import com.deepanjanxyz.notepad.core.ipc.ICoreCallback
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -66,6 +68,7 @@ class EliteMemoApiBridge(context: Context) {
     private var sessionId: String? = null
     private var bound = false
     private var awaitingService: CompletableDeferred<ICoreBridge>? = null
+    private val connectMutex = Mutex()
 
     private val callback = object : ICoreCallback.Stub() {
         override fun onNetworkResponse(
@@ -139,32 +142,37 @@ class EliteMemoApiBridge(context: Context) {
 
     /** Binds the service and opens a session. Returns true when a session is usable. */
     suspend fun connect(): Boolean = withContext(Dispatchers.IO) {
-        if (service != null && sessionId != null) return@withContext true
-        val deferred = CompletableDeferred<ICoreBridge>()
-        awaitingService = deferred
-        val boundNow = runCatching {
-            appContext.bindService(
-                Intent(BIND_ACTION).setPackage(COMPANION_PACKAGE),
-                connection,
-                Context.BIND_AUTO_CREATE
-            )
-        }.getOrDefault(false)
-        if (!boundNow) {
+        // A refresh and a record tap can ask for a session at the same time. Without this
+        // lock the second bind replaces the first waiter, times out, and unbinds the
+        // session the first one just opened.
+        connectMutex.withLock {
+            if (service != null && sessionId != null) return@withContext true
+            val deferred = CompletableDeferred<ICoreBridge>()
+            awaitingService = deferred
+            val boundNow = runCatching {
+                appContext.bindService(
+                    Intent(BIND_ACTION).setPackage(COMPANION_PACKAGE),
+                    connection,
+                    Context.BIND_AUTO_CREATE
+                )
+            }.getOrDefault(false)
+            if (!boundNow) {
+                awaitingService = null
+                return@withContext false
+            }
+            bound = true
+            val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { deferred.await() }
             awaitingService = null
-            return@withContext false
+            if (bridge == null) {
+                disconnect()
+                return@withContext false
+            }
+            val opened = runCatching {
+                bridge.connect(ICoreBridge.PROTOCOL_VERSION, callback)
+            }.getOrNull()
+            sessionId = opened
+            opened != null
         }
-        bound = true
-        val bridge = withTimeoutOrNull(BIND_TIMEOUT_MS) { deferred.await() }
-        awaitingService = null
-        if (bridge == null) {
-            disconnect()
-            return@withContext false
-        }
-        val opened = runCatching {
-            bridge.connect(ICoreBridge.PROTOCOL_VERSION, callback)
-        }.getOrNull()
-        sessionId = opened
-        opened != null
     }
 
     /** Sends one HTTPS request through the companion and waits for its response. */

@@ -392,8 +392,9 @@
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
-/* A gentle skeleton shimmer while the first snapshot arrives. */
-.note-list:empty::after {
+/* A gentle skeleton shimmer while the first snapshot arrives. The list carries
+   data-loading until the first render, so an empty result does not claim to be loading. */
+.note-list[data-loading="true"]:empty::after {
   content: "Loading notes…";
   display: block;
   padding: var(--space5) var(--space4);

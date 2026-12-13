@@ -116,8 +116,28 @@ object ReleaseCatalog {
         return candidates.firstOrNull { it.abi == null } ?: candidates.first()
     }
 
-    private fun abiInName(name: String, abis: List<String>): String? =
-        abis.firstOrNull { name.contains(it, ignoreCase = true) }
+    // "x86" is a prefix of "x86_64", so a plain contains() hands a 64-bit APK to a
+    // 32-bit device. Only accept a match that ends on its own boundary.
+    private fun abiInName(name: String, abis: List<String>): String? {
+        val lower = name.lowercase()
+        return abis.firstOrNull { abi ->
+            val needle = abi.lowercase()
+            var index = lower.indexOf(needle)
+            var found = false
+            while (index >= 0 && !found) {
+                val before = lower.getOrNull(index - 1)
+                val after = lower.getOrNull(index + needle.length)
+                val opensToken = before == null || !isTokenChar(before)
+                val closesToken = after == null || !isTokenChar(after)
+                found = opensToken && closesToken
+                index = lower.indexOf(needle, index + 1)
+            }
+            found
+        }
+    }
+
+    private fun isTokenChar(character: Char): Boolean =
+        character.isLetterOrDigit() || character == '_'
 
     private fun supportedAbis(): List<String> =
         Build.SUPPORTED_ABIS?.toList().orEmpty().filter { it.isNotBlank() }

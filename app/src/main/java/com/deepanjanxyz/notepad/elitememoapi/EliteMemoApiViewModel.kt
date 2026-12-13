@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.deepanjanxyz.notepad.data.NoteRepositoryProvider
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -382,6 +383,10 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         progress: InstallProgress,
         meter: SpeedMeter
     ) {
+        // A progress event can still land after the request has already finished, and
+        // writing it would put the channel back into DOWNLOADING for good.
+        val current = _uiState.value.installs[channel]?.stage
+        if (current == InstallStage.PROMPTED || current == InstallStage.FAILED) return
         val stage = when (progress.stage) {
             "downloading" -> InstallStage.DOWNLOADING
             "verifying" -> InstallStage.VERIFYING
@@ -416,9 +421,10 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             }
 
             is BridgeResult.Failure -> {
+                // Only the companion's own permission answer counts here. A timeout or a
+                // disconnect that arrives after the permission stage is still a failure.
                 val permission =
-                    result.message == EliteMemoApiBridge.INSTALL_PERMISSION_REQUIRED ||
-                        _uiState.value.installs[channel]?.stage == InstallStage.PERMISSION
+                    result.message == EliteMemoApiBridge.INSTALL_PERMISSION_REQUIRED
                 putInstall(
                     channel,
                     InstallState(
@@ -463,9 +469,11 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun putInstall(channel: ReleaseChannel, state: InstallState) {
-        _uiState.value = _uiState.value.copy(
-            installs = _uiState.value.installs + (channel to state)
-        )
+        // Progress arrives on the bridge's own thread, so the map is updated in one
+        // atomic step instead of reading, copying and writing it back.
+        _uiState.update { current ->
+            current.copy(installs = current.installs + (channel to state))
+        }
     }
 
     override fun onCleared() {

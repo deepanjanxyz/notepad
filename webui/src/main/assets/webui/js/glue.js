@@ -21,6 +21,7 @@ const DRAW_COLOURS = [
 let app = null;
 let canvas = null;
 let dirty = false;
+let lastInk = 0;
 let currentDrawing = false;
 const selection = new Set();
 
@@ -92,6 +93,7 @@ function loadNotes() {
 function drawList() {
   const list = el("noteList");
   list.innerHTML = app.render_list();
+  list.dataset.loading = "false";
   const count = list.children.length;
   el("counter").textContent = count + (count === 1 ? " note" : " notes");
   el("emptyState").hidden = count > 0;
@@ -105,6 +107,7 @@ function updateSelectionBar() {
   const bar = el("selectionBar");
   if (!bar) return;
   bar.hidden = selection.size === 0;
+  bar.setAttribute("aria-hidden", String(selection.size === 0));
   el("selectionCount").textContent = selection.size + " selected";
 }
 
@@ -168,6 +171,7 @@ function renderDrawingColours() {
     swatch.setAttribute("aria-pressed", String(index === 0));
     swatch.addEventListener("click", () => {
       app.set_draw_colour(index);
+      lastInk = index;
       app.set_highlighter(false);
       document.querySelectorAll(".drawing-tools [data-tool]").forEach((node) =>
         node.classList.toggle("is-active", node.dataset.tool === "pen"));
@@ -187,14 +191,16 @@ function setDrawingTool(tool) {
     app.set_highlighter(false);
     app.set_draw_colour(7); // white
   } else if (tool === "clear") {
+    app.set_highlighter(false);
     app.clear_drawing();
     app.paint(canvas);
     setDirty(true);
     document.querySelectorAll(".drawing-tools [data-tool]").forEach((button) =>
       button.classList.toggle("is-active", button.dataset.tool === "pen"));
   } else {
-    // The pen keeps whatever ink colour is currently selected.
+    // The pen gets back the ink the eraser borrowed.
     app.set_highlighter(false);
+    app.set_draw_colour(lastInk);
   }
 }
 
@@ -224,6 +230,8 @@ function openNote(id) {
   fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
     .then((response) => response.json())
     .then((note) => {
+      // The user may have started typing while the note was loading.
+      if (dirty) return;
       el("noteTitle").value = note.title || "";
       if (drawing) {
         load_drawing(app, note.content || "");
@@ -241,12 +249,17 @@ function openNote(id) {
 }
 
 function save() {
-  const payload = app.save_payload(el("noteTitle").value, el("noteBody").value);
+  const title = el("noteTitle").value;
+  const body = el("noteBody").value;
+  const payload = app.save_payload(title, body);
   post(JSON.parse(payload))
     .then((reply) => {
-      setDirty(false);
+      // Anything typed while the save was in flight is still unsaved, so the note
+      // is not reloaded over it.
+      const untouched = el("noteTitle").value === title && el("noteBody").value === body;
+      setDirty(!untouched);
       toast("Saved.");
-      if (reply && reply.id) return openNote(String(reply.id));
+      if (untouched && reply && reply.id) return openNote(String(reply.id));
       return loadNotes();
     })
     .catch((error) => toast(error.message));
@@ -440,7 +453,9 @@ async function start() {
     event.preventDefault();
     const value = event.target.value.trim();
     if (!value) return;
-    app.add_tag(value);
+    // The note stores tags as one comma-separated string, so a pasted list has to go
+    // in as separate tags or a chip can never be removed again.
+    value.split(",").map((tag) => tag.trim()).filter(Boolean).forEach((tag) => app.add_tag(tag));
     event.target.value = "";
     renderTags();
     setDirty(true);

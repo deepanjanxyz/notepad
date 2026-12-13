@@ -402,6 +402,34 @@ private fun CompanionCard(
     }
 }
 
+private data class ChannelStyle(
+    val labelRes: Int,
+    val container: Color,
+    val onContainer: Color
+)
+
+@Composable
+private fun channelStyle(channel: ReleaseChannel): ChannelStyle {
+    val scheme = MaterialTheme.colorScheme
+    return when (channel) {
+        ReleaseChannel.STABLE -> ChannelStyle(
+            R.string.elite_memo_api_channel_stable,
+            scheme.primaryContainer,
+            scheme.onPrimaryContainer
+        )
+        ReleaseChannel.BETA -> ChannelStyle(
+            R.string.elite_memo_api_channel_beta,
+            scheme.tertiaryContainer,
+            scheme.onTertiaryContainer
+        )
+        ReleaseChannel.ALPHA -> ChannelStyle(
+            R.string.elite_memo_api_channel_alpha,
+            scheme.secondaryContainer,
+            scheme.onSecondaryContainer
+        )
+    }
+}
+
 @Composable
 private fun ChannelCard(
     channel: ReleaseChannel,
@@ -412,21 +440,7 @@ private fun ChannelCard(
     onOpen: (ReleaseEntry) -> Unit,
     onAllowInstalls: () -> Unit
 ) {
-    val label = when (channel) {
-        ReleaseChannel.STABLE -> stringResource(R.string.elite_memo_api_channel_stable)
-        ReleaseChannel.BETA -> stringResource(R.string.elite_memo_api_channel_beta)
-        ReleaseChannel.ALPHA -> stringResource(R.string.elite_memo_api_channel_alpha)
-    }
-    val container = when (channel) {
-        ReleaseChannel.STABLE -> MaterialTheme.colorScheme.primaryContainer
-        ReleaseChannel.BETA -> MaterialTheme.colorScheme.tertiaryContainer
-        ReleaseChannel.ALPHA -> MaterialTheme.colorScheme.secondaryContainer
-    }
-    val onContainer = when (channel) {
-        ReleaseChannel.STABLE -> MaterialTheme.colorScheme.onPrimaryContainer
-        ReleaseChannel.BETA -> MaterialTheme.colorScheme.onTertiaryContainer
-        ReleaseChannel.ALPHA -> MaterialTheme.colorScheme.onSecondaryContainer
-    }
+    val style = channelStyle(channel)
 
     Card(
         colors = CardDefaults.cardColors(
@@ -436,9 +450,13 @@ private fun ChannelCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = container, contentColor = onContainer, shape = CircleShape) {
+                Surface(
+                    color = style.container,
+                    contentColor = style.onContainer,
+                    shape = CircleShape
+                ) {
                     Text(
-                        text = label,
+                        text = stringResource(style.labelRes),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -520,55 +538,8 @@ private fun InstallStatus(
     onAllowInstalls: () -> Unit
 ) {
     when (install.stage) {
-        InstallStage.DOWNLOADING, InstallStage.VERIFYING -> {
-            val total = if (install.totalBytes > 0L) install.totalBytes else fallbackTotal
-            val fraction = install.fraction
-            if (install.stage == InstallStage.VERIFYING || fraction == null) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (install.stage == InstallStage.VERIFYING) {
-                        stringResource(R.string.elite_memo_api_verifying)
-                    } else {
-                        stringResource(
-                            R.string.elite_memo_api_progress,
-                            formatBytes(install.bytesRead),
-                            if (total > 0L) formatBytes(total) else "?"
-                        )
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                if (install.stage == InstallStage.DOWNLOADING && install.bytesPerSecond > 0L) {
-                    Text(
-                        text = stringResource(
-                            R.string.elite_memo_api_speed,
-                            formatBytes(install.bytesPerSecond)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            if (install.path.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.elite_memo_api_saved_to, install.path),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        InstallStage.DOWNLOADING, InstallStage.VERIFYING ->
+            DownloadStatus(install = install, fallbackTotal = fallbackTotal)
 
         InstallStage.READY -> StatusLine(
             icon = Icons.Filled.Download,
@@ -582,29 +553,7 @@ private fun InstallStatus(
             tone = MaterialTheme.colorScheme.primary
         )
 
-        InstallStage.PERMISSION -> {
-            Text(
-                text = stringResource(R.string.elite_memo_api_permission_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.elite_memo_api_permission_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(onClick = onAllowInstalls) {
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.elite_memo_api_allow_installs))
-            }
-        }
+        InstallStage.PERMISSION -> PermissionStatus(onAllowInstalls = onAllowInstalls)
 
         InstallStage.FAILED -> StatusLine(
             icon = Icons.Filled.Error,
@@ -613,6 +562,80 @@ private fun InstallStatus(
         )
 
         InstallStage.IDLE -> Unit
+    }
+}
+
+@Composable
+private fun DownloadStatus(install: InstallState, fallbackTotal: Long) {
+    val total = if (install.totalBytes > 0L) install.totalBytes else fallbackTotal
+    val fraction = install.fraction
+    val verifying = install.stage == InstallStage.VERIFYING
+    if (verifying || fraction == null) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    } else {
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (verifying) {
+                stringResource(R.string.elite_memo_api_verifying)
+            } else {
+                stringResource(
+                    R.string.elite_memo_api_progress,
+                    formatBytes(install.bytesRead),
+                    if (total > 0L) formatBytes(total) else "?"
+                )
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        if (!verifying && install.bytesPerSecond > 0L) {
+            Text(
+                text = stringResource(
+                    R.string.elite_memo_api_speed,
+                    formatBytes(install.bytesPerSecond)
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    if (install.path.isNotBlank()) {
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.elite_memo_api_saved_to, install.path),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PermissionStatus(onAllowInstalls: () -> Unit) {
+    Text(
+        text = stringResource(R.string.elite_memo_api_permission_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = stringResource(R.string.elite_memo_api_permission_body),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedButton(onClick = onAllowInstalls) {
+        Icon(
+            Icons.Filled.Settings,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(R.string.elite_memo_api_allow_installs))
     }
 }
 

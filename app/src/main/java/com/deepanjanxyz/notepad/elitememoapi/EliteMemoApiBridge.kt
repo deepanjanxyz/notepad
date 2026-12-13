@@ -218,7 +218,7 @@ class EliteMemoApiBridge(context: Context) {
                 ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
         } catch (exception: RemoteException) {
             BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
-        } catch (exception: Exception) {
+        } catch (exception: SecurityException) {
             BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
         } finally {
             pending.remove(requestId)

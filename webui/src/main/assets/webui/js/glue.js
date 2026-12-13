@@ -55,7 +55,7 @@ async function copy(text, label) {
   try {
     await navigator.clipboard.writeText(text);
     toast(label + " copied.");
-  } catch (error) {
+  } catch {
     toast("Could not copy.");
   }
 }
@@ -391,13 +391,13 @@ async function start() {
     const dark = root.getAttribute("data-theme") === "dark" ||
       (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
     root.setAttribute("data-theme", dark ? "light" : "dark");
-    try { localStorage.setItem("theme", dark ? "light" : "dark"); } catch (e) { /* private mode */ }
+    try { localStorage.setItem("theme", dark ? "light" : "dark"); } catch { /* private mode */ }
   });
 
   try {
     const saved = localStorage.getItem("theme");
     if (saved) document.documentElement.setAttribute("data-theme", saved);
-  } catch (e) { /* private mode */ }
+  } catch { /* private mode */ }
 
   let painting = false;
   const point = (event) => {

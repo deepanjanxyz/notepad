@@ -1,6 +1,7 @@
 package com.deepanjanxyz.notepad.elitememoapi
 
 import android.os.Build
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
 
@@ -45,6 +46,7 @@ object ReleaseCatalog {
         val array = try {
             JSONArray(body)
         } catch (exception: JSONException) {
+            Log.w("ReleaseCatalog", "Ignoring a malformed releases payload.", exception)
             return emptyList()
         }
         val abis = supportedAbis()

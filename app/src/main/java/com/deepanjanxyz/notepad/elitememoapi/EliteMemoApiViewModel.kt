@@ -346,7 +346,15 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     fun install(entry: ReleaseEntry) {
         val apkUrl = entry.apkUrl ?: return
         val channel = entry.channel
-        if (_uiState.value.installs[channel]?.stage == InstallStage.DOWNLOADING) return
+        // Another tap while the APK is still coming down would start a second download of
+        // the same file, and both of them write to the same cache path.
+        val stage = _uiState.value.installs[channel]?.stage
+        if (stage == InstallStage.DOWNLOADING ||
+            stage == InstallStage.VERIFYING ||
+            stage == InstallStage.READY
+        ) {
+            return
+        }
         viewModelScope.launch {
             val meter = SpeedMeter()
             putInstall(

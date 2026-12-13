@@ -142,6 +142,31 @@ impl WebApp {
         };
     }
 
+    /// The colour index of the note open in the editor, so the swatch row can reflect it.
+    pub fn colour(&self) -> i32 {
+        self.colour
+    }
+
+    /// The open note's tags as a comma separated list, for the tag chips.
+    pub fn tags_csv(&self) -> String {
+        self.tags.join(",")
+    }
+
+    /// Whether the open note is pinned, used by the overflow menu.
+    pub fn pinned(&self) -> bool {
+        self.current.as_ref().map(|note| note.pinned).unwrap_or(false)
+    }
+
+    /// Replaces the editor's tags; the glue keeps its chip list in step with this.
+    pub fn set_tags_csv(&mut self, csv: &str) {
+        self.tags = csv
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+
     /// HTML for the visible rows. Text is escaped here, so the glue never builds markup.
     pub fn render_list(&self) -> String {
         let mut html = String::new();

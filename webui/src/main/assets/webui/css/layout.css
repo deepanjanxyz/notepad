@@ -118,3 +118,44 @@ body {
 @media (min-width: 821px) {
   .only-narrow { display: none; }
 }
+
+/* Subtle depth on the title bar and a calmer scroll for long lists. */
+.titlebar {
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--rule), 0 6px 18px rgba(29, 27, 24, 0.04);
+}
+
+.note-list,
+.content,
+.note-body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.note-list::-webkit-scrollbar,
+.content::-webkit-scrollbar,
+.note-body::-webkit-scrollbar {
+  width: 10px;
+}
+
+.note-list::-webkit-scrollbar-thumb,
+.content::-webkit-scrollbar-thumb,
+.note-body::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
+.brand::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+  opacity: 0.75;
+}

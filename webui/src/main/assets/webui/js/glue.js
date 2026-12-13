@@ -1,12 +1,36 @@
-import init, { WebApp } from "../pkg/elite_memo_web.js";
+// Import the generated WebAssembly bindings. `WebApp` and `load_drawing` are named exports;
+// the class must be constructed from that binding, not from the object `init()` resolves to.
+// Using `new wasm.WebApp()` is what produced "webapp is not a constructor" in the browser.
+import init, { WebApp, load_drawing } from "../pkg/elite_memo_web.js";
 
 const el = (id) => document.getElementById(id);
+
+const COLOURS = [
+  "Default", "Red", "Terracotta", "Mustard", "Olive", "Teal",
+  "Brown", "Blue", "Purple", "Indigo", "Berry", "Slate"
+];
+const COLOUR_HEX = [
+  "", "#85222E", "#803926", "#8A5E19", "#2C5535", "#146252",
+  "#4C3529", "#1F4C68", "#4B2354", "#232B5C", "#4A1E36", "#2C3440"
+];
+const DRAW_COLOURS = [
+  "#1B1B1F", "#EA4335", "#FBBC04", "#34A853", "#00B0FF", "#AB47BC",
+  "#8D6E63", "#FFFFFF", "#1565C0", "#6A1B9A", "#C2185B", "#558B2F"
+];
+
 let app = null;
+let canvas = null;
+let dirty = false;
+let currentDrawing = false;
+const selection = new Set();
 
 function toast(message) {
   const box = el("toast");
+  if (!box) return;
   box.textContent = message;
   box.hidden = false;
+  // Force a frame so the entrance transition runs even after a previous toast.
+  void box.offsetWidth;
   box.classList.add("is-visible");
   clearTimeout(box._timer);
   box._timer = setTimeout(() => {
@@ -27,22 +51,143 @@ function post(body) {
   }));
 }
 
+async function copy(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(label + " copied.");
+  } catch (error) {
+    toast("Could not copy.");
+  }
+}
+
+function setDirty(value) {
+  dirty = value;
+  const button = el("saveButton");
+  if (button) button.disabled = !value;
+}
+
 function loadNotes() {
   return fetch("api/notes", { credentials: "same-origin", cache: "no-store" })
     .then((response) => (response.ok ? response.json() : Promise.reject(new Error("HTTP " + response.status))))
     .then((payload) => {
       app.set_notes(JSON.stringify(payload.notes || []));
       el("connection").textContent = payload.editable ? "Connected" : "Read only";
+      el("connection").dataset.state = payload.editable ? "online" : "readonly";
       drawList();
     })
-    .catch(() => { el("connection").textContent = "Not reachable"; });
+    .catch(() => {
+      el("connection").textContent = "Not reachable";
+      el("connection").dataset.state = "offline";
+    });
 }
 
 function drawList() {
   const list = el("noteList");
   list.innerHTML = app.render_list();
-  el("counter").textContent = list.children.length + " notes";
-  el("emptyState").hidden = list.children.length > 0;
+  const count = list.children.length;
+  el("counter").textContent = count + (count === 1 ? " note" : " notes");
+  el("emptyState").hidden = count > 0;
+  list.querySelectorAll(".note-row").forEach((row) => {
+    if (selection.has(row.dataset.id)) row.setAttribute("aria-selected", "true");
+  });
+  updateSelectionBar();
+}
+
+function updateSelectionBar() {
+  const bar = el("selectionBar");
+  if (!bar) return;
+  bar.hidden = selection.size === 0;
+  el("selectionCount").textContent = selection.size + " selected";
+}
+
+function renderTags() {
+  const list = el("tagList");
+  if (!list) return;
+  const tags = app.tags_csv().split(",").map((tag) => tag.trim()).filter(Boolean);
+  list.innerHTML = "";
+  tags.forEach((tag) => {
+    const chip = document.createElement("span");
+    chip.className = "tag-chip";
+    const label = document.createElement("span");
+    label.textContent = tag;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove tag " + tag);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      app.remove_tag(tag);
+      renderTags();
+      setDirty(true);
+    });
+    chip.append(label, remove);
+    list.append(chip);
+  });
+}
+
+function renderColours() {
+  const row = el("colourRow");
+  if (!row) return;
+  row.innerHTML = "";
+  COLOUR_HEX.forEach((hex, index) => {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "swatch" + (index === 0 ? " is-default" : "");
+    swatch.title = COLOURS[index] || "Colour";
+    swatch.setAttribute("aria-label", COLOURS[index] || "Colour");
+    swatch.setAttribute("aria-pressed", String(index === app.colour()));
+    if (index !== 0) swatch.style.background = hex;
+    swatch.addEventListener("click", () => {
+      app.set_colour(index);
+      row.querySelectorAll(".swatch").forEach((node) =>
+        node.setAttribute("aria-pressed", String(node === swatch)));
+      setDirty(true);
+    });
+    row.append(swatch);
+  });
+}
+
+function renderDrawingColours() {
+  const row = el("drawingColours");
+  if (!row) return;
+  row.innerHTML = "";
+  DRAW_COLOURS.forEach((hex, index) => {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "swatch";
+    swatch.style.background = hex;
+    swatch.title = "Ink " + (index + 1);
+    swatch.setAttribute("aria-label", "Ink " + (index + 1));
+    swatch.setAttribute("aria-pressed", String(index === 0));
+    swatch.addEventListener("click", () => {
+      app.set_draw_colour(index);
+      app.set_highlighter(false);
+      document.querySelectorAll(".drawing-tools [data-tool]").forEach((node) =>
+        node.classList.toggle("is-active", node.dataset.tool === "pen"));
+      row.querySelectorAll(".swatch").forEach((node) =>
+        node.setAttribute("aria-pressed", String(node === swatch)));
+    });
+    row.append(swatch);
+  });
+}
+
+function setDrawingTool(tool) {
+  document.querySelectorAll(".drawing-tools [data-tool]").forEach((button) =>
+    button.classList.toggle("is-active", button.dataset.tool === tool));
+  if (tool === "highlighter") {
+    app.set_highlighter(true);
+  } else if (tool === "eraser") {
+    app.set_highlighter(false);
+    app.set_draw_colour(7); // white
+  } else if (tool === "clear") {
+    app.clear_drawing();
+    app.paint(canvas);
+    setDirty(true);
+    document.querySelectorAll(".drawing-tools [data-tool]").forEach((button) =>
+      button.classList.toggle("is-active", button.dataset.tool === "pen"));
+  } else {
+    // The pen keeps whatever ink colour is currently selected.
+    app.set_highlighter(false);
+  }
 }
 
 function showNote(drawing) {
@@ -54,25 +199,34 @@ function showNote(drawing) {
   el("note").classList.add("is-entering");
   el("noteBody").hidden = drawing;
   el("drawingSurface").hidden = !drawing;
+  setDirty(false);
 }
 
 function openNote(id) {
   const drawing = app.open(id);
+  currentDrawing = drawing;
   showNote(drawing);
   el("noteTitle").value = "";
   el("noteBody").value = "";
+  renderColours();
+  renderTags();
   if (drawing) {
-    app.paint(el("drawingCanvas"));
+    app.paint(canvas);
   }
   fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
     .then((response) => response.json())
     .then((note) => {
       el("noteTitle").value = note.title || "";
-      el("noteBody").value = note.content || "";
+      if (drawing) {
+        load_drawing(app, note.content || "");
+        app.paint(canvas);
+      } else {
+        el("noteBody").value = note.content || "";
+      }
       el("noteMeta").textContent = note.updatedAt
         ? "Last modified " + new Date(note.updatedAt).toLocaleDateString()
         : "";
-      if (drawing && window.__loadDrawing) window.__loadDrawing(note.content);
+      setDirty(false);
     })
     .catch(() => toast("Could not open that note."));
   drawList();
@@ -81,7 +235,12 @@ function openNote(id) {
 function save() {
   const payload = app.save_payload(el("noteTitle").value, el("noteBody").value);
   post(JSON.parse(payload))
-    .then(() => { toast("Saved."); return loadNotes(); })
+    .then((reply) => {
+      setDirty(false);
+      toast("Saved.");
+      if (reply && reply.id) return openNote(String(reply.id));
+      return loadNotes();
+    })
     .catch((error) => toast(error.message));
 }
 
@@ -89,6 +248,7 @@ function closeNote() {
   document.body.setAttribute("data-view", "list");
   el("note").hidden = true;
   el("placeholder").hidden = false;
+  setDirty(false);
 }
 
 function menuFor(id) {
@@ -103,9 +263,16 @@ function hideMenu() {
   el("menu").classList.remove("is-visible");
 }
 
+function noteById(id) {
+  return fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
+    .then((response) => response.json());
+}
+
 async function start() {
-  const wasm = await init();
-  app = new wasm.WebApp();
+  await init();
+  // The bug: init() resolves to the raw module, not an object with a WebApp property.
+  app = new WebApp();
+  canvas = el("drawingCanvas");
 
   el("search").addEventListener("input", (event) => {
     clearTimeout(window.__searchTimer);
@@ -131,7 +298,14 @@ async function start() {
 
   el("noteList").addEventListener("click", (event) => {
     const row = event.target.closest(".note-row");
-    if (row) openNote(row.dataset.id);
+    if (!row) return;
+    if (selection.size > 0) {
+      if (selection.has(row.dataset.id)) selection.delete(row.dataset.id);
+      else selection.add(row.dataset.id);
+      drawList();
+      return;
+    }
+    openNote(row.dataset.id);
   });
 
   el("noteList").addEventListener("contextmenu", (event) => {
@@ -162,6 +336,15 @@ async function start() {
     if (action === "pin") return post({ action: "pin", id: id }).then(loadNotes).catch((e) => toast(e.message));
     if (action === "archive") return post({ action: "archive", id: id }).then(loadNotes).catch((e) => toast(e.message));
     if (action === "trash") return post({ action: "trash", id: id }).then(() => { closeNote(); return loadNotes(); }).catch((e) => toast(e.message));
+    if (action === "copy-title" || action === "copy-body") {
+      return noteById(id)
+        .then((note) => copy(action === "copy-title" ? (note.title || "Untitled") : (note.content || ""), action === "copy-title" ? "Title" : "Note text"))
+        .catch((e) => toast(e.message));
+    }
+    if (action === "select") {
+      selection.add(id);
+      drawList();
+    }
   });
 
   document.addEventListener("click", (event) => {
@@ -170,20 +353,38 @@ async function start() {
 
   el("newNoteButton").addEventListener("click", () => {
     app.start_note();
+    currentDrawing = false;
     showNote(false);
     el("noteTitle").value = "";
     el("noteBody").value = "";
+    renderColours();
+    renderTags();
+    setDirty(true);
     el("noteTitle").focus();
   });
 
   el("newDrawingButton").addEventListener("click", () => {
     app.start_drawing();
+    currentDrawing = true;
     showNote(true);
-    app.paint(el("drawingCanvas"));
+    renderColours();
+    renderTags();
+    setDrawingTool("pen");
+    app.paint(canvas);
+    setDirty(true);
   });
 
   el("saveButton").addEventListener("click", save);
   el("backButton").addEventListener("click", closeNote);
+
+  el("copyButton")?.addEventListener("click", () => {
+    const body = currentDrawing ? "" : el("noteBody").value;
+    const text = [el("noteTitle").value, body].filter(Boolean).join("\n\n");
+    copy(text || "", "Note");
+  });
+
+  el("noteTitle").addEventListener("input", () => setDirty(true));
+  el("noteBody").addEventListener("input", () => setDirty(true));
 
   el("themeButton").addEventListener("click", () => {
     const root = document.documentElement;
@@ -198,7 +399,6 @@ async function start() {
     if (saved) document.documentElement.setAttribute("data-theme", saved);
   } catch (e) { /* private mode */ }
 
-  const canvas = el("drawingCanvas");
   let painting = false;
   const point = (event) => {
     const box = canvas.getBoundingClientRect();
@@ -218,21 +418,49 @@ async function start() {
     app.paint(canvas);
   });
   ["pointerup", "pointercancel"].forEach((name) =>
-    canvas.addEventListener(name, () => { painting = false; app.end_stroke(); }));
+    canvas.addEventListener(name, () => {
+      painting = false;
+      app.end_stroke();
+      setDirty(true);
+    }));
+
+  document.querySelectorAll(".drawing-tools [data-tool]").forEach((button) =>
+    button.addEventListener("click", () => setDrawingTool(button.dataset.tool)));
 
   el("tagInput").addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    app.add_tag(event.target.value);
+    const value = event.target.value.trim();
+    if (!value) return;
+    app.add_tag(value);
     event.target.value = "";
+    renderTags();
+    setDirty(true);
   });
 
+  el("copySelection")?.addEventListener("click", () => {
+    Promise.all([...selection].map((id) => noteById(id)))
+      .then((notes) => copy(notes.map((note) => note.title || "Untitled").join("\n"), "Titles"))
+      .catch((e) => toast(e.message));
+  });
+  el("clearSelection")?.addEventListener("click", () => {
+    selection.clear();
+    drawList();
+  });
+
+  renderColours();
+  renderDrawingColours();
+  renderTags();
   document.body.setAttribute("data-view", "list");
   loadNotes();
   setInterval(loadNotes, 60000);
 }
 
 start().catch((error) => {
-  el("connection").textContent = "Workspace failed to load";
+  const connection = el("connection");
+  if (connection) {
+    connection.textContent = "Workspace failed to load";
+    connection.dataset.state = "offline";
+  }
   toast("The workspace did not start: " + error.message);
 });

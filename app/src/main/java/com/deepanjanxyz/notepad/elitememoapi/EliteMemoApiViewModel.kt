@@ -311,7 +311,16 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         WEB_ASSET_FILES.forEach { path ->
             val bytes = runCatching {
                 assets.open("webui/$path").use { it.readBytes() }
-            }.getOrNull() ?: return@forEach
+            }.getOrNull()
+            if (bytes == null) {
+                // The page needs every file in this list. A missing one leaves the browser
+                // on "Connecting…" with dead buttons, so say which file never made it in.
+                android.util.Log.w(
+                    "EliteMemoApi",
+                    "The browser workspace is missing webui/$path."
+                )
+                return@forEach
+            }
             // The WebAssembly module is binary, so it travels base64 encoded.
             if (path.endsWith(".wasm")) {
                 bundle.put(

@@ -478,6 +478,8 @@ async function start() {
   renderDrawingColours();
   renderTags();
   document.body.setAttribute("data-view", "list");
+  // Tells the watchdog in index.html that the wiring is in place, so it stops warning.
+  window.__workspaceStarted = true;
   loadNotes();
   setInterval(loadNotes, 60000);
 }

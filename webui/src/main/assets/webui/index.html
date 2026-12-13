@@ -98,6 +98,31 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script type="module" src="js/glue.js"></script>
+<script>
+  // The module below cannot start until the WebAssembly package beside it loads. When that
+  // never happens the page sits on "Connecting…" with dead buttons, which is what #284
+  // reported, so say what went wrong instead of leaving it there.
+  window.__workspaceStarted = false;
+  window.__workspaceFailed = function (reason) {
+    var connection = document.getElementById("connection");
+    if (connection) {
+      connection.textContent = "Workspace failed to load";
+      connection.dataset.state = "offline";
+    }
+    var toast = document.getElementById("toast");
+    if (toast) {
+      toast.textContent = reason;
+      toast.hidden = false;
+      toast.classList.add("is-visible");
+    }
+  };
+  window.setTimeout(function () {
+    if (!window.__workspaceStarted) {
+      window.__workspaceFailed("The workspace did not start. Check that Elite Memo Pro API is connected, then reload.");
+    }
+  }, 10000);
+</script>
+<script type="module" src="js/glue.js"
+        onerror="window.__workspaceFailed('The workspace files are missing. Reinstall Elite Memo Pro API.')"></script>
 </body>
 </html>

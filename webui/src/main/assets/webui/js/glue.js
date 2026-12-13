@@ -87,6 +87,8 @@ function loadNotes() {
     .catch(() => {
       el("connection").textContent = "Not reachable";
       el("connection").dataset.state = "offline";
+      // Nothing is coming, so the list must stop claiming it is still loading.
+      el("noteList").dataset.loading = "false";
     });
 }
 
@@ -192,6 +194,7 @@ function setDrawingTool(tool) {
     app.set_draw_colour(7); // white
   } else if (tool === "clear") {
     app.set_highlighter(false);
+    app.set_draw_colour(lastInk);
     app.clear_drawing();
     app.paint(canvas);
     setDirty(true);
@@ -230,19 +233,19 @@ function openNote(id) {
   fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
     .then((response) => response.json())
     .then((note) => {
-      // The user may have started typing while the note was loading.
-      if (dirty) return;
-      el("noteTitle").value = note.title || "";
+      // Fill in only the fields the user has not typed into. A colour or tag change made
+      // while the note was loading must not stop the text from arriving, or the next
+      // save would write the blanks that openNote started with.
+      if (el("noteTitle").value === "") el("noteTitle").value = note.title || "";
       if (drawing) {
         load_drawing(app, note.content || "");
         app.paint(canvas);
-      } else {
+      } else if (el("noteBody").value === "") {
         el("noteBody").value = note.content || "";
       }
       el("noteMeta").textContent = note.updatedAt
         ? "Last modified " + new Date(note.updatedAt).toLocaleDateString()
         : "";
-      setDirty(false);
     })
     .catch(() => toast("Could not open that note."));
   drawList();

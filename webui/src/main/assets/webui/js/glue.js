@@ -497,6 +497,8 @@ async function start() {
   document.body.setAttribute("data-view", "list");
   // Tells the watchdog in index.html that the wiring is in place, so it stops warning.
   window.__workspaceStarted = true;
+  // If the watchdog already fired, its warning has to come back down.
+  if (window.__workspaceRecovered) window.__workspaceRecovered();
   loadNotes();
   setInterval(loadNotes, 60000);
 }

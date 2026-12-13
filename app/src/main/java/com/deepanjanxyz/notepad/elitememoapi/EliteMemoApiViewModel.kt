@@ -441,9 +441,9 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                         message = if (permission) null else result.message
                     )
                 )
-                if (permission) {
-                    _uiState.value = _uiState.value.copy(permissionPrompt = true)
-                }
+                // A disconnect or timeout after the permission stage still ends the install,
+                // so the prompt must go with it instead of hanging over the failure.
+                _uiState.value = _uiState.value.copy(permissionPrompt = permission)
             }
 
             else -> Unit

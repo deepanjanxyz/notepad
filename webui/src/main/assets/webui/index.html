@@ -116,6 +116,13 @@
       toast.classList.add("is-visible");
     }
   };
+  window.__workspaceRecovered = function () {
+    var toast = document.getElementById("toast");
+    if (toast) {
+      toast.classList.remove("is-visible");
+      toast.hidden = true;
+    }
+  };
   window.setTimeout(function () {
     if (!window.__workspaceStarted) {
       window.__workspaceFailed("The workspace did not start. Check that Elite Memo Pro API is connected, then reload.");

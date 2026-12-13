@@ -24,6 +24,8 @@ let dirty = false;
 let lastInk = 0;
 let currentDrawing = false;
 const selection = new Set();
+// Which fields of the open note the user has edited since openNote cleared them.
+let noteTouched = { title: false, body: false };
 
 function toast(message) {
   const box = el("toast");
@@ -223,31 +225,40 @@ function openNote(id) {
   const drawing = app.open(id);
   currentDrawing = drawing;
   showNote(drawing);
+  noteTouched = { title: false, body: false };
   el("noteTitle").value = "";
   el("noteBody").value = "";
   renderColours();
   renderTags();
   if (drawing) {
+    // Hold the canvas until the stored strokes are in. Strokes drawn in this window would
+    // be thrown away by load_drawing when the response lands.
+    el("drawingSurface").dataset.loading = "true";
     app.paint(canvas);
   }
   fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
     .then((response) => response.json())
     .then((note) => {
-      // Fill in only the fields the user has not typed into. A colour or tag change made
-      // while the note was loading must not stop the text from arriving, or the next
-      // save would write the blanks that openNote started with.
-      if (el("noteTitle").value === "") el("noteTitle").value = note.title || "";
+      // Fill in only the fields the user has edited, not the ones that happen to be empty:
+      // typing and then deleting during the request is still an edit. A colour or tag
+      // change made while the note was loading must not stop the text from arriving, or
+      // the next save would write the blanks that openNote started with.
+      if (!noteTouched.title) el("noteTitle").value = note.title || "";
       if (drawing) {
         load_drawing(app, note.content || "");
         app.paint(canvas);
-      } else if (el("noteBody").value === "") {
+        delete el("drawingSurface").dataset.loading;
+      } else if (!noteTouched.body) {
         el("noteBody").value = note.content || "";
       }
       el("noteMeta").textContent = note.updatedAt
         ? "Last modified " + new Date(note.updatedAt).toLocaleDateString()
         : "";
     })
-    .catch(() => toast("Could not open that note."));
+    .catch(() => {
+      delete el("drawingSurface").dataset.loading;
+      toast("Could not open that note.");
+    });
   drawList();
 }
 
@@ -407,8 +418,14 @@ async function start() {
     copy(text || "", "Note");
   });
 
-  el("noteTitle").addEventListener("input", () => setDirty(true));
-  el("noteBody").addEventListener("input", () => setDirty(true));
+  el("noteTitle").addEventListener("input", () => {
+    noteTouched.title = true;
+    setDirty(true);
+  });
+  el("noteBody").addEventListener("input", () => {
+    noteTouched.body = true;
+    setDirty(true);
+  });
 
   el("themeButton").addEventListener("click", () => {
     const root = document.documentElement;

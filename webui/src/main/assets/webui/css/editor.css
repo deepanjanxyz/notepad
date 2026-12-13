@@ -90,3 +90,10 @@
   touch-action: none;
   cursor: crosshair;
 }
+
+/* Inert until the stored strokes arrive, so a stroke started in that window is not
+   replaced by the load that follows it. */
+.drawing[data-loading="true"] .drawing-canvas {
+  pointer-events: none;
+  opacity: 0.65;
+}

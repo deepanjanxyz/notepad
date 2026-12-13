@@ -17,6 +17,8 @@ cd "$REPO_ROOT"
 GRADLE_FILE="app/build.gradle.kts"
 VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' "$GRADLE_FILE" | head -1)
 VERSION_CODE=$(grep -oP 'versionCode = \K[0-9]+' "$GRADLE_FILE" | head -1)
+APP_NAME=$(grep -oE 'rootProject\.name[[:space:]]*=[[:space:]]*"[^"]*"' settings.gradle.kts \
+  | grep -oE '"[^"]*"' | tr -d '"')
 [[ -n "$VERSION_NAME" && -n "$VERSION_CODE" ]] || { echo "Cannot read the version from $GRADLE_FILE"; exit 1; }
 
 TAG="v${VERSION_NAME}"
@@ -52,7 +54,7 @@ for APK in "$APK_DIR"/*.apk; do
   [[ -e "$APK" ]] || continue
   BASE=$(basename "$APK" .apk)                       # app-arm64-v8a-release
   ABI=${BASE#app-}; ABI=${ABI%-release}              # arm64-v8a / universal
-  TARGET="$OUT_DIR/elite-memo-pro-${VERSION_NAME}-${ABI}.apk"
+  TARGET="$OUT_DIR/${APP_NAME}-v${VERSION_NAME}-${VERSION_CODE}-${ABI}.apk"
 
   if [[ -f "$KEYSTORE" && -n "${KEYSTORE_PASSWORD:-}" && -n "${KEY_ALIAS:-}" && -n "${KEY_PASSWORD:-}" && -x "$APKSIGNER" ]]; then
     "$APKSIGNER" sign \
@@ -68,7 +70,7 @@ done
 
 if [[ "$SIGNED" -gt 0 && -x "$APKSIGNER" ]]; then
   echo "Verifying the signing certificate..."
-  "$APKSIGNER" verify --print-certs "$OUT_DIR"/elite-memo-pro-${VERSION_NAME}-universal.apk \
+  "$APKSIGNER" verify --print-certs "$OUT_DIR/${APP_NAME}-v${VERSION_NAME}-${VERSION_CODE}-universal.apk" \
     | grep -E "SHA-256 digest" | head -1
 fi
 

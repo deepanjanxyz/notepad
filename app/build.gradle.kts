@@ -161,3 +161,20 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }
+
+// The browser workspace imports the WebAssembly package that wasm-pack writes into the webui
+// module. Nothing in the repository holds it, so a release built without running wasm-pack
+// ships a page whose engine never loads and whose list stays empty. Fail the build instead of
+// shipping that.
+val wasmEngine = rootProject.file("webui/src/main/assets/webui/pkg/elite_memo_web.js")
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    doFirst {
+        if (!wasmEngine.exists()) {
+            throw GradleException(
+                "webui/src/main/assets/webui/pkg is missing. Run " +
+                    "`wasm-pack build --release --target web --out-dir ../src/main/assets/webui/pkg` " +
+                    "in webui/rust before building a release."
+            )
+        }
+    }
+}

@@ -26,6 +26,8 @@ let currentDrawing = false;
 const selection = new Set();
 // Which fields of the open note the user has edited since openNote cleared them.
 let noteTouched = { title: false, body: false };
+// The note the editor is showing now, or null for a drawing that is not saved yet.
+let openNoteId = null;
 
 function toast(message) {
   const box = el("toast");
@@ -224,6 +226,7 @@ function showNote(drawing) {
 function openNote(id) {
   const drawing = app.open(id);
   currentDrawing = drawing;
+  openNoteId = String(id);
   showNote(drawing);
   noteTouched = { title: false, body: false };
   el("noteTitle").value = "";
@@ -239,6 +242,12 @@ function openNote(id) {
   fetch("api/note?id=" + encodeURIComponent(id), { credentials: "same-origin" })
     .then((response) => response.json())
     .then((note) => {
+      // The editor has moved on - another note, or a new drawing - so this response is
+      // about a note nobody is looking at any more.
+      if (openNoteId !== String(id)) {
+        delete el("drawingSurface").dataset.loading;
+        return;
+      }
       // Fill in only the fields the user has edited, not the ones that happen to be empty:
       // typing and then deleting during the request is still an edit. A colour or tag
       // change made while the note was loading must not stop the text from arriving, or
@@ -273,13 +282,18 @@ function save() {
       const untouched = el("noteTitle").value === title && el("noteBody").value === body;
       setDirty(!untouched);
       toast("Saved.");
-      if (untouched && reply && reply.id) return openNote(String(reply.id));
+      if (untouched && reply && reply.id) {
+        // openNote restores colour and tags from the list snapshot, and the copy in memory
+        // still holds the values from before this save. Refresh it first.
+        return loadNotes().then(() => openNote(String(reply.id)));
+      }
       return loadNotes();
     })
     .catch((error) => toast(error.message));
 }
 
 function closeNote() {
+  openNoteId = null;
   document.body.setAttribute("data-view", "list");
   el("note").hidden = true;
   el("placeholder").hidden = false;
@@ -401,6 +415,10 @@ async function start() {
   el("newDrawingButton").addEventListener("click", () => {
     app.start_drawing();
     currentDrawing = true;
+    // A drawing whose note is still loading must not keep the fresh canvas locked, and its
+    // response must not paint itself over this one.
+    openNoteId = null;
+    delete el("drawingSurface").dataset.loading;
     showNote(true);
     renderColours();
     renderTags();

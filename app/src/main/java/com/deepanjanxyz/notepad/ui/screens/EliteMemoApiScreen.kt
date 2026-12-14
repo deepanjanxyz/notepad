@@ -2,6 +2,7 @@
 
 package com.deepanjanxyz.notepad.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -48,6 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -56,10 +60,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,8 +74,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -713,16 +717,20 @@ private fun WebShareCard(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = passwordText,
-                        onValueChange = onPasswordChange,
+                    val passwordState = rememberTextFieldState(passwordText)
+                    LaunchedEffect(passwordState) {
+                        snapshotFlow { passwordState.text.toString() }
+                            .collect { onPasswordChange(it) }
+                    }
+                    OutlinedSecureTextField(
+                        state = passwordState,
                         label = { Text(stringResource(R.string.elite_memo_api_password_label)) },
-                        singleLine = true,
-                        visualTransformation = if (passwordVisible) {
-                            VisualTransformation.None
+                        textObfuscationMode = if (passwordVisible) {
+                            TextObfuscationMode.Visible
                         } else {
-                            PasswordVisualTransformation()
+                            TextObfuscationMode.Hidden
                         },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         trailingIcon = {
                             IconButton(onClick = onTogglePassword) {
                                 Icon(
@@ -796,20 +804,31 @@ private fun copyToClipboard(context: Context, text: String) {
 private fun openUrl(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
+    try {
+        context.startActivity(intent)
+    } catch (exception: ActivityNotFoundException) {
+        // Nothing on the device can open a release page.
+    }
 }
 
 private fun openInstallSettings(context: Context) {
     val packageUri = Uri.parse("package:${EliteMemoApiBridge.COMPANION_PACKAGE}")
     val direct = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    val opened = runCatching { context.startActivity(direct) }.isSuccess
+    val opened = try {
+        context.startActivity(direct)
+        true
+    } catch (exception: ActivityNotFoundException) {
+        false
+    }
     if (!opened) {
-        runCatching {
+        try {
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+        } catch (exception: ActivityNotFoundException) {
+            // No settings screen for this package; nothing else to offer.
         }
     }
 }

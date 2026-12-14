@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.3.0-alpha01 (versionCode 54) — first alpha
+
+**Code:** [fix/261-desktop-ui-and-permissions](https://github.com/deepanjanxyz/notepad/tree/fix/261-desktop-ui-and-permissions)
+**Companion app:** [Elite Memo Pro API](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest) — required for the browser view, installs and voice notes
+
+### The browser workspace now opens and lists your notes
+- **The engine ships with the build**: `wasm-pack` runs from Gradle (`buildWasmWorkspace`), so `assembleDebug` and `assembleRelease` carry the WebAssembly package. A release built without it fails instead of shipping a page that never starts.
+- **Notes appear**: the list, colours, tags and drawings load from the phone. The page said "Connecting…" for ever before, because the module it imports was never in the APK.
+- **Typing survives a load**: opening a note no longer clears text entered while the note was still coming in.
+- **Drawings survive a load**: strokes drawn while a note loads are kept, and starting a new drawing cannot be overwritten by the previous note's response.
+- **No duplicate notes from the browser**: a new note binds the id the server gives it, so the next save updates that note instead of inserting a second copy.
+- **A save that lands late is still shown**: if you close the note before the reply arrives, the list refreshes instead of waiting for the next poll.
+- **Closing the tab asks first** when there are unsaved edits.
+- **Failures are named**: if the engine is missing, the page says so instead of blaming the companion.
+
+### Update centre, rebuilt
+- **One card per channel** — stable, beta and alpha — with the release tag, date, size and the ABI picked for this device.
+- **Real download progress**: bytes read, speed, and the stage, from downloading through verifying to the installer opening.
+- **Install permission handled in place**: a card opens the unknown-sources setting, and the companion's permission answer is shown as a prompt rather than an error.
+- **A second tap cannot start a second download** of the same file while one is running.
+
+### Companion side (Elite Memo Pro API)
+- **Foreground service** keeps a download and the browser session alive when the screen goes off.
+- **Install progress streamed** to the app, with a clear notice when the install permission is missing.
+- **Microphone prompt** opens from the companion's own screen, and a request that already holds the grant records instead of returning empty-handed.
+- **New icon**, store listing and screenshots.
+
+### Under the hood
+- **Secure password field**: the update centre uses `OutlinedSecureTextField`; the deprecated `VisualTransformation` path is gone.
+- **Every Gradle job installs Rust and wasm-pack** before it assembles, so CI, the PR check, screenshots and the manual release all build the workspace.
+
 ## v1.2.0.PoC (versionCode 53) — proof of concept
 
 **Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)

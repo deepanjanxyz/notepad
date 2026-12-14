@@ -1,5 +1,8 @@
 package com.deepanjanxyz.notepad.ui.screens
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -66,6 +69,36 @@ fun VoiceCaptureScreen(
     var audioRef by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // The companion owns the microphone, so its runtime permission can only be shown from one of
+    // its own visible activities. When it reports the missing permission we open that screen and
+    // start recording again once the grant comes back.
+    fun beginRecording(onPermissionNeeded: () -> Unit) {
+        scope.launch {
+            val problem = viewModel.startAudio()
+            if (problem == null) {
+                seconds = 0
+                paused = false
+                recording = true
+                message = null
+            } else if (problem == "permission") {
+                onPermissionNeeded()
+            } else {
+                message = problem
+            }
+        }
+    }
+
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val payload = result.data?.getStringExtra("payload")
+        if (result.resultCode == Activity.RESULT_OK && viewModel.permissionGranted(payload)) {
+            beginRecording { }
+        } else {
+            message = "The microphone permission is needed to record."
+        }
+    }
 
     LaunchedEffect(recording, paused) {
         while (recording && !paused) {
@@ -162,20 +195,11 @@ fun VoiceCaptureScreen(
                 if (!recording) {
                     Button(
                         onClick = {
-                            scope.launch {
-                                val problem = viewModel.startAudio()
-                                if (problem == null) {
-                                    seconds = 0
-                                    paused = false
-                                    recording = true
-                                    message = null
-                                } else {
-                                    message = if (problem == "permission") {
-                                        "Elite Memo Pro API needs the microphone permission."
-                                    } else {
-                                        problem
-                                    }
-                                }
+                            beginRecording {
+                                message = "Waiting for the microphone permission…"
+                                microphonePermission.launch(
+                                    viewModel.microphonePermissionIntent()
+                                )
                             }
                         },
                         modifier = Modifier.weight(1f)

@@ -326,6 +326,20 @@ jobs:
             echo "[Full diff](https://github.com/${REPO}/compare/$BASE...$TARGET)"
           } > /tmp/release-notes.md
 
+      - name: Install Rust and wasm-pack
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+          wasm-pack --version
+
+      - name: Build the WebAssembly workspace
+        run: |
+          set -euo pipefail
+          cd webui/rust
+          wasm-pack build --release --target web --out-dir ../src/main/assets/webui/pkg
+          ls -la ../src/main/assets/webui/pkg
+
       - name: Build signed release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

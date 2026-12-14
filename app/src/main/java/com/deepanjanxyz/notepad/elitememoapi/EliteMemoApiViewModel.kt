@@ -1,6 +1,9 @@
 package com.deepanjanxyz.notepad.elitememoapi
 
+import android.Manifest
 import android.app.Application
+import android.content.Intent
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,9 +12,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.deepanjanxyz.notepad.data.NoteRepositoryProvider
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** The lifecycle of one channel's install, as reported by the companion. */
+enum class InstallStage { IDLE, DOWNLOADING, VERIFYING, READY, PROMPTED, PERMISSION, FAILED }
+
+/** Everything the update cards need to draw a real, per-channel progress bar. */
+data class InstallState(
+    val stage: InstallStage = InstallStage.IDLE,
+    val bytesRead: Long = 0L,
+    val totalBytes: Long = -1L,
+    val bytesPerSecond: Long = 0L,
+    val path: String = "",
+    val message: String? = null
+) {
+    val fraction: Float?
+        get() = if (totalBytes > 0L) {
+            (bytesRead.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+        } else {
+            null
+        }
+}
 
 data class EliteMemoApiUiState(
     val companionInstalled: Boolean = false,
@@ -20,6 +44,8 @@ data class EliteMemoApiUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val releases: Map<ReleaseChannel, ReleaseEntry> = emptyMap(),
+    val installs: Map<ReleaseChannel, InstallState> = emptyMap(),
+    val permissionPrompt: Boolean = false,
     val installedVersion: String = "",
     val webUrl: String? = null
 )
@@ -190,6 +216,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     /** Starts the companion recorder; returns null on success or a reason on failure. */
     suspend fun startAudio(): String? {
+        ensureConnected()?.let { return it }
         val payload = JSONObject().put("kind", "audio.start").toString()
         return when (val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)) {
             is BridgeResult.Capability -> runCatching {
@@ -222,6 +249,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     /** Stops the recorder and returns the stored audio reference, or null. */
     suspend fun stopAudio(): String? {
+        ensureConnected()?.let { return null }
         val payload = JSONObject().put("kind", "audio.stop").toString()
         val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
         if (result !is BridgeResult.Capability) return null
@@ -283,7 +311,16 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         WEB_ASSET_FILES.forEach { path ->
             val bytes = runCatching {
                 assets.open("webui/$path").use { it.readBytes() }
-            }.getOrNull() ?: return@forEach
+            }.getOrNull()
+            if (bytes == null) {
+                // The page needs every file in this list. A missing one leaves the browser
+                // on "Connecting…" with dead buttons, so say which file never made it in.
+                android.util.Log.w(
+                    "EliteMemoApi",
+                    "The browser workspace is missing webui/$path."
+                )
+                return@forEach
+            }
             // The WebAssembly module is binary, so it travels base64 encoded.
             if (path.endsWith(".wasm")) {
                 bundle.put(
@@ -318,13 +355,133 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     fun install(entry: ReleaseEntry) {
         val apkUrl = entry.apkUrl ?: return
+        val channel = entry.channel
+        // Another tap while the APK is still coming down would start a second download of
+        // the same file, and both of them write to the same cache path.
+        val stage = _uiState.value.installs[channel]?.stage
+        if (stage == InstallStage.DOWNLOADING ||
+            stage == InstallStage.VERIFYING ||
+            stage == InstallStage.READY
+        ) {
+            return
+        }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
-            val result = bridge.installRelease(apkUrl, entry.tag)
+            val meter = SpeedMeter()
+            putInstall(
+                channel,
+                InstallState(
+                    stage = InstallStage.DOWNLOADING,
+                    totalBytes = entry.apkSizeBytes ?: UNKNOWN_TOTAL
+                )
+            )
             _uiState.value = _uiState.value.copy(
                 loading = false,
-                error = (result as? BridgeResult.Failure)?.message
+                error = null,
+                permissionPrompt = false
             )
+            val result = bridge.installRelease(apkUrl, entry.tag) { progress ->
+                applyInstallProgress(channel, entry, progress, meter)
+            }
+            finishInstall(channel, result)
+        }
+    }
+
+    private fun applyInstallProgress(
+        channel: ReleaseChannel,
+        entry: ReleaseEntry,
+        progress: InstallProgress,
+        meter: SpeedMeter
+    ) {
+        // A progress event can still land after the request has already finished, and
+        // writing it would put the channel back into DOWNLOADING for good.
+        val current = _uiState.value.installs[channel]?.stage
+        if (current == InstallStage.PROMPTED || current == InstallStage.FAILED) return
+        val stage = when (progress.stage) {
+            "downloading" -> InstallStage.DOWNLOADING
+            "verifying" -> InstallStage.VERIFYING
+            "ready" -> InstallStage.READY
+            "permission" -> InstallStage.PERMISSION
+            else -> InstallStage.DOWNLOADING
+        }
+        putInstall(
+            channel,
+            InstallState(
+                stage = stage,
+                bytesRead = progress.bytesRead,
+                totalBytes = progress.totalBytes.takeIf { it > 0L }
+                    ?: (entry.apkSizeBytes ?: UNKNOWN_TOTAL),
+                bytesPerSecond = meter.sample(progress.bytesRead),
+                path = progress.path
+            )
+        )
+        if (stage == InstallStage.PERMISSION) {
+            _uiState.value = _uiState.value.copy(permissionPrompt = true)
+        }
+    }
+
+    private fun finishInstall(channel: ReleaseChannel, result: BridgeResult) {
+        when (result) {
+            is BridgeResult.InstallPrompted -> {
+                val current = _uiState.value.installs[channel] ?: InstallState()
+                putInstall(
+                    channel,
+                    current.copy(stage = InstallStage.PROMPTED, bytesPerSecond = 0L)
+                )
+            }
+
+            is BridgeResult.Failure -> {
+                // Only the companion's own permission answer counts here. A timeout or a
+                // disconnect that arrives after the permission stage is still a failure.
+                val permission =
+                    result.message == EliteMemoApiBridge.INSTALL_PERMISSION_REQUIRED
+                putInstall(
+                    channel,
+                    InstallState(
+                        stage = if (permission) InstallStage.PERMISSION else InstallStage.FAILED,
+                        message = if (permission) null else result.message
+                    )
+                )
+                // A disconnect or timeout after the permission stage still ends the install,
+                // so the prompt must go with it instead of hanging over the failure.
+                _uiState.value = _uiState.value.copy(permissionPrompt = permission)
+            }
+
+            else -> Unit
+        }
+    }
+
+    fun dismissPermissionPrompt() {
+        _uiState.value = _uiState.value.copy(permissionPrompt = false)
+    }
+
+    /**
+     * The companion owns the microphone permission, so the app asks it to show the system
+     * dialog from this visible screen. Returns an intent for an activity-result launcher.
+     */
+    fun microphonePermissionIntent(): Intent =
+        bridge.permissionRequestIntent(Manifest.permission.RECORD_AUDIO)
+
+    /** Reads the `granted` flag the companion's permission screen returns. */
+    fun permissionGranted(payloadJson: String?): Boolean = runCatching {
+        JSONObject(payloadJson.orEmpty()).optBoolean("granted", false)
+    }.getOrDefault(false)
+
+    /** Makes sure a session exists before a media call, returning a reason on failure. */
+    private suspend fun ensureConnected(): String? {
+        if (bridge.isConnected()) return null
+        if (!bridge.isCompanionInstalled()) return "Elite Memo Pro API is not installed."
+        if (!bridge.connect()) {
+            return "Open Elite Memo Pro API once, then try again."
+        }
+        _uiState.value = _uiState.value.copy(companionBound = true, connected = true)
+        return null
+    }
+
+    private fun putInstall(channel: ReleaseChannel, state: InstallState) {
+        // Progress arrives on the bridge's own thread, so the map is updated in one
+        // atomic step instead of reading, copying and writing it back.
+        _uiState.update { current ->
+            current.copy(installs = current.installs + (channel to state))
         }
     }
 
@@ -343,16 +500,34 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 private const val WEB_CAPABILITY = "web.ui"
 private const val MEDIA_CAPTURE_CAPABILITY = "media.capture"
 private const val VOICE_NOTE_MS = 120_000L
+private const val UNKNOWN_TOTAL = -1L
+private const val MILLIS_PER_SECOND = 1_000L
 
+/** Turns the streamed byte counts into a per-second rate between two progress events. */
+private class SpeedMeter {
+    private var lastBytes = 0L
+    private var lastAt = SystemClock.elapsedRealtime()
+
+    fun sample(bytes: Long): Long {
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = (now - lastAt).coerceAtLeast(1L)
+        val delta = (bytes - lastBytes).coerceAtLeast(0L)
+        if (bytes > 0L) {
+            lastBytes = bytes
+            lastAt = now
+        }
+        return (delta * MILLIS_PER_SECOND) / elapsed
+    }
+}
+
+// These are the files the browser workspace actually uses. The WebAssembly package
+// (`pkg/`) is generated by wasm-pack at build time.
 private val WEB_ASSET_FILES = listOf(
     "index.html",
     "css/tokens.css",
     "css/layout.css",
     "css/components.css",
     "css/editor.css",
-    "js/api.js",
-    "js/state.js",
-    "js/editor.js",
     "js/glue.js",
     "pkg/elite_memo_web.js",
     "pkg/elite_memo_web_bg.wasm"

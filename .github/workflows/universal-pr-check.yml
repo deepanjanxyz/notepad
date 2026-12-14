@@ -55,6 +55,13 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Install Rust and wasm-pack
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+          wasm-pack --version
+
       - name: Assemble debug and release
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
@@ -90,6 +97,13 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
+
+      - name: Install Rust and wasm-pack
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+          wasm-pack --version
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon --parallel --warning-mode all

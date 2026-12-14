@@ -142,6 +142,31 @@ impl WebApp {
         };
     }
 
+    /// The colour index of the note open in the editor, so the swatch row can reflect it.
+    pub fn colour(&self) -> i32 {
+        self.colour
+    }
+
+    /// The open note's tags as a comma separated list, for the tag chips.
+    pub fn tags_csv(&self) -> String {
+        self.tags.join(",")
+    }
+
+    /// Whether the open note is pinned, used by the overflow menu.
+    pub fn pinned(&self) -> bool {
+        self.current.as_ref().map(|note| note.pinned).unwrap_or(false)
+    }
+
+    /// Replaces the editor's tags; the glue keeps its chip list in step with this.
+    pub fn set_tags_csv(&mut self, csv: &str) {
+        self.tags = csv
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+
     /// HTML for the visible rows. Text is escaped here, so the glue never builds markup.
     pub fn render_list(&self) -> String {
         let mut html = String::new();
@@ -239,6 +264,17 @@ impl WebApp {
     }
 
     /// The JSON body sent to the companion for a save.
+    /// Binds the id the server gave a new note to the one being edited.
+    ///
+    /// The page cannot reopen the note when the user keeps typing through the save, so
+    /// without this the editor would still think the note is unsaved and the next save
+    /// would insert a second copy of it.
+    pub fn bind_saved(&mut self, id: &str) {
+        let mut note = self.current.clone().unwrap_or_default();
+        note.id = id.to_string();
+        self.current = Some(note);
+    }
+
     pub fn save_payload(&self, title: &str, text: &str) -> String {
         let content = if self.drawing {
             serialize_drawing(&self.strokes, 0xFFFFFFFF, "")

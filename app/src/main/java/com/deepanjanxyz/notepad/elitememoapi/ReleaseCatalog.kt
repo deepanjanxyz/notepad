@@ -1,5 +1,7 @@
 package com.deepanjanxyz.notepad.elitememoapi
 
+import android.os.Build
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
 
@@ -13,6 +15,9 @@ data class ReleaseEntry(
     val prerelease: Boolean,
     val publishedAt: String,
     val apkUrl: String?,
+    val apkSizeBytes: Long?,
+    val apkName: String?,
+    val apkAbi: String?,
     val htmlUrl: String
 ) {
     val channel: ReleaseChannel
@@ -41,19 +46,25 @@ object ReleaseCatalog {
         val array = try {
             JSONArray(body)
         } catch (exception: JSONException) {
+            Log.w("ReleaseCatalog", "Ignoring a malformed releases payload.", exception)
             return emptyList()
         }
+        val abis = supportedAbis()
         val releases = mutableListOf<ReleaseEntry>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
             val tag = item.optString("tag_name")
             if (tag.isBlank()) continue
+            val apk = bestApk(item.optJSONArray("assets"), abis)
             releases += ReleaseEntry(
                 tag = tag,
                 name = item.optString("name"),
                 prerelease = item.optBoolean("prerelease"),
                 publishedAt = item.optString("published_at"),
-                apkUrl = firstApkUrl(item.optJSONArray("assets")),
+                apkUrl = apk?.url,
+                apkSizeBytes = apk?.size,
+                apkName = apk?.name,
+                apkAbi = apk?.abi,
                 htmlUrl = item.optString("html_url")
             )
         }
@@ -69,15 +80,74 @@ object ReleaseCatalog {
         return latest
     }
 
-    private fun firstApkUrl(assets: JSONArray?): String? {
+    /**
+     * Picks the APK that matches this device instead of taking the first asset.
+     *
+     * Releases ship one APK per ABI plus a universal fallback; the API orders them
+     * alphabetically, so "first APK" used to hand an arm64 build to every device (or the
+     * universal build when it happened to sort first). This ranks the assets by the device's
+     * own `SUPPORTED_ABIS` order, then falls back to the universal build.
+     */
+    private fun bestApk(assets: JSONArray?, abis: List<String>): ApkAsset? {
         if (assets == null) return null
+        val candidates = mutableListOf<ApkAsset>()
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
             val name = asset.optString("name")
             if (!name.endsWith(".apk", ignoreCase = true)) continue
             val url = asset.optString("browser_download_url")
-            if (url.isNotBlank()) return url
+            if (url.isBlank()) continue
+            val size = asset.optLong("size", -1L).takeIf { it > 0L }
+            candidates += ApkAsset(
+                url = url,
+                size = size,
+                name = name,
+                abi = abiInName(name, abis)
+            )
         }
-        return null
+        if (candidates.isEmpty()) return null
+        // 1) Exact ABI match, following the device's own preference order.
+        abis.forEach { abi ->
+            candidates.firstOrNull { it.abi == abi }?.let { return it }
+        }
+        // 2) Universal build.
+        candidates.firstOrNull { it.name.contains(UNIVERSAL, ignoreCase = true) }?.let { return it }
+        // 3) Last resort: whatever is present, preferring one that names no foreign ABI.
+        return candidates.firstOrNull { it.abi == null } ?: candidates.first()
     }
+
+    // "x86" is a prefix of "x86_64", so a plain contains() hands a 64-bit APK to a
+    // 32-bit device. Only accept a match that ends on its own boundary.
+    private fun abiInName(name: String, abis: List<String>): String? {
+        val lower = name.lowercase()
+        return abis.firstOrNull { abi ->
+            val needle = abi.lowercase()
+            var index = lower.indexOf(needle)
+            var found = false
+            while (index >= 0 && !found) {
+                val before = lower.getOrNull(index - 1)
+                val after = lower.getOrNull(index + needle.length)
+                val opensToken = before == null || !isTokenChar(before)
+                val closesToken = after == null || !isTokenChar(after)
+                found = opensToken && closesToken
+                index = lower.indexOf(needle, index + 1)
+            }
+            found
+        }
+    }
+
+    private fun isTokenChar(character: Char): Boolean =
+        character.isLetterOrDigit() || character == '_'
+
+    private fun supportedAbis(): List<String> =
+        Build.SUPPORTED_ABIS?.toList().orEmpty().filter { it.isNotBlank() }
+
+    private data class ApkAsset(
+        val url: String,
+        val size: Long?,
+        val name: String,
+        val abi: String?
+    )
+
+    private const val UNIVERSAL = "universal"
 }

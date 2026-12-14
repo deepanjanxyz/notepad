@@ -283,7 +283,11 @@ function save() {
   const payload = app.save_payload(title, body);
   post(JSON.parse(payload))
     .then((reply) => {
-      if (session !== editorSession) return;
+      if (session !== editorSession) {
+        // The save landed, but the editor has moved on, so nothing here may touch its
+        // fields. The list still has to show the note now rather than at the next poll.
+        return loadNotes();
+      }
       // Anything typed while the save was in flight is still unsaved, so the note
       // is not reloaded over it.
       const untouched = el("noteTitle").value === title && el("noteBody").value === body;

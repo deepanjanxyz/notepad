@@ -264,6 +264,17 @@ impl WebApp {
     }
 
     /// The JSON body sent to the companion for a save.
+    /// Binds the id the server gave a new note to the one being edited.
+    ///
+    /// The page cannot reopen the note when the user keeps typing through the save, so
+    /// without this the editor would still think the note is unsaved and the next save
+    /// would insert a second copy of it.
+    pub fn bind_saved(&mut self, id: &str) {
+        let mut note = self.current.clone().unwrap_or_default();
+        note.id = id.to_string();
+        self.current = Some(note);
+    }
+
     pub fn save_payload(&self, title: &str, text: &str) -> String {
         let content = if self.drawing {
             serialize_drawing(&self.strokes, 0xFFFFFFFF, "")

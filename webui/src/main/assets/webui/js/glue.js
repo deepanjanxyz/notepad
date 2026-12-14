@@ -282,6 +282,10 @@ function save() {
       const untouched = el("noteTitle").value === title && el("noteBody").value === body;
       setDirty(!untouched);
       toast("Saved.");
+      // The id the server gave this note has to be bound before deciding whether to
+      // reopen it. Reopening is skipped when the user kept typing, and then nothing else
+      // would remember the id - the next save would post none and insert a second copy.
+      if (reply && reply.id) app.bind_saved(String(reply.id));
       if (untouched && reply && reply.id) {
         // openNote restores colour and tags from the list snapshot, and the copy in memory
         // still holds the values from before this save. Refresh it first.

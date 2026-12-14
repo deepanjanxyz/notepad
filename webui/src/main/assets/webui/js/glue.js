@@ -285,7 +285,14 @@ function save() {
       if (untouched && reply && reply.id) {
         // openNote restores colour and tags from the list snapshot, and the copy in memory
         // still holds the values from before this save. Refresh it first.
-        return loadNotes().then(() => openNote(String(reply.id)));
+        return loadNotes().then(() => {
+          // The refresh takes a moment, and typing during it must not be cleared by the
+          // reopen, so the edit check is made again once the list is fresh.
+          const stillUntouched =
+            el("noteTitle").value === title && el("noteBody").value === body;
+          setDirty(!stillUntouched);
+          if (stillUntouched) return openNote(String(reply.id));
+        });
       }
       return loadNotes();
     })

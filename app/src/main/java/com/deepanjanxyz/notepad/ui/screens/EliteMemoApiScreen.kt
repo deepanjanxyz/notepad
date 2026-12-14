@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -807,7 +808,7 @@ private fun openUrl(context: Context, url: String) {
     try {
         context.startActivity(intent)
     } catch (exception: ActivityNotFoundException) {
-        // Nothing on the device can open a release page.
+        Log.w(TAG, "No app can open the release page.", exception)
     }
 }
 
@@ -819,6 +820,7 @@ private fun openInstallSettings(context: Context) {
         context.startActivity(direct)
         true
     } catch (exception: ActivityNotFoundException) {
+        Log.w(TAG, "No install-permission screen for this package.", exception)
         false
     }
     if (!opened) {
@@ -828,7 +830,7 @@ private fun openInstallSettings(context: Context) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (exception: ActivityNotFoundException) {
-            // No settings screen for this package; nothing else to offer.
+            Log.w(TAG, "No application settings screen for this package.", exception)
         }
     }
 }
@@ -846,6 +848,7 @@ private fun formatBytes(bytes: Long): String {
 }
 
 private const val WEBSITE = "https://memo.deepanjan.xyz/"
+private const val TAG = "EliteMemoApiScreen"
 private const val RELEASES_PAGE = "https://github.com/deepanjanxyz/notepad/releases"
 private const val DEFAULT_PORT = 8477
 private const val MIN_PORT = 1024

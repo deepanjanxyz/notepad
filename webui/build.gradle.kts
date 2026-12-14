@@ -1,3 +1,5 @@
+import java.io.IOException
+
 plugins {
     id("com.android.library")
 }
@@ -41,7 +43,13 @@ val buildWasmWorkspace by tasks.registering(Exec::class) {
                 .redirectErrorStream(true)
                 .start()
                 .waitFor() == 0
-        } catch (exception: Exception) {
+        } catch (exception: IOException) {
+            // No wasm-pack on PATH; the message below says how to install it.
+            logger.info("wasm-pack could not be started: {}", exception.message)
+            false
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            logger.info("Interrupted while checking for wasm-pack: {}", exception.message)
             false
         }
         if (!installed) {

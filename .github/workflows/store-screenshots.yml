@@ -47,6 +47,13 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Install Rust and wasm-pack
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+          wasm-pack --version
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 

@@ -28,6 +28,8 @@ const selection = new Set();
 let noteTouched = { title: false, body: false };
 // The note the editor is showing now, or null for a drawing that is not saved yet.
 let openNoteId = null;
+// Bumped whenever the editor moves to another note, so a late reply cannot land on it.
+let editorSession = 0;
 
 function toast(message) {
   const box = el("toast");
@@ -226,6 +228,7 @@ function showNote(drawing) {
 function openNote(id) {
   const drawing = app.open(id);
   currentDrawing = drawing;
+  editorSession += 1;
   openNoteId = String(id);
   showNote(drawing);
   noteTouched = { title: false, body: false };
@@ -274,9 +277,13 @@ function openNote(id) {
 function save() {
   const title = el("noteTitle").value;
   const body = el("noteBody").value;
+  // Which editor this save belongs to. If the editor has moved to another note by the time
+  // the reply lands, the id belongs to a note nobody is looking at any more.
+  const session = editorSession;
   const payload = app.save_payload(title, body);
   post(JSON.parse(payload))
     .then((reply) => {
+      if (session !== editorSession) return;
       // Anything typed while the save was in flight is still unsaved, so the note
       // is not reloaded over it.
       const untouched = el("noteTitle").value === title && el("noteBody").value === body;
@@ -292,6 +299,7 @@ function save() {
         return loadNotes().then(() => {
           // The refresh takes a moment, and typing during it must not be cleared by the
           // reopen, so the edit check is made again once the list is fresh.
+          if (session !== editorSession) return;
           const stillUntouched =
             el("noteTitle").value === title && el("noteBody").value === body;
           setDirty(!stillUntouched);
@@ -304,6 +312,7 @@ function save() {
 }
 
 function closeNote() {
+  editorSession += 1;
   openNoteId = null;
   document.body.setAttribute("data-view", "list");
   el("note").hidden = true;
@@ -413,6 +422,7 @@ async function start() {
 
   el("newNoteButton").addEventListener("click", () => {
     app.start_note();
+    editorSession += 1;
     currentDrawing = false;
     showNote(false);
     el("noteTitle").value = "";
@@ -428,6 +438,7 @@ async function start() {
     currentDrawing = true;
     // A drawing whose note is still loading must not keep the fresh canvas locked, and its
     // response must not paint itself over this one.
+    editorSession += 1;
     openNoteId = null;
     delete el("drawingSurface").dataset.loading;
     showNote(true);

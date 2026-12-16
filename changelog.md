@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.3.0-alpha02 (versionCode 55)
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+**Companion app:** [Elite Memo Pro API 1.3.0-alpha01](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Voice notes, in the editor
+- **Record without leaving the note**: start, pause, resume and stop from the editor, with the audio strip sitting above the text.
+- **Deleting the recording is saved**: the note no longer comes back with the audio attached after a reload.
+- **Broken references are caught**: a note that points at a recording which is no longer on disk says so instead of offering a Play button that does nothing.
+- **Formatting survives an audio note**: notes written before the recording reference was split off keep their spans, and the card preview no longer reads the header as text.
+- **Playback follows the recording**: replacing a recording resets the player, so Play starts the new one rather than resuming the old.
+
+### Under the hood
+- **The bridge moved into its own module**, so the IPC contract and the companion client stop living inside the notes app's UI code.
+
 ## v1.3.0-alpha01 (versionCode 54) — first alpha
 
 **Code:** [fix/261-desktop-ui-and-permissions](https://github.com/deepanjanxyz/notepad/tree/fix/261-desktop-ui-and-permissions)

@@ -1,0 +1,7 @@
+Voice notes are now recorded inside the editor, and the audio strip stays where you left it.
+
+- Record, pause, resume and play a voice note without leaving the note.
+- Deleting the recording now actually saves; the note no longer comes back with the audio.
+- Formatting on an audio note survives a reload, and the note card previews it correctly.
+- Replacing a recording starts playback from the new one, and deleting stops a recording still
+  running in the background.

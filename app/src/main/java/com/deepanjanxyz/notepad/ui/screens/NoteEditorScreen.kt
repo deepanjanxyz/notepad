@@ -336,7 +336,7 @@ fun NoteEditorScreen(
 
                 val (audioRef, contentText) = MediaNotes.splitBody(rawTextPart)
                 voiceAudioRef = audioRef
-                val decoded = RichTextCodec.decode(contentText)
+                val decoded = decodeBody(rawTextPart, contentText)
                 richDoc = decoded
 
                 if (decoded.text.containsStructuredLine()) {
@@ -689,6 +689,11 @@ fun NoteEditorScreen(
             snackbarHostState.showSnackbar(stored.error ?: "The recording could not be saved.")
             return false
         }
+        // A new recording replaces the old one, so the player must stop pointing at it.
+        voicePlayer?.release()
+        voicePlayer = null
+        voicePlaying = false
+        voiceSeconds = 0
         voiceAudioRef = stored.audioRef
         return true
     }
@@ -1648,6 +1653,12 @@ fun NoteEditorScreen(
                         }
                     },
                     onDeleteConfirmed = {
+                        // A recording still running would be stopped and attached again when the
+                        // editor closes, bringing back what was just deleted.
+                        if (voiceRecording) {
+                            voiceRecording = false
+                            coroutineScope.launch { apiViewModel?.stopAudio() }
+                        }
                         voicePlayer?.release()
                         voicePlayer = null
                         voicePlaying = false
@@ -2251,4 +2262,41 @@ fun NoteEditorScreen(
             onDismiss = { linkDialogState = null }
         )
     }
+}
+
+/**
+ * Decodes a note body, keeping formatting that older audio notes stored against the whole body.
+ *
+ * Those notes measured their spans from the start of the audio reference, so decoding the text
+ * part on its own drops them. When the text part carries no spans but the full body does, the
+ * full document is decoded and the spans are moved back over the header.
+ */
+private fun decodeBody(rawBody: String, textPart: String): RichTextDocument {
+    val plain = RichTextCodec.decode(textPart)
+    if (rawBody == textPart) return plain
+    if (plain.inlineSpans.isNotEmpty() || plain.linkSpans.isNotEmpty()) return plain
+    val full = RichTextCodec.decode(rawBody)
+    if (full.inlineSpans.isEmpty() && full.linkSpans.isEmpty() && full.blockSpans.isEmpty()) {
+        return plain
+    }
+    val shift = rawBody.length - textPart.length
+    val skippedLines = rawBody.take(shift).count { it == '\n' }
+    fun moved(start: Int, end: Int): Pair<Int, Int>? {
+        val from = start - shift
+        val to = end - shift
+        if (to <= 0 || from >= textPart.length) return null
+        return from.coerceAtLeast(0) to to.coerceAtMost(textPart.length)
+    }
+    return full.copy(
+        text = textPart,
+        inlineSpans = full.inlineSpans.mapNotNull { span ->
+            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
+        },
+        linkSpans = full.linkSpans.mapNotNull { span ->
+            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
+        },
+        blockSpans = full.blockSpans.mapNotNull { span ->
+            (span.lineIndex - skippedLines).takeIf { it >= 0 }?.let { span.copy(lineIndex = it) }
+        }
+    )
 }

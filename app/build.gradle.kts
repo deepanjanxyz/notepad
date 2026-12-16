@@ -38,8 +38,8 @@ android {
     defaultConfig {
         applicationId = "com.deepanjanxyz.notepad"
         targetSdk = 37
-        versionCode = 54
-        versionName = "1.3.0-alpha01"
+        versionCode = 55
+        versionName = "1.3.0-alpha02"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

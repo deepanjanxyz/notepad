@@ -37,6 +37,12 @@ data class InstallState(
         }
 }
 
+data class AudioStopResult(
+    val stopped: Boolean,
+    val audioRef: String? = null,
+    val error: String? = null
+)
+
 data class EliteMemoApiUiState(
     val companionInstalled: Boolean = false,
     val connected: Boolean = false,
@@ -160,71 +166,21 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    /** Records a voice note through the companion and stores it as a note of this app. */
-    fun captureVoiceNote() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
-            val payload = JSONObject()
-                .put("kind", "audio")
-                .put("durationMs", VOICE_NOTE_MS)
-                .toString()
-            val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
-            _uiState.value = _uiState.value.copy(loading = false)
-            when (result) {
-                is BridgeResult.Capability -> {
-                    val content = MediaNotes(getApplication()).storeRecording(result.payloadJson)
-                    if (content == null) {
-                        _uiState.value = _uiState.value.copy(error = "The recording could not be saved.")
-                        return@launch
-                    }
-                    repository.insertOrUpdate(
-                        Note(
-                            title = "Voice note",
-                            content = content,
-                            createdAt = System.currentTimeMillis(),
-                            updatedAt = System.currentTimeMillis()
-                        )
-                    )
-                }
-
-                is BridgeResult.Failure -> _uiState.value =
-                    _uiState.value.copy(error = result.message)
-
-                else -> Unit
-            }
-        }
-    }
-
-    /** Saves a recording the capture screen handed back through an activity result. */
-    fun storeCapturedVoice(payloadJson: String) {
-        viewModelScope.launch {
-            val content = MediaNotes(getApplication()).storeRecording(payloadJson)
-            if (content == null) {
-                _uiState.value = _uiState.value.copy(error = "The recording could not be saved.")
-                return@launch
-            }
-            repository.insertOrUpdate(
-                Note(
-                    title = "Voice note",
-                    content = content,
-                    createdAt = System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
     /** Starts the companion recorder; returns null on success or a reason on failure. */
     suspend fun startAudio(): String? {
         ensureConnected()?.let { return it }
         val payload = JSONObject().put("kind", "audio.start").toString()
         return when (val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)) {
             is BridgeResult.Capability -> runCatching {
-                JSONObject(result.payloadJson).optString("error").ifEmpty { null }
-            }.getOrNull()
+                val response = JSONObject(result.payloadJson)
+                response.optString("error").ifEmpty {
+                    if (response.optBoolean("recording", false)) null
+                    else RECORDER_START_FAILURE
+                }
+            }.getOrDefault(RECORDER_START_FAILURE)
 
             is BridgeResult.Failure -> result.message
-            else -> "The recorder did not start."
+            else -> RECORDER_START_FAILURE
         }
     }
 
@@ -248,12 +204,23 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /** Stops the recorder and returns the stored audio reference, or null. */
-    suspend fun stopAudio(): String? {
-        ensureConnected()?.let { return null }
+    suspend fun stopAudio(): AudioStopResult {
+        ensureConnected()?.let { return AudioStopResult(stopped = false, error = it) }
         val payload = JSONObject().put("kind", "audio.stop").toString()
         val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
-        if (result !is BridgeResult.Capability) return null
-        return MediaNotes(getApplication()).storeRecording(result.payloadJson)
+        if (result !is BridgeResult.Capability) {
+            return AudioStopResult(stopped = false, error = "The recording could not be stopped.")
+        }
+        val body = runCatching { JSONObject(result.payloadJson) }.getOrNull()
+            ?: return AudioStopResult(stopped = true, error = "The recording could not be saved.")
+        val error = body.optString("error").takeIf { it.isNotBlank() }
+        if (error != null) return AudioStopResult(stopped = true, error = error)
+        val audioRef = MediaNotes(getApplication()).storeRecording(result.payloadJson)
+        return if (audioRef == null) {
+            AudioStopResult(stopped = true, error = "The recording could not be saved.")
+        } else {
+            AudioStopResult(stopped = true, audioRef = audioRef)
+        }
     }
 
     /** Saves a voice note with its title and text in one note. */
@@ -499,7 +466,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
 private const val WEB_CAPABILITY = "web.ui"
 private const val MEDIA_CAPTURE_CAPABILITY = "media.capture"
-private const val VOICE_NOTE_MS = 120_000L
+private const val RECORDER_START_FAILURE = "The recorder did not start."
 private const val UNKNOWN_TOTAL = -1L
 private const val MILLIS_PER_SECOND = 1_000L
 

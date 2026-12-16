@@ -50,7 +50,6 @@ sealed interface Screen {
     data object Trash : Screen
     data object Settings : Screen
     data object EliteMemoApi : Screen
-    data class VoiceCapture(val returnTo: Screen = Home) : Screen
 }
 
 /** Sort orders offered for the home note list. */

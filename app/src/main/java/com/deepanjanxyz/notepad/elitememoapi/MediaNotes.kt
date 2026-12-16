@@ -48,22 +48,30 @@ class MediaNotes(private val context: Context) {
             "com.deepanjanxyz.notepad.core.media.MediaPromptActivity"
 
         /** Starts the companion's capture screen from this app's foreground context. */
-        fun captureIntent(kind: String, durationMs: Long): android.content.Intent =
+        fun captureIntent(kind: String): android.content.Intent =
             android.content.Intent().apply {
                 setClassName(COMPANION_PACKAGE, CAPTURE_ACTIVITY)
                 putExtra("kind", kind)
-                putExtra("duration_ms", durationMs)
             }
 
         const val PREFIX = "[AUDIO_V1]"
         private const val VOICE_FOLDER = "voice"
+
+        private val referencePattern = Regex(Regex.escape(PREFIX) + "$VOICE_FOLDER/voice-[0-9]+[.]m4a")
+
+        /** Splits a stored audio reference from the note text, preserving non-audio bodies. */
+        internal fun splitBody(content: String): Pair<String?, String> {
+            val firstLine = content.substringBefore('\n')
+            if (!referencePattern.matches(firstLine)) return null to content
+            return firstLine to content.substringAfter('\n', "").removePrefix("\n")
+        }
 
         fun isAudio(content: String): Boolean = content.startsWith(PREFIX)
 
         /** The file a note body points at, or null when it is not an audio note. */
         fun fileFor(context: Context, content: String): File? {
             if (!isAudio(content)) return null
-            val relative = content.removePrefix(PREFIX).trim()
+            val relative = content.removePrefix(PREFIX).substringBefore('\n').trim()
             if (relative.isEmpty()) return null
             val file = File(context.filesDir, relative)
             return if (file.isFile) file else null

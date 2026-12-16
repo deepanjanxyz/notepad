@@ -1,26 +1,11 @@
 plugins {
-    id("com.android.library")
+    id("notepad.android.library")
     id("com.google.devtools.ksp")
     id("androidx.room")
 }
 
 android {
     namespace = "com.deepanjanxyz.notepad.data"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
-
-    defaultConfig {
-        minSdk = 24
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-
 }
 
 // Export the Room schema so migrations can be authored for every version bump

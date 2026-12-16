@@ -106,6 +106,7 @@ import com.deepanjanxyz.notepad.domain.model.hasNoText
 import com.deepanjanxyz.notepad.domain.model.lineText
 import com.deepanjanxyz.notepad.domain.model.parseNoteSegments
 import com.deepanjanxyz.notepad.domain.model.renumberNumberedSegments
+import com.deepanjanxyz.notepad.elitememoapi.MediaNotes
 import com.deepanjanxyz.notepad.ui.components.AudioNoteBlock
 import com.deepanjanxyz.notepad.ui.components.ReminderDialog
 import com.deepanjanxyz.notepad.ui.components.StatefulBasicTextField
@@ -301,8 +302,7 @@ fun NoteEditorScreen(
                     voiceRecording = true
                 }
                 problem == "permission" -> voicePermissionLauncher.launch(
-                    com.deepanjanxyz.notepad.elitememoapi.MediaNotes
-                        .captureIntent("permission")
+                    MediaNotes.captureIntent("permission")
                 )
                 else -> snackbarHostState.showSnackbar(problem)
             }
@@ -334,15 +334,8 @@ fun NoteEditorScreen(
                     rawContent
                 }
 
-                val contentText = if (
-                    rawTextPart.startsWith(com.deepanjanxyz.notepad.elitememoapi.MediaNotes.PREFIX)
-                ) {
-                    voiceAudioRef = rawTextPart.substringBefore('\n')
-                    rawTextPart.substringAfter("\n\n", "")
-                } else {
-                    voiceAudioRef = null
-                    rawTextPart
-                }
+                val (audioRef, contentText) = MediaNotes.splitBody(rawTextPart)
+                voiceAudioRef = audioRef
                 val decoded = RichTextCodec.decode(contentText)
                 richDoc = decoded
 
@@ -782,13 +775,13 @@ fun NoteEditorScreen(
         )
     }
 
-    fun launchSerializedSave() {
+    fun launchSerializedSave(allowEmpty: Boolean = false) {
         if (isDeleting || !isLoaded) return
 
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) {
                 saveMutex.withLock {
-                    if (!isDeleting) saveCurrentRevision()
+                    if (!isDeleting) saveCurrentRevision(allowEmpty && currentNoteId > 0L)
                 }
             }
         }
@@ -811,7 +804,7 @@ fun NoteEditorScreen(
 
     LaunchedEffect(
         title, richDoc, newItemText, newItemSpans, newItemLinkSpans, drawingPart, colorIndex, tags, isPinned,
-        inArchive, reminderTime, isLoaded
+        inArchive, reminderTime, isLoaded, voiceAudioRef
     ) {
         val effectiveText = effectiveContent()
         val hasSomethingToSave = title.isNotBlank() || effectiveText.isNotBlank() ||
@@ -1624,7 +1617,7 @@ fun NoteEditorScreen(
                             coroutineScope.launch { stopVoiceRecording() }
                             return@AudioNoteBlock
                         }
-                        val file = com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+                        val file = MediaNotes
                             .fileFor(context, voiceAudioRef.orEmpty())
                         if (file == null) {
                             coroutineScope.launch {
@@ -1660,6 +1653,8 @@ fun NoteEditorScreen(
                         voicePlaying = false
                         voiceSeconds = 0
                         voiceAudioRef = null
+                        // Removing the only attachment can leave a saved note empty.
+                        launchSerializedSave(allowEmpty = true)
                     }
                 )
             }

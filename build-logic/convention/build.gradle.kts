@@ -17,6 +17,7 @@ kotlin {
 }
 
 dependencies {
+    compileOnly(gradleKotlinDsl())
     implementation("com.android.tools.build:gradle:9.5.3")
 }
 

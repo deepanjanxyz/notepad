@@ -57,6 +57,15 @@ class MediaNotes(private val context: Context) {
         const val PREFIX = "[AUDIO_V1]"
         private const val VOICE_FOLDER = "voice"
 
+        private val referencePattern = Regex(Regex.escape(PREFIX) + "$VOICE_FOLDER/voice-[0-9]+[.]m4a")
+
+        /** Splits a stored audio reference from the note text, preserving non-audio bodies. */
+        internal fun splitBody(content: String): Pair<String?, String> {
+            val firstLine = content.substringBefore('\n')
+            if (!referencePattern.matches(firstLine)) return null to content
+            return firstLine to content.substringAfter('\n', "").removePrefix("\n")
+        }
+
         fun isAudio(content: String): Boolean = content.startsWith(PREFIX)
 
         /** The file a note body points at, or null when it is not an audio note. */

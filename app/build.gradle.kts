@@ -2,7 +2,7 @@ import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
+    id("notepad.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -34,15 +34,9 @@ fun findConfig(key: String): String? = sequenceOf(
 
 android {
     namespace = "com.deepanjanxyz.notepad"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
 
     defaultConfig {
         applicationId = "com.deepanjanxyz.notepad"
-        minSdk = 24
         targetSdk = 37
         versionCode = 54
         versionName = "1.3.0-alpha01"
@@ -115,11 +109,6 @@ android {
                     "\u26a0\ufe0f  Building an UNSIGNED release APK instead. Configure the signing values for a signed build.\n"
             )
         }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
     }
 
     buildFeatures {

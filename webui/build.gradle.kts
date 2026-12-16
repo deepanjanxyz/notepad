@@ -1,25 +1,11 @@
 import java.io.IOException
 
 plugins {
-    id("com.android.library")
+    id("notepad.android.library")
 }
 
 android {
     namespace = "com.deepanjanxyz.notepad.webui"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
-
-    defaultConfig {
-        minSdk = 24
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
 }
 
 // The browser workspace imports a WebAssembly package that wasm-pack generates from the Rust

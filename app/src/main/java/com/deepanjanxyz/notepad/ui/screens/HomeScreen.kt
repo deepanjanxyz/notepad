@@ -187,10 +187,8 @@ fun HomeScreen(
     onTogglePinSelected: () -> Unit,
     onAddNewNote: () -> Unit,
     onAddNewChecklistNote: () -> Unit = {},
-    onAddVoiceNote: () -> Unit = {},
     companionConnected: Boolean = true,
-    onVoiceCaptured: (String) -> Unit = {},
-    onOpenVoiceCapture: () -> Unit = {},
+    onCreateVoiceNote: () -> Unit = {},
     onDownloadCompanion: () -> Unit = {},
     onAddNewDrawingNote: () -> Unit = {},
     onClearSelection: () -> Unit,
@@ -212,14 +210,6 @@ fun HomeScreen(
 ) {
     var showCreateOptionsSheet by remember { mutableStateOf(false) }
     var showCompanionDialog by remember { mutableStateOf(false) }
-    val voiceLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val payload = result.data?.getStringExtra("payload").orEmpty()
-            if (payload.isNotEmpty()) onVoiceCaptured(payload)
-        }
-    }
     var showExportSheet by remember { mutableStateOf(false) }
     var showBulkColorSheet by remember { mutableStateOf(false) }
     var showBulkLabelsSheet by remember { mutableStateOf(false) }
@@ -1523,7 +1513,7 @@ fun HomeScreen(
                     onClick = {
                         showCreateOptionsSheet = false
                         if (companionConnected) {
-                            onOpenVoiceCapture()
+                            onCreateVoiceNote()
                         } else {
                             showCompanionDialog = true
                         }

@@ -215,15 +215,26 @@ fun NoteEditorScreen(
     var voicePlaying by remember { mutableStateOf(false) }
     var voiceSeconds by remember { mutableStateOf(0) }
     var voicePlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
-    var voiceRecording by remember { mutableStateOf(startWithVoice) }
+    var voiceRecording by remember { mutableStateOf(false) }
+    var voiceStarting by remember { mutableStateOf(false) }
+    var voiceAudioRef by remember { mutableStateOf<String?>(null) }
     val voicePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         coroutineScope.launch {
-            val retry = apiViewModel?.startAudio()
-            snackbarHostState.showSnackbar(
-                if (retry == null) "Recording started." else retry
-            )
+            if (result.resultCode == android.app.Activity.RESULT_OK &&
+                apiViewModel?.permissionGranted(result.data?.getStringExtra("payload")) == true
+            ) {
+                val retry = apiViewModel.startAudio()
+                if (retry == null) {
+                    voiceRecording = true
+                    voiceSeconds = 0
+                } else {
+                    snackbarHostState.showSnackbar(retry)
+                }
+            } else {
+                snackbarHostState.showSnackbar("The microphone permission is needed to record.")
+            }
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -271,6 +282,33 @@ fun NoteEditorScreen(
     var lastSavedSnapshot by state.lastSavedSnapshot
     val saveMutex = NoteSaveGate.mutex
 
+    fun beginVoiceRecording() {
+        if (voiceRecording || voiceStarting) return
+        val api = apiViewModel
+        if (api == null) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Elite Memo Pro API is not available.")
+            }
+            return
+        }
+        voiceStarting = true
+        coroutineScope.launch {
+            val problem = api.startAudio()
+            voiceStarting = false
+            when {
+                problem == null -> {
+                    voiceSeconds = 0
+                    voiceRecording = true
+                }
+                problem == "permission" -> voicePermissionLauncher.launch(
+                    com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+                        .captureIntent("permission")
+                )
+                else -> snackbarHostState.showSnackbar(problem)
+            }
+        }
+    }
+
     LaunchedEffect(noteId) {
         // After a configuration change the route still says 0 for a note that was
         // created in this session, so fall back to the id the editor already saved.
@@ -296,7 +334,16 @@ fun NoteEditorScreen(
                     rawContent
                 }
 
-                val decoded = RichTextCodec.decode(rawTextPart)
+                val contentText = if (
+                    rawTextPart.startsWith(com.deepanjanxyz.notepad.elitememoapi.MediaNotes.PREFIX)
+                ) {
+                    voiceAudioRef = rawTextPart.substringBefore('\n')
+                    rawTextPart.substringAfter("\n\n", "")
+                } else {
+                    voiceAudioRef = null
+                    rawTextPart
+                }
+                val decoded = RichTextCodec.decode(contentText)
                 richDoc = decoded
 
                 if (decoded.text.containsStructuredLine()) {
@@ -316,6 +363,17 @@ fun NoteEditorScreen(
             editorFormat = EditorFormat.Checklist
         }
         isLoaded = true
+    }
+
+    LaunchedEffect(isLoaded, startWithVoice) {
+        if (isLoaded && startWithVoice) beginVoiceRecording()
+    }
+
+    LaunchedEffect(voiceRecording) {
+        while (voiceRecording) {
+            kotlinx.coroutines.delay(1_000)
+            voiceSeconds += 1
+        }
     }
 
     fun syncPlainBody() {
@@ -591,32 +649,60 @@ fun NoteEditorScreen(
 
     /** The serialized body (text plus any encoded formatting spans), add-row draft included. */
     fun effectiveContent(): String {
-        if (!editorFormat.isLinesMode) {
+        val textContent = if (!editorFormat.isLinesMode) {
             syncPlainBody()
-            return RichTextCodec.encode(richDoc)
+            RichTextCodec.encode(richDoc)
+        } else {
+            syncNewItem()
+            if (newItemText.isBlank()) {
+                RichTextCodec.encode(richDoc)
+            } else {
+                val (trimmed, trimmedSpans) = trimLeadingSpans(newItemText, newItemSpans)
+                val trimmedLinks = trimLeadingLinkSpans(newItemText, newItemLinkSpans)
+                val pendingSegments = renumberNumberedSegments(segments + editorFormat.asSegment(trimmed))
+                val pendingSpans = segmentInlineSpans.toMutableList().apply {
+                    while (size < segments.size) add(emptyList())
+                    add(trimmedSpans)
+                }
+                val pendingLinks = segmentLinkSpans.toMutableList().apply {
+                    while (size < segments.size) add(emptyList())
+                    add(trimmedLinks)
+                }
+                RichTextCodec.encode(
+                    RichTextCodec.assembleFromSegments(
+                        segments = pendingSegments,
+                        perSegmentSpans = pendingSpans,
+                        blockSpans = richDoc.blockSpans,
+                        perSegmentLinkSpans = pendingLinks
+                    )
+                )
+            }
         }
-        syncNewItem()
-        if (newItemText.isBlank()) return RichTextCodec.encode(richDoc)
+        val audioRef = voiceAudioRef ?: return textContent
+        return if (textContent.isBlank()) audioRef else "$audioRef\n\n$textContent"
+    }
 
-        val (trimmed, trimmedSpans) = trimLeadingSpans(newItemText, newItemSpans)
-        val trimmedLinks = trimLeadingLinkSpans(newItemText, newItemLinkSpans)
-        val pendingSegments = renumberNumberedSegments(segments + editorFormat.asSegment(trimmed))
-        val pendingSpans = segmentInlineSpans.toMutableList().apply {
-            while (size < segments.size) add(emptyList())
-            add(trimmedSpans)
-        }
-        val pendingLinks = segmentLinkSpans.toMutableList().apply {
-            while (size < segments.size) add(emptyList())
-            add(trimmedLinks)
-        }
-        return RichTextCodec.encode(
-            RichTextCodec.assembleFromSegments(
-                segments = pendingSegments,
-                perSegmentSpans = pendingSpans,
-                blockSpans = richDoc.blockSpans,
-                perSegmentLinkSpans = pendingLinks
+    suspend fun stopVoiceRecording(): Boolean {
+        if (!voiceRecording) return true
+        val stored = apiViewModel?.stopAudio()
+        if (stored == null || !stored.stopped) {
+            snackbarHostState.showSnackbar(
+                stored?.error ?: "The recording could not be stopped."
             )
-        )
+            return false
+        }
+        voiceRecording = false
+        if (stored.audioRef == null) {
+            snackbarHostState.showSnackbar(stored.error ?: "The recording could not be saved.")
+            return false
+        }
+        voiceAudioRef = stored.audioRef
+        return true
+    }
+
+    suspend fun finishVoiceBeforeLeaving(): Boolean {
+        while (voiceStarting) kotlinx.coroutines.delay(50)
+        return stopVoiceRecording()
     }
 
     fun buildSnapshotFor(
@@ -740,6 +826,14 @@ fun NoteEditorScreen(
         launchSerializedSave()
     }
 
+    fun closeEditor() {
+        coroutineScope.launch {
+            if (!finishVoiceBeforeLeaving()) return@launch
+            saveMutex.withLock { saveCurrentRevision() }
+            onNavigateBack()
+        }
+    }
+
     fun shareNote() {
         val textPart = RichTextCodec.extractPlainText(effectiveContent())
         val body = buildString {
@@ -855,8 +949,7 @@ fun NoteEditorScreen(
     }
 
     BackHandler {
-        forceSave()
-        onNavigateBack()
+        closeEditor()
     }
 
     DisposableEffect(Unit) {
@@ -1455,25 +1548,17 @@ fun NoteEditorScreen(
                 onArchive = {
                     inArchive = true
                     isPinned = false
-                    forceSave()
-                    val existingId = currentNoteId
-                    val hasContent = title.isNotBlank() || effectiveContent().isNotBlank() ||
-                        drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null
-                    if (existingId > 0L && !hasContent) {
-                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            withContext(NonCancellable) { onMoveToArchive(existingId) }
+                    coroutineScope.launch {
+                        if (!finishVoiceBeforeLeaving()) return@launch
+                        saveMutex.withLock { saveCurrentRevision() }
+                        if (currentNoteId > 0L) {
+                            onMoveToArchive(currentNoteId)
                         }
+                        onNavigateBack()
                     }
-                    onNavigateBack()
                 },
-                onSaveAndClose = {
-                    forceSave()
-                    onNavigateBack()
-                },
-                onNavigateBack = {
-                    forceSave()
-                    onNavigateBack()
-                },
+                onSaveAndClose = { closeEditor() },
+                onNavigateBack = { closeEditor() },
                 textPrimary = textPrimary,
                 accentColor = accentColor,
                 accentContainer = accentContainer
@@ -1522,15 +1607,25 @@ fun NoteEditorScreen(
                 )
             }
 
-            val voiceBody = bodyTextFieldState.text.toString()
-            if (voiceBody.startsWith("[AUDIO_V1]")) {
+            if (voiceStarting) {
+                Text(
+                    text = "Starting recording…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+            if (voiceRecording || voiceAudioRef != null) {
                 AudioNoteBlock(
                     recording = voiceRecording,
                     playing = voicePlaying,
                     seconds = voiceSeconds,
                     onPlayPause = {
+                        if (voiceRecording) {
+                            coroutineScope.launch { stopVoiceRecording() }
+                            return@AudioNoteBlock
+                        }
                         val file = com.deepanjanxyz.notepad.elitememoapi.MediaNotes
-                            .fileFor(context, voiceBody)
+                            .fileFor(context, voiceAudioRef.orEmpty())
                         if (file == null) {
                             coroutineScope.launch {
                                 snackbarHostState.showSnackbar("The recording file is missing.")
@@ -1564,7 +1659,7 @@ fun NoteEditorScreen(
                         voicePlayer = null
                         voicePlaying = false
                         voiceSeconds = 0
-                        bodyTextFieldState.setTextAndPlaceCursorAtEnd("")
+                        voiceAudioRef = null
                     }
                 )
             }
@@ -2026,8 +2121,11 @@ fun NoteEditorScreen(
         EditorAddSheet(
             currentFormat = editorFormat,
             onOpenDrawing = {
-                forceSave()
-                onOpenDrawing(currentNoteId)
+                coroutineScope.launch {
+                    if (!finishVoiceBeforeLeaving()) return@launch
+                    saveMutex.withLock { saveCurrentRevision() }
+                    onOpenDrawing(currentNoteId)
+                }
             },
             onSelectFormat = { format -> selectFormat(format) },
             onDismiss = { showAddSheet = false },
@@ -2048,29 +2146,17 @@ fun NoteEditorScreen(
             onOpenLabels = { showLabelsSheet = true },
             onVoiceNote = {
                 showMoreSheet = false
-                coroutineScope.launch {
-                    val problem = apiViewModel?.startAudio()
-                    val message = when {
-                        apiViewModel == null -> "Elite Memo Pro API is not available."
-                        problem == null -> "Recording started."
-                        problem == "permission" -> "Allow the microphone for Elite Memo Pro API."
-                        else -> problem
-                    }
-                    if (problem == "permission") {
-                        voicePermissionLauncher.launch(
-                            com.deepanjanxyz.notepad.elitememoapi.MediaNotes
-                                .captureIntent("permission", 0L)
-                        )
-                    } else {
-                        snackbarHostState.showSnackbar(message)
-                    }
-                }
+                beginVoiceRecording()
             },
             onDelete = {
                 if (!isDeleting) {
                     isDeleting = true
                     coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
+                            if (!finishVoiceBeforeLeaving()) {
+                                isDeleting = false
+                                return@launch
+                            }
                             withContext(NonCancellable) {
                                 saveMutex.withLock {
                                     val idToTrash = currentNoteId
@@ -2088,7 +2174,7 @@ fun NoteEditorScreen(
                             showMoreSheet = false
                             delay(150L)
                         } finally {
-                            onNavigateBack()
+                            if (isDeleting) onNavigateBack()
                         }
                     }
                 }

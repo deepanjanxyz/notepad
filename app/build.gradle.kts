@@ -126,6 +126,7 @@ android {
 
 dependencies {
     implementation(project(":webui"))
+    implementation(project(":core:ipc"))
     implementation(project(":data"))
     implementation(project(":domain"))
 

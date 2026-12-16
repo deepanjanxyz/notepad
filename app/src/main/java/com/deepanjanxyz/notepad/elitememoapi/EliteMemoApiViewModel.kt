@@ -175,12 +175,12 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 val response = JSONObject(result.payloadJson)
                 response.optString("error").ifEmpty {
                     if (response.optBoolean("recording", false)) null
-                    else "The recorder did not start."
+                    else RECORDER_START_FAILURE
                 }
-            }.getOrDefault("The recorder did not start.")
+            }.getOrDefault(RECORDER_START_FAILURE)
 
             is BridgeResult.Failure -> result.message
-            else -> "The recorder did not start."
+            else -> RECORDER_START_FAILURE
         }
     }
 
@@ -466,6 +466,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
 private const val WEB_CAPABILITY = "web.ui"
 private const val MEDIA_CAPTURE_CAPABILITY = "media.capture"
+private const val RECORDER_START_FAILURE = "The recorder did not start."
 private const val UNKNOWN_TOTAL = -1L
 private const val MILLIS_PER_SECOND = 1_000L
 

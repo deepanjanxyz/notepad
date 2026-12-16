@@ -10,6 +10,11 @@ buildscript {
         mavenCentral()
     }
     dependencies {
+        // Built-in Kotlin instantiates the Kotlin plugin from this classpath, and that plugin
+        // needs com.android.build.gradle.api.BaseVariant, which AGP 9.5.3 still ships inside
+        // its own jar. With AGP missing here the lookup runs in a classloader that cannot see
+        // it, and the plugin fails to apply.
+        classpath("com.android.tools.build:gradle:9.5.3")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
         // R8 pinned ahead of the one bundled with AGP: R8 9.5.29 (AGP 9.5.x) does not
         // always produce the same dex from identical inputs, which broke F-Droid's

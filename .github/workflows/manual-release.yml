@@ -14,6 +14,9 @@ defaults:
   run:
     shell: bash --noprofile --norc -euo pipefail {0}
 
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
 jobs:
   release:
     name: Release from the current main
@@ -298,7 +301,7 @@ jobs:
         run: |
           set -euo pipefail
           rustup target add wasm32-unknown-unknown
-          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+          cargo install wasm-pack --version 0.15.2 --locked
           wasm-pack --version
 
       - name: Build signed release APK

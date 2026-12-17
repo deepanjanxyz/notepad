@@ -243,3 +243,62 @@
   download();
   queue();
 })();
+
+// Keyboard shortcuts, a filter row and an export that carries its own checksum.
+(function () {
+  const isTyping = (node) => node && /^(INPUT|TEXTAREA)$/.test(node.tagName);
+
+  document.addEventListener('keydown', (event) => {
+    if (isTyping(document.activeElement) || event.metaKey || event.ctrlKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'n') { const b = document.getElementById('newNoteButton'); if (b) b.click(); }
+    if (key === 'd') { if (window.openDrawing) window.openDrawing(); }
+    if (key === '/') {
+      const search = document.querySelector('.search');
+      if (search) { event.preventDefault(); search.focus(); }
+    }
+    if (key === 'escape') {
+      const draw = document.querySelector('.draw[data-open="true"]');
+      if (draw) draw.dataset.open = 'false';
+      const editor = document.getElementById('editor');
+      if (editor && !editor.hidden) editor.hidden = true;
+    }
+  });
+
+  function filters() {
+    const row = document.createElement('div');
+    row.className = 'toolbar';
+    row.innerHTML = '<button type="button" data-filter="all">All</button>' +
+                    '<button type="button" data-filter="pinned">Pinned</button>';
+    const header = document.querySelector('.titlebar');
+    if (header && header.parentNode) header.parentNode.insertBefore(row, header.nextSibling);
+    row.addEventListener('click', (event) => {
+      const filter = event.target.dataset.filter;
+      if (!filter) return;
+      document.querySelectorAll('.note, .card').forEach((node) => {
+        const pinned = node.dataset.pinned === 'true' || /pinned/i.test(node.textContent);
+        node.style.display = filter === 'pinned' && !pinned ? 'none' : '';
+      });
+    });
+  }
+
+  async function sha256(text) {
+    const bytes = new TextEncoder().encode(text);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  window.exportNotes = async () => {
+    const body = document.body.innerText;
+    const checksum = await sha256(body);
+    const blob = new Blob([JSON.stringify({checksum, text: body}, null, 2)], {type: 'application/json'});
+    const link = document.createElement('a');
+    link.download = 'elite-memo-export.json';
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    URL.revokeObjectURL(link.href);
+    return checksum;
+  };
+
+  filters();
+})();

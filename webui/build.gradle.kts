@@ -1,3 +1,4 @@
+import java.net.URI
 import java.security.MessageDigest
 
 plugins {
@@ -35,7 +36,7 @@ val ensureWasmPack by tasks.registering {
         val tarball = File(dir, "wasm-pack.tar.gz")
         val url = "https://github.com/rustwasm/wasm-pack/releases/download/v$wasmPackVersion/" +
             "wasm-pack-v$wasmPackVersion-$wasmPackTarget.tar.gz"
-        java.net.URI(url).toURL().openStream().use { input ->
+        URI(url).toURL().openStream().use { input ->
             tarball.outputStream().use { output -> input.copyTo(output) }
         }
         val digest = MessageDigest.getInstance("SHA-256")

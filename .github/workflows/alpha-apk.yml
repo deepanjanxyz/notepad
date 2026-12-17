@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,15 +26,12 @@ jobs:
       - name: Install Rust and wasm-pack
         run: |
           set -euo pipefail
-          rustup target add wasm32-unknown-unknown
-          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
-          wasm-pack --version
+          bash scripts/wasm-toolchain.sh
 
       - name: Build the WebAssembly workspace
         run: |
           set -euo pipefail
-          cd webui/rust
-          wasm-pack build --release --target web --out-dir ../src/main/assets/webui/pkg
+          bash scripts/wasm-toolchain.sh build webui/rust ../src/main/assets/webui/pkg
           ls -la ../src/main/assets/webui/pkg
 
       - name: Build the release APK

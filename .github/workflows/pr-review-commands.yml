@@ -14,6 +14,9 @@ concurrency:
   group: pr-review-commands-${{ github.event.issue.number }}
   cancel-in-progress: false
 
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
 jobs:
   gate:
     name: Authorize command
@@ -208,9 +211,7 @@ jobs:
       - name: Install Rust and wasm-pack
         run: |
           set -euo pipefail
-          rustup target add wasm32-unknown-unknown
-          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
-          wasm-pack --version
+          bash scripts/wasm-toolchain.sh
 
       - name: Run unit tests and debug build
         id: run

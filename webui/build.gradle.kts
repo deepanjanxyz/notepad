@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("notepad.android.library")
 }
@@ -36,9 +38,9 @@ val verifyWasmWorkspace by tasks.registering {
     val wasm = file("src/main/assets/webui/pkg/elite_memo_web_bg.wasm")
     inputs.file(wasm)
     doLast {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val digest = MessageDigest.getInstance("SHA-256")
             .digest(wasm.readBytes())
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { byte -> "%02x".format(byte) }
         if (digest != expectedWasmSha256) {
             throw GradleException(
                 "The browser workspace does not match the expected digest. " +

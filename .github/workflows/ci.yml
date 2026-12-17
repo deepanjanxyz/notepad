@@ -13,9 +13,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-
 jobs:
   verify:
     name: Unit tests & debug build
@@ -42,11 +39,6 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
-
-      - name: Install Rust and wasm-pack
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh
 
       - name: Run unit tests
         run: ./gradlew test --stacktrace

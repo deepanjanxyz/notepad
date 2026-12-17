@@ -28,17 +28,6 @@ KEYSTORE="app/keystore.jks"
 
 echo "Version: $VERSION_NAME ($VERSION_CODE)   tag: $TAG"
 
-# 1. The WebAssembly workspace is generated, so build it before Gradle reads the assets.
-if [[ -d webui/rust ]]; then
-  if command -v wasm-pack >/dev/null 2>&1; then
-    echo "Building the WebAssembly workspace..."
-    ( cd webui/rust && wasm-pack build --release --target web \
-        --out-dir ../src/main/assets/webui/pkg >/dev/null )
-  else
-    echo "wasm-pack not found: the browser UI will ship without its module."
-  fi
-fi
-
 # 2. Build.
 echo "Building the release APKs..."
 ./gradlew --console=plain :app:assembleRelease

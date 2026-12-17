@@ -4,132 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f7f5f0">
 <title>Elite Memo Pro</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/editor.css">
+<link rel="stylesheet" href="css/enhance.css">
 </head>
 <body>
 <header class="titlebar">
-  <button class="icon-button only-narrow" id="backButton" type="button" aria-label="Back to the list">←</button>
   <span class="brand">Elite Memo Pro</span>
   <span class="counter" id="counter"></span>
   <span class="connection" id="connection">Connecting…</span>
-  <button class="icon-button" id="newNoteButton" type="button" aria-label="New note" title="New note">+</button>
-  <button class="icon-button" id="newDrawingButton" type="button" aria-label="New drawing" title="New drawing">✎</button>
-  <button class="icon-button" id="themeButton" type="button" aria-label="Switch theme">◐</button>
+  <button class="icon-button" id="newNoteButton" type="button" aria-label="New note">+</button>
+  <button class="icon-button" id="newDrawingButton" type="button" aria-label="New drawing">✎</button>
 </header>
 
 <main class="workspace" id="workspace">
-  <aside class="sidebar" aria-label="Notes">
-    <div class="sidebar-tools">
-      <input class="search" id="search" type="search" placeholder="Search notes" autocomplete="off" spellcheck="false">
-      <div class="filters" role="tablist" aria-label="Filter">
-        <button class="chip is-active" type="button" data-filter="all" role="tab">All</button>
-        <button class="chip" type="button" data-filter="pinned" role="tab">Pinned</button>
-        <button class="chip" type="button" data-filter="archived" role="tab">Archived</button>
-      </div>
-      <div class="sort-row">
-        <label for="sortSelect">Sort</label>
-        <select id="sortSelect">
-          <option value="updated">Last modified</option>
-          <option value="created">Date created</option>
-          <option value="title">Title</option>
-        </select>
-      </div>
-    </div>
-    <ol class="note-list" id="noteList" data-loading="true"></ol>
-    <p class="empty-state" id="emptyState" hidden>No notes match.</p>
-  </aside>
-
-  <section class="content" id="content" aria-label="Note">
-    <div class="placeholder" id="placeholder">
-      <p class="placeholder-title">Nothing open</p>
-      <p class="placeholder-text">Choose a note on the left. Hold a row, or right-click it, for actions.</p>
-    </div>
-
-    <article class="note" id="note" hidden>
-      <div class="note-head">
-        <input class="note-title" id="noteTitle" type="text" maxlength="200" aria-label="Note title" spellcheck="false">
-        <div class="note-actions">
-          <button class="text-button" id="copyButton" type="button">Copy</button>
-          <button class="text-button" id="saveButton" type="button" disabled>Save</button>
-        </div>
-      </div>
-      <p class="note-meta" id="noteMeta"></p>
-      <div class="colour-row" id="colourRow" role="group" aria-label="Note colour"></div>
-      <div class="tag-row">
-        <input class="tag-input" id="tagInput" type="text" placeholder="Add a tag and press Enter" autocomplete="off" spellcheck="false">
-        <div class="tag-list" id="tagList"></div>
-      </div>
-      <textarea class="note-body" id="noteBody" spellcheck="true" aria-label="Note text"></textarea>
-
-      <section class="drawing" id="drawingSurface" hidden>
-        <div class="drawing-tools" role="toolbar" aria-label="Drawing tools">
-          <button class="text-button is-active" type="button" data-tool="pen">Pen</button>
-          <button class="text-button" type="button" data-tool="highlighter">Highlighter</button>
-          <button class="text-button" type="button" data-tool="eraser">Eraser</button>
-          <button class="text-button" type="button" data-tool="clear">Clear</button>
-          <div class="drawing-colours" id="drawingColours"></div>
-        </div>
-        <canvas class="drawing-canvas" id="drawingCanvas" width="1000" height="1400"></canvas>
-      </section>
-    </article>
-  </section>
+  <div class="tags" id="tags"></div>
+  <div id="noteList" class="note-list"></div>
 </main>
 
-<div class="selection-bar" id="selectionBar" hidden aria-hidden="true">
-  <span class="selection-count" id="selectionCount"></span>
-  <button class="text-button" id="copySelection" type="button">Copy titles</button>
-  <button class="text-button" id="clearSelection" type="button">Clear</button>
-</div>
+<section class="editor" id="editor" hidden>
+  <div class="editor-bar">
+    <button id="closeEditor" type="button">Close</button>
+    <span id="saved" class="saved"></span>
+  </div>
+  <input id="title" class="title" placeholder="Title">
+  <textarea id="body" class="body" placeholder="Start writing…"></textarea>
+</section>
 
-<div class="menu" id="menu" role="menu" hidden>
-  <button type="button" data-action="open" role="menuitem">Open</button>
-  <button type="button" data-action="copy-title" role="menuitem">Copy title</button>
-  <button type="button" data-action="copy-body" role="menuitem">Copy text</button>
-  <button type="button" data-action="pin" role="menuitem">Pin / unpin</button>
-  <button type="button" data-action="archive" role="menuitem">Archive</button>
-  <button type="button" data-action="trash" role="menuitem">Move to trash</button>
-  <button type="button" data-action="select" role="menuitem">Select</button>
-</div>
-
-<div class="toast" id="toast" role="status" hidden></div>
-
-<script>
-  // The module below cannot start until the WebAssembly package beside it loads. When that
-  // never happens the page sits on "Connecting…" with dead buttons, which is what #284
-  // reported, so say what went wrong instead of leaving it there.
-  window.__workspaceStarted = false;
-  window.__workspaceFailed = function (reason) {
-    var connection = document.getElementById("connection");
-    if (connection) {
-      connection.textContent = "Workspace failed to load";
-      connection.dataset.state = "offline";
-    }
-    var toast = document.getElementById("toast");
-    if (toast) {
-      toast.textContent = reason;
-      toast.hidden = false;
-      toast.classList.add("is-visible");
-    }
-  };
-  window.__workspaceRecovered = function () {
-    var toast = document.getElementById("toast");
-    if (toast) {
-      toast.classList.remove("is-visible");
-      toast.hidden = true;
-    }
-  };
-  window.setTimeout(function () {
-    if (!window.__workspaceStarted) {
-      window.__workspaceFailed("The workspace did not start. Check that Elite Memo Pro API is connected, then reload.");
-    }
-  }, 10000);
-</script>
-<script type="module" src="js/glue.js"
-        onerror="window.__workspaceFailed('The browser engine did not load. This build is missing its WebAssembly package, so it needs to be rebuilt.')"></script>
+<script src="js/notes.js"></script>
+<script src="js/mic.js"></script>
+<script src="js/live.js"></script>
+<script src="js/enhance.js"></script>
 </body>
 </html>

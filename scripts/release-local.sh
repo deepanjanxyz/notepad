@@ -28,22 +28,11 @@ KEYSTORE="app/keystore.jks"
 
 echo "Version: $VERSION_NAME ($VERSION_CODE)   tag: $TAG"
 
-# 1. The WebAssembly workspace is generated, so build it before Gradle reads the assets.
-if [[ -d webui/rust ]]; then
-  if command -v wasm-pack >/dev/null 2>&1; then
-    echo "Building the WebAssembly workspace..."
-    ( cd webui/rust && wasm-pack build --release --target web \
-        --out-dir ../src/main/assets/webui/pkg >/dev/null )
-  else
-    echo "wasm-pack not found: the browser UI will ship without its module."
-  fi
-fi
-
-# 2. Build.
+# 1. Build.
 echo "Building the release APKs..."
 ./gradlew --console=plain :app:assembleRelease
 
-# 3. Sign every APK Gradle produced, then rename it to the release pattern.
+# 2. Sign every APK Gradle produced, then rename it to the release pattern.
 BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/* 2>/dev/null | sort -V | tail -1)
 APKSIGNER="$BUILD_TOOLS/apksigner"
 mkdir -p "$OUT_DIR"
@@ -74,7 +63,7 @@ if [[ "$SIGNED" -gt 0 && -x "$APKSIGNER" ]]; then
     | grep -E "SHA-256 digest" | head -1
 fi
 
-# 4. Release notes: what changed since the previous tag.
+# 3. Release notes: what changed since the previous tag.
 PREVIOUS_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
 RANGE=${PREVIOUS_TAG:+${PREVIOUS_TAG}..HEAD}
 COMMITS=$(git log ${RANGE:-} --no-merges --pretty='- %s' | head -40)
@@ -115,7 +104,7 @@ if [[ -n "$DRY_RUN" ]]; then
   exit 0
 fi
 
-# 5. Tag and publish.
+# 4. Tag and publish.
 if git rev-parse "$TAG" >/dev/null 2>&1; then
   echo "Tag $TAG already exists; publishing the release for it."
 else

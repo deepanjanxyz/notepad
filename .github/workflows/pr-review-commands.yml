@@ -14,9 +14,6 @@ concurrency:
   group: pr-review-commands-${{ github.event.issue.number }}
   cancel-in-progress: false
 
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-
 jobs:
   gate:
     name: Authorize command
@@ -207,11 +204,6 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
-
-      - name: Install Rust and wasm-pack
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh
 
       - name: Run unit tests and debug build
         id: run

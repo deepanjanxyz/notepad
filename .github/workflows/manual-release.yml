@@ -14,9 +14,6 @@ defaults:
   run:
     shell: bash --noprofile --norc -euo pipefail {0}
 
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-
 jobs:
   release:
     name: Release from the current main
@@ -296,11 +293,6 @@ jobs:
             echo ""
             echo "[Full diff](https://github.com/${REPO}/compare/$BASE...$TARGET)"
           } > /tmp/release-notes.md
-
-      - name: Install Rust and wasm-pack
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh
 
       - name: Build signed release APK
         env:

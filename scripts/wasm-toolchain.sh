@@ -11,11 +11,29 @@ set -euo pipefail
 
 RUST_TOOLCHAIN="${RUST_TOOLCHAIN:-1.100.1}"
 WASM_PACK_VERSION="${WASM_PACK_VERSION:-0.15.2}"
-WASM_PACK_TARGET="${WASM_PACK_TARGET:-x86_64-unknown-linux-musl}"
-WASM_PACK_SHA256="${WASM_PACK_SHA256:-2de6f571dc0dcaa5e141930310b2ac63be16d93712f74897c110399a16203adf}"
+
+# The prebuilt wasm-pack is per architecture, so pick the pair that matches this
+# machine instead of assuming x86_64. Each checksum is the published tarball's.
+if [ -z "${WASM_PACK_TARGET:-}" ]; then
+    case "$(uname -m)" in
+        x86_64 | amd64)
+            WASM_PACK_TARGET="x86_64-unknown-linux-musl"
+            WASM_PACK_SHA256="2de6f571dc0dcaa5e141930310b2ac63be16d93712f74897c110399a16203adf"
+            ;;
+        aarch64 | arm64)
+            WASM_PACK_TARGET="aarch64-unknown-linux-musl"
+            WASM_PACK_SHA256="67add01f837e0f1596606dd03aa7ff923dbc66abc2504ae2b480c31d6702307a"
+            ;;
+        *)
+            printf 'unsupported architecture: %s (supported: x86_64, aarch64)\n' "$(uname -m)" >&2
+            exit 1
+            ;;
+    esac
+fi
+WASM_PACK_SHA256="${WASM_PACK_SHA256:?checksum missing for $WASM_PACK_TARGET}"
 
 cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/elitememo"
-tool_dir="$cache_root/wasm-pack-$WASM_PACK_VERSION"
+tool_dir="$cache_root/wasm-pack-$WASM_PACK_VERSION-$WASM_PACK_TARGET"
 bin="$tool_dir/wasm-pack"
 tarball="wasm-pack-v$WASM_PACK_VERSION-$WASM_PACK_TARGET.tar.gz"
 

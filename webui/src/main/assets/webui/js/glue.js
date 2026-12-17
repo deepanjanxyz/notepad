@@ -544,8 +544,9 @@ async function start() {
   // If the watchdog already fired, its warning has to come back down.
   if (window.__workspaceRecovered) window.__workspaceRecovered();
   loadNotes();
-  setInterval(loadNotes, 60000);
 }
+
+window.loadNotes = loadNotes;
 
 start().catch((error) => {
   const connection = el("connection");

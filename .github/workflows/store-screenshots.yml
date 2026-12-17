@@ -53,9 +53,7 @@ jobs:
       - name: Install Rust and wasm-pack
         run: |
           set -euo pipefail
-          rustup target add wasm32-unknown-unknown
-          cargo install wasm-pack --version 0.15.2 --locked
-          wasm-pack --version
+          bash scripts/wasm-toolchain.sh
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon

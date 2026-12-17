@@ -26,15 +26,12 @@ jobs:
       - name: Install Rust and wasm-pack
         run: |
           set -euo pipefail
-          rustup target add wasm32-unknown-unknown
-          cargo install wasm-pack --version 0.15.2 --locked
-          wasm-pack --version
+          bash scripts/wasm-toolchain.sh
 
       - name: Build the WebAssembly workspace
         run: |
           set -euo pipefail
-          cd webui/rust
-          wasm-pack build --release --target web --out-dir ../src/main/assets/webui/pkg
+          bash scripts/wasm-toolchain.sh build webui/rust ../src/main/assets/webui/pkg
           ls -la ../src/main/assets/webui/pkg
 
       - name: Build the release APK

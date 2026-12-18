@@ -3,7 +3,6 @@
 // note download and an offline queue for edits made while the phone is away.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const online = () => navigator.onLine;
 
   /* ---------- status bar ---------- */
   function statusBar() {
@@ -18,8 +17,8 @@
       bar.dataset.state = state;
       bar.textContent = text;
     };
-    paint(online() ? 'online' : 'offline', online() ? 'Connected to the phone' : 'No connection');
-    window.addEventListener('online', () => paint('online', 'Connected to the phone'));
+    paint('connecting', 'Connecting…');
+    window.addEventListener('online', () => paint('connecting', 'Reconnecting…'));
     window.addEventListener('offline', () => paint('offline', 'Connection lost'));
     window.setStatusBar = paint;
   }
@@ -167,9 +166,11 @@
   function dragAndDrop() {
     let dragged = null;
     let timer = null;
+    let suppressClick = false;
     const cards = () => document.querySelectorAll('.note, .card');
 
     document.addEventListener('pointerdown', (event) => {
+      suppressClick = false;
       const card = event.target.closest('.note, .card');
       if (!card) return;
       timer = setTimeout(() => {
@@ -177,7 +178,19 @@
         card.dataset.dragging = 'true';
       }, 350);
     });
-    document.addEventListener('pointerup', () => {
+    document.addEventListener('pointerup', (event) => {
+      clearTimeout(timer);
+      if (dragged) {
+        const target = document.elementFromPoint(event.clientX, event.clientY)
+          ?.closest('.note, .card');
+        if (target && target !== dragged) target.parentNode.insertBefore(dragged, target);
+        dragged.dataset.dragging = 'false';
+        suppressClick = true;
+      }
+      document.querySelectorAll('[data-drop]').forEach((n) => n.dataset.drop = 'false');
+      dragged = null;
+    });
+    document.addEventListener('pointercancel', () => {
       clearTimeout(timer);
       if (dragged) dragged.dataset.dragging = 'false';
       document.querySelectorAll('[data-drop]').forEach((n) => n.dataset.drop = 'false');
@@ -191,10 +204,10 @@
       if (target && target !== dragged) target.dataset.drop = 'true';
     });
     document.addEventListener('click', (event) => {
-      const target = event.target.closest('.note, .card');
-      if (!dragged || !target || target === dragged) return;
-      const parent = target.parentNode;
-      parent.insertBefore(dragged, target);
+      if (!suppressClick) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
     }, true);
   }
 

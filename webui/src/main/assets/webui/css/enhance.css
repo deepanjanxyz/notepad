@@ -4,6 +4,7 @@ body{overscroll-behavior:none;touch-action:manipulation}
 .statusbar{display:none;padding:6px 12px;font-size:.82em;text-align:center;color:#fff;background:#22a06b}
 .statusbar[data-state="offline"]{display:block;background:#d14343}
 .statusbar[data-state="online"]{display:block;background:#22a06b}
+.statusbar[data-state="connecting"]{display:block;background:#9a6b16}
 
 .toolbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.08)}
 .search{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.15);font:inherit}

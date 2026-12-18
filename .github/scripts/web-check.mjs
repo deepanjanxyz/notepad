@@ -30,6 +30,9 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const slug = (page) => page.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const noise = /favicon\.ico|\.map$/;
+// A request for a path without an extension is an endpoint the companion app
+// serves at runtime, not a file the static page has to provide.
+const isAsset = (url) => /\.[a-z0-9]{1,8}$/i.test(new URL(url).pathname);
 
 const results = [];
 const failures = [];
@@ -51,11 +54,11 @@ for (const pagePath of pages) {
     page.on('pageerror', (error) => pageErrors.push(String(error && error.message ? error.message : error)));
     page.on('requestfailed', (request) => {
       const url = request.url();
-      if (!noise.test(url)) failedRequests.push(`${url} (${request.failure()?.errorText ?? 'failed'})`);
+      if (!noise.test(url) && isAsset(url)) failedRequests.push(`${url} (${request.failure()?.errorText ?? 'failed'})`);
     });
     page.on('response', (response) => {
       const url = response.url();
-      if (response.status() >= 400 && !noise.test(url)) badResponses.push(`${response.status()} ${url}`);
+      if (response.status() >= 400 && !noise.test(url) && isAsset(url)) badResponses.push(`${response.status()} ${url}`);
     });
 
     const url = `${baseUrl}/${pagePath}`;

@@ -14,6 +14,7 @@ import sys
 REFERENCE = re.compile(r"""(?:src|href)\s*=\s*["']([^"'#?]+)""", re.IGNORECASE)
 CSS_URL = re.compile(r"""url\(\s*["']?([^"')]+)["']?\s*\)""", re.IGNORECASE)
 SKIP_PREFIX = ("http://", "https://", "//", "data:", "mailto:", "tel:", "javascript:", "#")
+ROUTE = "__route__"
 
 
 def html_pages(root):
@@ -26,6 +27,8 @@ def web_assets(root):
 
 
 def resolve(root, source, reference):
+    """Returns None when the reference resolves, ROUTE when it is a runtime
+    endpoint, and a message when a file the page needs is missing."""
     if reference.startswith(SKIP_PREFIX):
         return None
     target = (source.parent / reference).resolve()
@@ -35,6 +38,10 @@ def resolve(root, source, reference):
     for candidate in candidates:
         if candidate.is_file():
             return None
+    if target.suffix == "":
+        # Something like href="api/certificate" is an endpoint the companion app
+        # serves at runtime, not a file that has to exist in the tree.
+        return ROUTE
     try:
         shown = target.relative_to(root.resolve())
     except ValueError:
@@ -84,19 +91,24 @@ def main():
 
     problems = []
     checked_refs = 0
+    routes = 0
     for page in pages:
         text = page.read_text(encoding="utf-8", errors="replace")
         for reference in REFERENCE.findall(text):
             checked_refs += 1
             problem = resolve(root, page, reference)
-            if problem:
+            if problem == ROUTE:
+                routes += 1
+            elif problem:
                 problems.append(problem)
     for stylesheet in css_files:
         text = stylesheet.read_text(encoding="utf-8", errors="replace")
         for reference in CSS_URL.findall(text):
             checked_refs += 1
             problem = resolve(root, stylesheet, reference)
-            if problem:
+            if problem == ROUTE:
+                routes += 1
+            elif problem:
                 problems.append(problem)
         problems.extend(check_css(stylesheet))
 
@@ -128,6 +140,7 @@ def main():
         "js_files": len(js_files),
         "py_files": len(python_files),
         "references_checked": checked_refs,
+        "runtime_routes": routes,
         "problem_count": len(problems),
     }
     lines = [f"{key}={value}" for key, value in values.items()]
@@ -135,7 +148,7 @@ def main():
     (out_dir / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"{len(pages)} HTML page(s), {len(css_files)} CSS, {len(js_files)} JS, {len(python_files)} Python, "
-          f"{checked_refs} reference(s) checked, {len(problems)} problem(s)")
+          f"{checked_refs} reference(s) checked ({routes} runtime route(s)), {len(problems)} problem(s)")
     for problem in problems:
         print(f"  - {problem}")
     return 0 if status == "ok" else 1

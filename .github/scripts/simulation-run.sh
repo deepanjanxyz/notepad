@@ -9,6 +9,9 @@ set -uo pipefail
 
 : "${API_LEVEL:?API_LEVEL is required}"
 : "${MONKEY_EVENTS:=800}"
+# The companion APK is part of what the simulation proves: when it is required and
+# it never reaches the device, the run fails instead of quietly testing one app.
+: "${REQUIRE_COMPANION:=1}"
 MONKEY_SEED="${MONKEY_SEED:-1337}"
 OUT_DIR="simulation-out/api-${API_LEVEL}"
 APP_APK_DIR="sim-app"
@@ -95,6 +98,10 @@ if [ -f "$COMPANION_DIR/list.txt" ]; then
     [ "$pkg" = "$APP_PKG" ] && continue
     companion_packages+=("$pkg")
   done < <(comm -13 "$OUT_DIR/packages-before.txt" "$OUT_DIR/packages-after.txt")
+fi
+
+if [ "$REQUIRE_COMPANION" = "1" ] && [ "$companion_total" -eq 0 ]; then
+  bad "no companion APK was available to install, and this run requires one"
 fi
 
 # Each companion gets one launch and a short settle, so a companion that cannot
@@ -189,6 +196,7 @@ status="ok"
   echo "anr_count=$anr_count"
   echo "companion_total=$companion_total"
   echo "companion_ok=$companion_ok"
+  echo "companion_required=$REQUIRE_COMPANION"
   echo "companion_launch_failures=$companion_launch_failures"
   echo "failure_count=${#failures[@]}"
   for failure in "${failures[@]:-}"; do

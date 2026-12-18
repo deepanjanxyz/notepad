@@ -314,7 +314,7 @@ jobs:
     uses: ./.github/workflows/simulation.yml
     secrets: inherit
     with:
-      companion_repos: ${{ vars.SIMULATION_COMPANION_APPS }}
+      companion_repos: ${{ vars.SIMULATION_COMPANION_APPS || 'deepanjanxyz/EliteMemoProAPI' }}
       api_levels: '[26, 35]'
       monkey_events: 800
 

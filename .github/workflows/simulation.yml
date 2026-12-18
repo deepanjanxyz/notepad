@@ -9,10 +9,10 @@ on:
   workflow_call:
     inputs:
       companion_repos:
-        description: 'Comma-separated owner/repo or owner/repo@alpha entries to download companion APKs from. Empty skips companion installs.'
+        description: 'Comma-separated owner/repo or owner/repo@channel entries to download companion APKs from. The default is the EliteMemoProAPI companion. Empty skips companion installs.'
         required: false
         type: string
-        default: ''
+        default: 'deepanjanxyz/EliteMemoProAPI'
       api_levels:
         description: 'JSON array of emulator API levels to run.'
         required: false
@@ -34,10 +34,10 @@ on:
   workflow_dispatch:
     inputs:
       companion_repos:
-        description: 'Comma-separated owner/repo or owner/repo@alpha entries. Empty skips companion installs.'
+        description: 'Comma-separated owner/repo or owner/repo@channel entries. The default is the EliteMemoProAPI companion. Empty skips companion installs.'
         required: false
         type: string
-        default: ''
+        default: 'deepanjanxyz/EliteMemoProAPI'
       api_levels:
         description: 'JSON array of emulator API levels to run.'
         required: false
@@ -159,6 +159,7 @@ jobs:
         env:
           API_LEVEL: ${{ matrix.api }}
           MONKEY_EVENTS: ${{ inputs.monkey_events }}
+          REQUIRE_COMPANION: '1'
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: ${{ matrix.api }}

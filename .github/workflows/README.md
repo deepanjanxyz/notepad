@@ -47,6 +47,17 @@ Commands are read from the first line of a comment on a pull request.
 | `COPILOT_TOKEN` | `auto-release.yml` | Optional. Adds a Copilot summary to the release notes. |
 | `COMPANION_TOKEN` | `simulation.yml` | Optional. Reads companion APK releases from a private repository; a public one works with `GITHUB_TOKEN`. |
 
+## Companion APKs in the simulation
+
+`simulation.yml` installs a companion app next to the app under test, from the
+newest release of `deepanjanxyz/EliteMemoProAPI` by default, whatever that release
+is called (alpha, beta or stable). The install is not optional: a companion that
+cannot be downloaded or installed fails the simulation, on every device.
+
+Set the `SIMULATION_COMPANION_APPS` repository variable to override the list, as
+comma-separated `owner/repo` or `owner/repo@channel` entries, where the channel is
+`latest` (the default, newest of any kind), `stable`, or `prerelease`.
+
 `GITHUB_TOKEN` covers everything else. No workflow needs a secret to run on a
 pull request from a fork except the keystore, which only the signing jobs use.
 

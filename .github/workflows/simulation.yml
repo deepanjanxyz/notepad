@@ -177,9 +177,133 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  codecheck:
+    name: Code and asset checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check references, CSS, JavaScript and Python
+        id: check
+        run: |
+          rc=0
+          python3 .github/scripts/web-static-check.py --root . --out-dir simulation-out/code || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the static check result
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: simulation-result-code
+          path: simulation-out/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail when a static check failed
+        if: always() && steps.check.outputs.rc != '0'
+        run: exit 1
+
+  web:
+    name: Browser ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for HTML pages
+        id: pages
+        run: |
+          count=$(git ls-files '*.html' '*.htm' | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -eq 0 ]; then
+            mkdir -p "simulation-out/web-${BROWSER}"
+            printf 'kind=web\nbrowser=%s\nstatus=skipped\nhtml_pages=0\n' "$BROWSER" \
+              > "simulation-out/web-${BROWSER}/result.txt"
+            echo "::notice::No HTML page in this tree, so ${BROWSER} has nothing to open."
+          else
+            git ls-files '*.html' '*.htm'
+          fi
+
+      - name: Set up Node
+        if: steps.pages.outputs.count != '0'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install the browser
+        if: steps.pages.outputs.count != '0'
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps "$BROWSER"
+
+      - name: Open every page in ${{ matrix.browser }}
+        id: run
+        if: steps.pages.outputs.count != '0'
+        run: |
+          out="simulation-out/web-${BROWSER}"
+          mkdir -p "$out"
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$out/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8765/ >/dev/null 2>&1 && break
+            sleep 1
+          done
+
+          mapfile -t pages < <(git ls-files '*.html' '*.htm')
+          rc=0
+          node .github/scripts/web-check.mjs "$BROWSER" http://127.0.0.1:8765 "$out" "${pages[@]}" \
+            > "$out/browser.log" 2>&1 || rc=$?
+          cat "$out/browser.log"
+
+          problems=$(grep -c '^  - ' "$out/browser.log" 2>/dev/null || true)
+          status=ok
+          [ "$rc" -ne 0 ] && status=fail
+          {
+            echo "kind=web"
+            echo "browser=$BROWSER"
+            echo "status=$status"
+            echo "html_pages=${#pages[@]}"
+            echo "viewports=2"
+            echo "problem_count=${problems:-0}"
+          } > "$out/result.txt"
+          grep '^  - ' "$out/browser.log" 2>/dev/null | sed 's/^  - /failure=/' >> "$out/result.txt" || true
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the browser evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: simulation-result-web-${{ matrix.browser }}
+          path: simulation-out/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail when a page did not come up clean
+        if: always() && steps.run.outputs.rc != '' && steps.run.outputs.rc != '0'
+        run: exit 1
+
   report:
     name: Simulation report
-    needs: simulate
+    needs: [simulate, web, codecheck]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

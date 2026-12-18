@@ -307,6 +307,10 @@ jobs:
 
   simulation:
     name: Emulator simulation
+    # Runs on every branch except main: a pull request into main shows this check
+    # as skipped (a grey dot) instead of spending 15 minutes on emulators that a
+    # release run covers again anyway.
+    if: github.base_ref != 'main'
     uses: ./.github/workflows/simulation.yml
     secrets: inherit
     with:
@@ -410,7 +414,7 @@ jobs:
           if [ "$SIMULATION" = "success" ]; then
             simulation_icon="🟢"; simulation_summary="${SIMULATION_SUMMARY:-Emulators stayed crash-free}"
           elif [ "$SIMULATION" = "skipped" ] || [ "$SIMULATION" = "cancelled" ]; then
-            simulation_icon="⚪"; simulation_summary="Emulator run did not complete"
+            simulation_icon="⚪"; simulation_summary="Skipped for this run (target branch is main, or the run was cancelled)"
           else
             simulation_icon="🔴"; simulation_summary="${SIMULATION_SUMMARY:-A crash, ANR or install failure was recorded on an emulator}"
           fi
@@ -472,6 +476,19 @@ jobs:
             cat report.md
             printf '\n%s\n' "$delimiter"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Show the report in the run summary
+        run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The same report is uploaded so a fork pull request can still be commented
+      # on: pr-report.yml reads this artifact after the run, in the base repository.
+      - name: Upload the report for the fork commenter
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pr-report
+          path: report.md
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Find existing report comment
         if: github.event.pull_request.head.repo.fork == false

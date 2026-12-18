@@ -1,9 +1,10 @@
 name: Universal PR Check
 
 on:
+  # Every pull request, whatever branch it targets: the suite is not tied to main
+  # or dev, so a PR against a feature branch is reviewed and tested the same way.
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [main, dev]
 
 permissions:
   contents: read
@@ -304,11 +305,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  simulation:
+    name: Emulator simulation
+    uses: ./.github/workflows/simulation.yml
+    secrets: inherit
+    with:
+      companion_repos: ${{ vars.SIMULATION_COMPANION_APPS }}
+      api_levels: '[26, 35]'
+      monkey_events: 800
+
   report:
     name: PR status report
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [build, unit-tests, lint, detekt, secrets-scan, baseline]
+    needs: [build, unit-tests, lint, detekt, secrets-scan, baseline, simulation]
     if: always()
     steps:
       - name: Checkout repository
@@ -359,6 +369,8 @@ jobs:
           DETEKT_CONFIGURED: ${{ needs.detekt.outputs.configured }}
           SECRETS: ${{ needs.secrets-scan.result }}
           BASELINE: ${{ needs.baseline.result }}
+          SIMULATION: ${{ needs.simulation.result }}
+          SIMULATION_SUMMARY: ${{ needs.simulation.outputs.summary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ "$BUILD" = "success" ]; then
@@ -395,6 +407,14 @@ jobs:
             secrets_icon="🔴"; secrets_summary="Potential secret detected"
           fi
 
+          if [ "$SIMULATION" = "success" ]; then
+            simulation_icon="🟢"; simulation_summary="${SIMULATION_SUMMARY:-Emulators stayed crash-free}"
+          elif [ "$SIMULATION" = "skipped" ] || [ "$SIMULATION" = "cancelled" ]; then
+            simulation_icon="⚪"; simulation_summary="Emulator run did not complete"
+          else
+            simulation_icon="🔴"; simulation_summary="${SIMULATION_SUMMARY:-A crash, ANR or install failure was recorded on an emulator}"
+          fi
+
           {
             echo "## Pull request check summary"
             echo ""
@@ -405,6 +425,7 @@ jobs:
             echo "| **Android Lint Analysis** | $lint_icon | $lint_summary |"
             echo "| **Static Code Analysis (Detekt)** | $detekt_icon | $detekt_summary |"
             echo "| **Security & Secret Scan** | $secrets_icon | $secrets_summary |"
+            echo "| **Emulator Simulation** | $simulation_icon | $simulation_summary |"
             echo ""
             echo "[View full run]($RUN_URL)"
           } > report.md
@@ -425,7 +446,7 @@ jobs:
             echo "## ❌ Errors & failures"
             echo ""
             failures=0
-            for entry in "Debug & release build:$BUILD" "Unit tests:$TESTS" "Android lint:$LINT" "Detekt:$DETEKT" "Secret scan:$SECRETS"; do
+            for entry in "Debug & release build:$BUILD" "Unit tests:$TESTS" "Android lint:$LINT" "Detekt:$DETEKT" "Secret scan:$SECRETS" "Emulator simulation:$SIMULATION"; do
               job_name="${entry%%:*}"
               job_result="${entry#*:}"
               if [ "$job_result" != "success" ] && [ "$job_result" != "skipped" ]; then
@@ -471,7 +492,7 @@ jobs:
           body: ${{ steps.body.outputs.body }}
 
       - name: Add thumbs up reaction on full success
-        if: github.event.pull_request.head.repo.fork == false && needs.build.result == 'success' && needs.unit-tests.result == 'success' && needs.lint.result == 'success' && needs.detekt.result == 'success' && needs.secrets-scan.result == 'success'
+        if: github.event.pull_request.head.repo.fork == false && needs.build.result == 'success' && needs.unit-tests.result == 'success' && needs.lint.result == 'success' && needs.detekt.result == 'success' && needs.secrets-scan.result == 'success' && needs.simulation.result == 'success'
         uses: actions/github-script@v9.0.0
         with:
           script: |

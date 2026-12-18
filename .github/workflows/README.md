@@ -9,7 +9,8 @@ stream of new comments.
 | File | Workflow | Trigger | What it does |
 |---|---|---|---|
 | [`ci.yml`](./ci.yml) | CI | push to `main`, manual | Unit tests and a debug build after a merge. PR checks live in `universal-pr-check.yml`, so nothing runs twice. |
-| [`universal-pr-check.yml`](./universal-pr-check.yml) | Universal PR Check | PR to `main` or `dev` (opened, synchronize, reopened) | Build, unit tests, lint, detekt, secret scan and a base-branch baseline in parallel jobs, then one status table on the PR. |
+| [`universal-pr-check.yml`](./universal-pr-check.yml) | Universal PR Check | PR to any branch (opened, synchronize, reopened) | Build, unit tests, lint, detekt, secret scan, a base-branch baseline and the emulator simulation in parallel jobs, then one status table on the PR. |
+| [`simulation.yml`](./simulation.yml) | Simulation | called by `universal-pr-check.yml`, manual | Installs the debug APK plus every configured companion APK on API 26 and API 35 emulators, launches them, throws seeded random clicks at the app, and fails on any crash, ANR or install failure. Called once per PR, never posts its own comment. |
 | [`i18n-check.yml`](./i18n-check.yml) | i18n Check | PR to `main` or `dev` (opened, synchronize, reopened, ready) | Scans string coverage and labels the PR `translate: pending` or `translate: complete`. |
 | [`i18n-translate.yml`](./i18n-translate.yml) | i18n Translate | push to `dev`, `/translate` comment | Translates the missing strings and opens a PR against `dev`. Never commits to an existing branch. |
 | [`pr-lang.yml`](./pr-lang.yml) | PR Language | PR opened or edited | Adds an English translation of a non-English PR description, in a collapsed block below the original. |
@@ -43,6 +44,7 @@ Commands are read from the first line of a comment on a pull request.
 | `GITLAB_TOKEN`, `CODEBERG_TOKEN` | `mirror.yml` | Push access to each mirror. |
 | `BUMP_TOKEN` | `version-bump.yml` | Optional. With it the bump raises a pull request event and the guard re-runs on its own. |
 | `COPILOT_TOKEN` | `auto-release.yml` | Optional. Adds a Copilot summary to the release notes. |
+| `COMPANION_TOKEN` | `simulation.yml` | Optional. Reads companion APK releases from a private repository; a public one works with `GITHUB_TOKEN`. |
 
 `GITHUB_TOKEN` covers everything else. No workflow needs a secret to run on a
 pull request from a fork except the keystore, which only the signing jobs use.

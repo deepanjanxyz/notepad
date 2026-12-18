@@ -374,6 +374,12 @@ class EliteMemoApiBridge(context: Context) {
                 JSONObject().put("id", id.toString())
             }
 
+            "unarchive" -> {
+                if (id == 0L) return JSONObject().put("error", "No note given.")
+                useCases.archiveNote.restoreFromArchive(id)
+                JSONObject().put("id", id.toString())
+            }
+
             "restore" -> {
                 if (id == 0L) return JSONObject().put("error", "No note given.")
                 useCases.restoreNote(id)

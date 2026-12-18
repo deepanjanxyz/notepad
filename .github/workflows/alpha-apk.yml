@@ -7,9 +7,6 @@ on:
 permissions:
   contents: read
 
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,17 +19,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Install Rust and wasm-pack
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh
-
-      - name: Build the WebAssembly workspace
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh build webui/rust ../src/main/assets/webui/pkg
-          ls -la ../src/main/assets/webui/pkg
 
       - name: Build the release APK
         run: |

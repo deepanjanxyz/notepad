@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>p</title>
+<link rel="stylesheet" href="css/enhance.css"></head><body><div id="noteList"></div>
+<script src="js/enhance.js"></script><script>
+window.openDrawing();
+document.title = JSON.stringify({
+  overlays: document.querySelectorAll('.draw').length,
+  canvases: document.querySelectorAll('.draw canvas').length,
+  open: [...document.querySelectorAll('.draw')].map(d => d.dataset.open)
+});
+</script></body></html>

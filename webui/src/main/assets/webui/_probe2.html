@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>p</title>
+<link rel="stylesheet" href="css/enhance.css"></head><body><div id="noteList"></div>
+<script src="js/enhance.js"></script><script>
+const out = {};
+window.openDrawing();
+const canvas = document.querySelector('.draw canvas');
+const ctx = canvas.getContext('2d');
+out.open = document.querySelector('.draw').dataset.open;
+let downs = 0, moves = 0;
+canvas.addEventListener('pointerdown', () => downs++, true);
+canvas.addEventListener('pointermove', () => moves++, true);
+const rect = canvas.getBoundingClientRect();
+out.rect = [Math.round(rect.width), Math.round(rect.height)];
+const send = (t,x,y) => canvas.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:1,pointerType:'pen',pressure:0.8,clientX:rect.left+x,clientY:rect.top+y}));
+send('pointerdown',20,20);
+for (let i=1;i<=15;i++) send('pointermove',20+i*10,20+i*5);
+send('pointerup',170,95);
+out.downs = downs; out.moves = moves;
+out.afterEvents = canvas.toDataURL().length;
+// direct paint to prove the surface works
+ctx.strokeStyle = '#f00'; ctx.lineWidth = 4;
+ctx.beginPath(); ctx.moveTo(10,10); ctx.lineTo(120,120); ctx.stroke();
+out.afterDirect = canvas.toDataURL().length;
+document.title = JSON.stringify(out);
+</script></body></html>

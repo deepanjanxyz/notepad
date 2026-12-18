@@ -71,10 +71,21 @@ function save() {
 
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 400);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    save();
+  }, 400);
 }
 
-el('closeEditor').addEventListener('click', () => { el('editor').hidden = true; current = null; });
+el('closeEditor').addEventListener('click', () => {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    save();
+  }
+  el('editor').hidden = true;
+  current = null;
+});
 el('title').addEventListener('input', scheduleSave);
 el('body').addEventListener('input', scheduleSave);
 el('newNoteButton').addEventListener('click', () => open({id: null, title: '', body: ''}));

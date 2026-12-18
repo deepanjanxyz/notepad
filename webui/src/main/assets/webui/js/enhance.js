@@ -59,18 +59,35 @@
       return {x: event.clientX - box.left, y: event.clientY - box.top};
     }
 
+    function width(event) {
+      // A stylus reports pressure; a finger does not, so keep the default width there.
+      const pressure = event.pressure && event.pressure > 0 ? event.pressure : 0.5;
+      return 1.5 + pressure * 4;
+    }
+
     canvas.addEventListener('pointerdown', (event) => {
       drawing = true;
+      event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       const p = point(event);
+      ctx.lineWidth = width(event);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
     });
     canvas.addEventListener('pointermove', (event) => {
       if (!drawing) return;
-      const p = point(event);
-      ctx.lineTo(p.x, p.y);
+      event.preventDefault();
+      // Coalesced points keep a fast stroke smooth instead of joining the samples.
+      const samples = event.getCoalescedEvents ? event.getCoalescedEvents() : [event];
+      ctx.lineWidth = width(event);
+      for (const sample of samples) {
+        const p = point(sample);
+        ctx.lineTo(p.x, p.y);
+      }
       ctx.stroke();
+      ctx.beginPath();
+      const last = point(samples[samples.length - 1] || event);
+      ctx.moveTo(last.x, last.y);
     });
     canvas.addEventListener('pointerup', () => { drawing = false; });
     canvas.addEventListener('pointercancel', () => { drawing = false; });
@@ -301,4 +318,22 @@
   };
 
   filters();
+})();
+
+// Desktop zoom: ctrl+wheel and pinch are what make the view jump while drawing.
+(function () {
+  window.addEventListener('wheel', (event) => {
+    if (event.ctrlKey) event.preventDefault();
+  }, {passive: false});
+
+  document.addEventListener('gesturestart', (event) => event.preventDefault());
+  document.addEventListener('gesturechange', (event) => event.preventDefault());
+  document.addEventListener('gestureend', (event) => event.preventDefault());
+
+  let lastTouch = 0;
+  document.addEventListener('touchend', (event) => {
+    const now = Date.now();
+    if (now - lastTouch < 300 && event.touches.length === 0) event.preventDefault();
+    lastTouch = now;
+  }, {passive: false});
 })();

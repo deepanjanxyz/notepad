@@ -1,4 +1,6 @@
 /* Status bar, drawing overlay, tags, search and drag feedback. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overscroll-behavior:none;touch-action:manipulation}
 .statusbar{display:none;padding:6px 12px;font-size:.82em;text-align:center;color:#fff;background:#22a06b}
 .statusbar[data-state="offline"]{display:block;background:#d14343}
 .statusbar[data-state="online"]{display:block;background:#22a06b}
@@ -10,7 +12,8 @@
 .draw[data-open="true"]{display:flex}
 .draw-bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.1)}
 .draw-bar button{padding:8px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.15);background:#fff;font:inherit}
-.draw canvas{flex:1;width:100%;touch-action:none;cursor:crosshair}
+.draw canvas{flex:1;width:100%;touch-action:none;cursor:crosshair;overscroll-behavior:contain;
+  -webkit-user-select:none;user-select:none}
 
 .tags{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0}
 .tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.8em;border:1px solid transparent}

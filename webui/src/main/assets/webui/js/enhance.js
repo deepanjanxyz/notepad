@@ -288,9 +288,9 @@
   /* ---------- offline queue ---------- */
   function queue() {
     const KEY = 'elite-memo-queue';
+    const SEQ_KEY = 'elite-memo-seq';
     let flushing = false;
     let retryTimer = null;
-    let localSeq = 0;
 
     const read = () => {
       try {
@@ -303,10 +303,38 @@
     const write = (items) => {
       try {
         localStorage.setItem(KEY, JSON.stringify(items));
+        return true;
       } catch (e) {
-        // Storage full or unavailable; keep running without throwing.
+        return false;
       }
     };
+
+    const initialMaxSeq = () => {
+      let max = 0;
+      try {
+        const stored = Number(localStorage.getItem(SEQ_KEY) || '0');
+        if (Number.isFinite(stored) && stored > max) max = stored;
+      } catch (e) {
+        // Ignore unavailable storage; fall back to in-memory sequence.
+      }
+      for (const item of read()) {
+        if (typeof item.seq === 'number' && item.seq > max) max = item.seq;
+      }
+      return max;
+    };
+
+    let localSeq = initialMaxSeq();
+
+    function nextSaveSeq() {
+      localSeq += 1;
+      try {
+        localStorage.setItem(SEQ_KEY, String(localSeq));
+      } catch (e) {
+        // Keep advancing in memory even when storage cannot persist the counter.
+      }
+      return localSeq;
+    }
+    window.nextSaveSeq = nextSaveSeq;
 
     function scheduleRetry() {
       if (retryTimer !== null) return;
@@ -326,8 +354,12 @@
     window.queueEdit = (edit, meta) => {
       const items = read();
       const noteKey = meta && meta.noteKey ? String(meta.noteKey) : (edit && edit.id ? String(edit.id) : null);
-      const seq = meta && typeof meta.seq === 'number' ? meta.seq : ++localSeq;
-      const queueId = Date.now().toString(36) + '-' + (++localSeq).toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+      const seq = meta && typeof meta.seq === 'number' ? meta.seq : nextSaveSeq();
+      if (seq > localSeq) {
+        localSeq = seq;
+        try { localStorage.setItem(SEQ_KEY, String(localSeq)); } catch (e) {}
+      }
+      const queueId = Date.now().toString(36) + '-' + nextSaveSeq().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
       const entry = {queueId, noteKey, seq, payload: edit};
 
       // Coalesce superseded snapshots for the same note so stale edits cannot replay.
@@ -335,9 +367,9 @@
         ? items.filter((item) => item.noteKey !== noteKey || (item.seq || 0) > seq)
         : items;
       filtered.push(entry);
-      write(filtered);
+      if (!write(filtered)) return false;
       scheduleRetry();
-      return filtered.length;
+      return true;
     };
 
     window.retireQueuedEdits = (noteKey, maxSeq, serverId) => {

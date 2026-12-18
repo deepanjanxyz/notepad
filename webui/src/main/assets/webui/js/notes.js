@@ -6,6 +6,8 @@ let editorSession = 0;
 let saveSeq = 0;
 let loadSeq = 0;
 let isDirty = false;
+let pendingSaves = 0;
+let unpersistedEdit = false;
 let currentClientKey = null;
 let noteEditable = true;
 const inFlightCreates = new Map();
@@ -132,6 +134,11 @@ function applySavedNote(reply, payload, noteKey, seq) {
     window.retireQueuedEdits(noteKey, seq, savedId);
   }
   upsertCachedNote(savedId, payload, seq);
+  if (current && currentClientKey && noteKey && String(currentClientKey) === String(noteKey)) {
+    current.id = savedId;
+    currentClientKey = savedId;
+    updateEditorControls();
+  }
   return savedId;
 }
 
@@ -172,7 +179,7 @@ function buildSaveSnapshot() {
     session: editorSession,
     originNote: current,
     noteKey: hasId ? id : currentClientKey,
-    seq: ++saveSeq,
+    seq: window.nextSaveSeq ? window.nextSaveSeq() : ++saveSeq,
     payload
   };
 }
@@ -197,6 +204,7 @@ function save() {
   if (!current || !noteEditable) return;
   const snapshot = buildSaveSnapshot();
   isDirty = false;
+  pendingSaves += 1;
   if (el('saved')) el('saved').textContent = 'Saving…';
 
   const priorCreate = snapshot.payload.id === '0' ? inFlightCreates.get(snapshot.noteKey) : null;
@@ -213,6 +221,7 @@ function save() {
     try {
       const reply = await postSave(snapshot);
       const savedId = applySavedNote(reply, snapshot.payload, snapshot.noteKey, snapshot.seq);
+      unpersistedEdit = false;
       if (savedId) {
         snapshot.originNote.id = savedId;
         snapshot.originNote.title = snapshot.payload.title;
@@ -232,13 +241,20 @@ function save() {
       return savedId;
     } catch (error) {
       const offline = !error.status;
+      const queued = window.queueEdit
+        ? Boolean(window.queueEdit(snapshot.payload, {noteKey: snapshot.noteKey, seq: snapshot.seq}))
+        : false;
+      if (!queued) unpersistedEdit = true;
       if (snapshot.session === editorSession && el('saved')) {
-        el('saved').textContent = offline ? 'Saved on this device' : 'Not saved';
-      }
-      if (window.queueEdit) {
-        window.queueEdit(snapshot.payload, {noteKey: snapshot.noteKey, seq: snapshot.seq});
+        if (!queued) {
+          el('saved').textContent = 'Not saved (storage unavailable)';
+        } else {
+          el('saved').textContent = offline ? 'Saved on this device' : 'Not saved';
+        }
       }
       return null;
+    } finally {
+      pendingSaves = Math.max(0, pendingSaves - 1);
     }
   })();
 
@@ -326,24 +342,32 @@ if (el('saveNote')) {
 if (el('pinNote')) {
   el('pinNote').addEventListener('click', async () => {
     if (!current || !current.id || String(current.id) === '0') return;
-    const nextPinned = !current.pinned;
-    const ok = await runNoteAction({action: 'pin', id: String(current.id), pinned: nextPinned});
-    if (ok && current) {
-      current.pinned = nextPinned;
-      updateEditorControls();
+    const actionSession = editorSession;
+    const actionNote = current;
+    const nextPinned = !actionNote.pinned;
+    const ok = await runNoteAction({action: 'pin', id: String(actionNote.id), pinned: nextPinned});
+    if (ok) {
+      actionNote.pinned = nextPinned;
+      if (actionSession === editorSession && current === actionNote) {
+        updateEditorControls();
+      }
     }
   });
 }
 if (el('archiveNote')) {
   el('archiveNote').addEventListener('click', async () => {
     if (!current || !current.id || String(current.id) === '0') return;
-    const nextArchived = !current.archived;
-    const action = nextArchived ? 'archive' : 'restore';
-    const ok = await runNoteAction({action, id: String(current.id)});
-    if (ok && current) {
-      current.archived = nextArchived;
-      updateEditorControls();
-      if (nextArchived) closeEditor();
+    const actionSession = editorSession;
+    const actionNote = current;
+    const nextArchived = !actionNote.archived;
+    const action = nextArchived ? 'archive' : 'unarchive';
+    const ok = await runNoteAction({action, id: String(actionNote.id)});
+    if (ok) {
+      actionNote.archived = nextArchived;
+      if (actionSession === editorSession && current === actionNote) {
+        updateEditorControls();
+        if (nextArchived) closeEditor();
+      }
     }
   });
 }
@@ -353,7 +377,7 @@ el('newNoteButton').addEventListener('click', () => open({id: null, title: '', c
 el('newDrawingButton').addEventListener('click', () => { if (window.openDrawing) window.openDrawing(); });
 
 window.addEventListener('beforeunload', (event) => {
-  if (saveTimer !== null || isDirty) {
+  if (saveTimer !== null || isDirty || pendingSaves > 0 || unpersistedEdit) {
     event.preventDefault();
     event.returnValue = '';
   }

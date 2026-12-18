@@ -53,8 +53,20 @@ def compare(left, right):
 
 if len(sys.argv) == 2 and sys.argv[1] == "max":
     versions = [line.strip() for line in sys.stdin if line.strip()]
-    if versions:
-        print(max(versions, key=key))
+    # A tag that is not SemVer is not a release: a scratch tag such as
+    # `v1.2.0.PoC`, or a name like `v-nightly`, must be skipped instead of
+    # aborting the comparison. Only parseable tags are ranked, and no parseable
+    # tag at all means "no release yet" rather than an error.
+    valid = []
+    for value in versions:
+        try:
+            key(value)
+        except ValueError:
+            print(f"skipping non-SemVer tag: {value}", file=sys.stderr)
+            continue
+        valid.append(value)
+    if valid:
+        print(max(valid, key=key))
 elif len(sys.argv) == 3 and sys.argv[1] == "validate":
     validate(sys.argv[2])
 elif len(sys.argv) == 4 and sys.argv[1] == "compare":

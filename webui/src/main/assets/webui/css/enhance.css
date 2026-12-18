@@ -1,12 +1,14 @@
-/* Status bar, drawing overlay, tags, search and drag feedback. */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{overscroll-behavior:none;touch-action:manipulation}
 .statusbar{display:none;padding:6px 12px;font-size:.82em;text-align:center;color:#fff;background:#22a06b}
 .statusbar[data-state="offline"]{display:block;background:#d14343}
 .statusbar[data-state="online"]{display:block;background:#22a06b}
 .statusbar[data-state="connecting"]{display:block;background:#9a6b16}
+.statusbar[data-state="readonly"]{display:block;background:#4a5160}
 
 .toolbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.08)}
+.toolbar button{padding:6px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.15);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.toolbar button.is-active{background:var(--accent,#3b6ef6);color:#fff;border-color:transparent}
 .search{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.15);font:inherit}
 
 .draw{position:fixed;inset:0;z-index:40;background:#f7f5f0;display:none;flex-direction:column}

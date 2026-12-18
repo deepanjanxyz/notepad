@@ -1,17 +1,43 @@
-// The list and the editor talk to the phone directly: no generated module, no glue file.
 const el = (id) => document.getElementById(id);
 let notes = [];
 let current = null;
 let saveTimer = null;
+let editorSession = 0;
+let saveSeq = 0;
+let loadSeq = 0;
+let isDirty = false;
+let currentClientKey = null;
+let noteEditable = true;
+const inFlightCreates = new Map();
+const latestSavedSeq = new Map();
+
+function normalizeTags(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map((t) => String(t).trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.split(',').map((t) => t.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function noteText(note) {
+  return typeof note.content === 'string' ? note.content : '';
+}
 
 function card(note) {
   const node = document.createElement('article');
   node.className = 'note card';
-  node.dataset.id = note.id;
+  node.dataset.id = String(note.id ?? '');
+  node.dataset.pinned = note.pinned ? 'true' : 'false';
+  node.dataset.archived = note.archived ? 'true' : 'false';
+  const tags = normalizeTags(note.tags);
+  if (tags.length) node.dataset.tags = tags.join(',');
+
   const title = document.createElement('h3');
   title.textContent = note.title || 'Untitled';
   const body = document.createElement('p');
-  body.textContent = note.body || '';
+  body.textContent = noteText(note);
   node.append(title, body);
   node.addEventListener('click', () => open(note));
   return node;
@@ -22,54 +48,247 @@ function render() {
   if (!list) return;
   list.replaceChildren(...notes.map(card));
   if (el('counter')) el('counter').textContent = notes.length ? String(notes.length) : '';
+  if (window.applyNoteFilters) window.applyNoteFilters();
+}
+
+function updateEditorControls() {
+  const pinBtn = el('pinNote');
+  const archiveBtn = el('archiveNote');
+  const saveBtn = el('saveNote');
+  const titleEl = el('title');
+  const bodyEl = el('body');
+  const readOnly = !noteEditable;
+
+  if (titleEl) titleEl.readOnly = readOnly;
+  if (bodyEl) bodyEl.readOnly = readOnly;
+  if (saveBtn) saveBtn.disabled = readOnly;
+  if (pinBtn) {
+    pinBtn.disabled = readOnly || !current || !current.id || String(current.id) === '0';
+    pinBtn.textContent = current && current.pinned ? 'Unpin' : 'Pin';
+  }
+  if (archiveBtn) {
+    archiveBtn.disabled = readOnly || !current || !current.id || String(current.id) === '0';
+    archiveBtn.textContent = current && current.archived ? 'Unarchive' : 'Archive';
+  }
+}
+
+function setConnection(state, editable) {
+  if (typeof editable === 'boolean') {
+    noteEditable = editable;
+    window.noteEditable = editable;
+    updateEditorControls();
+  }
+  if (window.setConnectionState) {
+    window.setConnectionState(state, editable);
+    return;
+  }
+  const node = el('connection');
+  if (!node) return;
+  if (state === 'offline') {
+    node.textContent = 'Not reachable';
+    node.dataset.state = 'offline';
+  } else if (editable === false) {
+    node.textContent = 'Read only';
+    node.dataset.state = 'readonly';
+  } else {
+    node.textContent = 'Connected';
+    node.dataset.state = 'online';
+  }
+}
+
+function upsertCachedNote(savedId, snapshot, seq) {
+  const idStr = String(savedId);
+  const prevSeq = latestSavedSeq.get(idStr) || 0;
+  if (seq && seq < prevSeq) return;
+  if (seq) latestSavedSeq.set(idStr, seq);
+
+  const index = notes.findIndex((item) => String(item.id) === idStr);
+  const updated = {
+    ...(index >= 0 ? notes[index] : {}),
+    id: idStr,
+    title: snapshot.title,
+    content: snapshot.content,
+    colorIndex: snapshot.colorIndex,
+    tags: snapshot.tags.join(','),
+    pinned: snapshot.pinned,
+    archived: typeof snapshot.archived === 'boolean'
+      ? snapshot.archived
+      : (index >= 0 ? Boolean(notes[index].archived) : false),
+    updatedAt: Date.now()
+  };
+
+  if (index >= 0) {
+    notes[index] = updated;
+  } else {
+    notes.unshift(updated);
+  }
+  render();
+}
+
+function applySavedNote(reply, payload, noteKey, seq) {
+  const savedId = reply && reply.id ? String(reply.id) : (payload.id && payload.id !== '0' ? String(payload.id) : null);
+  if (!savedId) return null;
+  if (window.retireQueuedEdits) {
+    window.retireQueuedEdits(noteKey, seq, savedId);
+  }
+  upsertCachedNote(savedId, payload, seq);
+  return savedId;
 }
 
 async function loadNotes() {
+  const seq = ++loadSeq;
   try {
     const response = await fetch('api/notes', {credentials: 'same-origin', cache: 'no-store'});
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const payload = await response.json();
-    notes = payload.notes || [];
+    if (seq !== loadSeq) return;
+    notes = Array.isArray(payload.notes) ? payload.notes : [];
     render();
-    if (el('connection')) {
-      el('connection').textContent = payload.editable ? 'Connected' : 'Read only';
-      el('connection').dataset.state = payload.editable ? 'online' : 'readonly';
+    setConnection('online', Boolean(payload.editable));
+    if (window.flushQueue && window.queueSize && window.queueSize() > 0) {
+      window.flushQueue().then((sent) => {
+        if (sent > 0) loadNotes();
+      });
     }
   } catch (error) {
-    if (el('connection')) {
-      el('connection').textContent = 'Not reachable';
-      el('connection').dataset.state = 'offline';
+    if (seq !== loadSeq) return;
+    setConnection('offline');
+  }
+}
+
+function buildSaveSnapshot() {
+  const hasId = current.id !== null && current.id !== undefined && String(current.id) !== '' && String(current.id) !== '0';
+  const id = hasId ? String(current.id) : '0';
+  const payload = {
+    action: 'save',
+    id,
+    title: el('title').value,
+    content: el('body').value,
+    colorIndex: Number.isInteger(current.colorIndex) ? current.colorIndex : 0,
+    tags: normalizeTags(current.tags),
+    pinned: Boolean(current.pinned)
+  };
+  return {
+    session: editorSession,
+    originNote: current,
+    noteKey: hasId ? id : currentClientKey,
+    seq: ++saveSeq,
+    payload
+  };
+}
+
+async function postSave(snapshot) {
+  const response = await fetch('api/note', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(snapshot.payload)
+  });
+  const reply = await response.json().catch(() => ({}));
+  if (!response.ok || reply.error) {
+    const err = new Error(reply.error || ('HTTP ' + response.status));
+    err.status = response.status;
+    throw err;
+  }
+  return reply;
+}
+
+function save() {
+  if (!current || !noteEditable) return;
+  const snapshot = buildSaveSnapshot();
+  isDirty = false;
+  if (el('saved')) el('saved').textContent = 'Saving…';
+
+  const priorCreate = snapshot.payload.id === '0' ? inFlightCreates.get(snapshot.noteKey) : null;
+
+  const task = (async () => {
+    // Wait for an in-flight create on the same note so we reuse its server-assigned ID.
+    if (priorCreate) {
+      const assignedId = await priorCreate.catch(() => null);
+      if (assignedId) {
+        snapshot.payload.id = assignedId;
+      }
     }
+
+    try {
+      const reply = await postSave(snapshot);
+      const savedId = applySavedNote(reply, snapshot.payload, snapshot.noteKey, snapshot.seq);
+      if (savedId) {
+        snapshot.originNote.id = savedId;
+        snapshot.originNote.title = snapshot.payload.title;
+        snapshot.originNote.content = snapshot.payload.content;
+        snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
+        snapshot.originNote.tags = snapshot.payload.tags.join(',');
+        snapshot.originNote.pinned = snapshot.payload.pinned;
+      }
+      if (snapshot.session === editorSession) {
+        if (savedId && current) {
+          current.id = savedId;
+          currentClientKey = savedId;
+          updateEditorControls();
+        }
+        if (el('saved') && !isDirty) el('saved').textContent = 'Saved';
+      }
+      return savedId;
+    } catch (error) {
+      const offline = !error.status;
+      if (snapshot.session === editorSession && el('saved')) {
+        el('saved').textContent = offline ? 'Saved on this device' : 'Not saved';
+      }
+      if (window.queueEdit) {
+        window.queueEdit(snapshot.payload, {noteKey: snapshot.noteKey, seq: snapshot.seq});
+      }
+      return null;
+    }
+  })();
+
+  if (snapshot.payload.id === '0') {
+    inFlightCreates.set(snapshot.noteKey, task);
+    task.finally(() => {
+      if (inFlightCreates.get(snapshot.noteKey) === task) {
+        inFlightCreates.delete(snapshot.noteKey);
+      }
+    });
+  }
+}
+
+function flushPendingSave() {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    save();
+  } else if (isDirty && current) {
+    save();
   }
 }
 
 function open(note) {
+  flushPendingSave();
+  editorSession += 1;
   current = note;
+  const hasId = note.id !== null && note.id !== undefined && String(note.id) !== '' && String(note.id) !== '0';
+  currentClientKey = hasId ? String(note.id) : ('new:' + Date.now() + ':' + Math.random().toString(36).slice(2, 8));
+  isDirty = false;
   el('title').value = note.title || '';
-  el('body').value = note.body || '';
+  el('body').value = noteText(note);
+  if (el('saved')) el('saved').textContent = '';
   el('editor').hidden = false;
+  updateEditorControls();
   el('title').focus();
 }
 
-function save() {
-  if (!current) return;
-  const payload = {id: current.id, title: el('title').value, body: el('body').value};
-  el('saved').textContent = 'Saving…';
-  fetch('api/note', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(payload)
-  }).then((response) => {
-    el('saved').textContent = response.ok ? 'Saved' : 'Not saved';
-    if (!response.ok && window.queueEdit) window.queueEdit(payload);
-  }).catch(() => {
-    el('saved').textContent = 'Saved on this device';
-    if (window.queueEdit) window.queueEdit(payload);
-  });
+function closeEditor() {
+  flushPendingSave();
+  el('editor').hidden = true;
+  current = null;
+  currentClientKey = null;
+  isDirty = false;
 }
 
 function scheduleSave() {
+  if (!noteEditable || !current) return;
+  isDirty = true;
+  if (el('saved')) el('saved').textContent = 'Unsaved';
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
@@ -77,19 +296,71 @@ function scheduleSave() {
   }, 400);
 }
 
-el('closeEditor').addEventListener('click', () => {
-  if (saveTimer !== null) {
+async function runNoteAction(actionPayload) {
+  if (!noteEditable) return;
+  try {
+    const response = await fetch('api/note', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(actionPayload)
+    });
+    const reply = await response.json().catch(() => ({}));
+    if (!response.ok || reply.error) throw new Error(reply.error || ('HTTP ' + response.status));
+    await loadNotes();
+    return true;
+  } catch (error) {
+    if (el('saved')) el('saved').textContent = 'Not saved';
+    return false;
+  }
+}
+
+el('closeEditor').addEventListener('click', closeEditor);
+if (el('saveNote')) {
+  el('saveNote').addEventListener('click', () => {
     clearTimeout(saveTimer);
     saveTimer = null;
     save();
-  }
-  el('editor').hidden = true;
-  current = null;
-});
+  });
+}
+if (el('pinNote')) {
+  el('pinNote').addEventListener('click', async () => {
+    if (!current || !current.id || String(current.id) === '0') return;
+    const nextPinned = !current.pinned;
+    const ok = await runNoteAction({action: 'pin', id: String(current.id), pinned: nextPinned});
+    if (ok && current) {
+      current.pinned = nextPinned;
+      updateEditorControls();
+    }
+  });
+}
+if (el('archiveNote')) {
+  el('archiveNote').addEventListener('click', async () => {
+    if (!current || !current.id || String(current.id) === '0') return;
+    const nextArchived = !current.archived;
+    const action = nextArchived ? 'archive' : 'restore';
+    const ok = await runNoteAction({action, id: String(current.id)});
+    if (ok && current) {
+      current.archived = nextArchived;
+      updateEditorControls();
+      if (nextArchived) closeEditor();
+    }
+  });
+}
 el('title').addEventListener('input', scheduleSave);
 el('body').addEventListener('input', scheduleSave);
-el('newNoteButton').addEventListener('click', () => open({id: null, title: '', body: ''}));
+el('newNoteButton').addEventListener('click', () => open({id: null, title: '', content: '', colorIndex: 0, tags: '', pinned: false, archived: false}));
 el('newDrawingButton').addEventListener('click', () => { if (window.openDrawing) window.openDrawing(); });
 
+window.addEventListener('beforeunload', (event) => {
+  if (saveTimer !== null || isDirty) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+
 window.loadNotes = loadNotes;
+window.getNotes = () => notes.slice();
+window.closeNoteEditor = closeEditor;
+window.applySavedNote = applySavedNote;
 loadNotes();

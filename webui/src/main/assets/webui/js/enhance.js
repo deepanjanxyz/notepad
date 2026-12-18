@@ -1,6 +1,3 @@
-// Additive behaviour for the browser view: a status bar that reacts the moment the
-// socket drops, a drawing screen behind the + button, tags, search, drag to reorder,
-// note download and an offline queue for edits made while the phone is away.
 (function () {
   const $ = (id) => document.getElementById(id);
 
@@ -39,7 +36,8 @@
 
     const canvas = overlay.querySelector('canvas');
     const ctx = canvas.getContext('2d');
-    let drawing = false;
+    let drawingActive = false;
+    let strokeColour = '#16181d';
 
     function resize() {
       const ratio = window.devicePixelRatio || 1;
@@ -50,6 +48,7 @@
       ctx.scale(ratio, ratio);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      ctx.strokeStyle = strokeColour;
       if (snapshot) ctx.putImageData(snapshot, 0, 0);
     }
 
@@ -59,7 +58,6 @@
     }
 
     function width(event) {
-      // A stylus reports pressure; a finger does not, so keep the default width there.
       const pressure = event.pressure && event.pressure > 0 ? event.pressure : 0.5;
       return 1.5 + pressure * 4;
     }
@@ -67,7 +65,7 @@
     let last = null;
 
     canvas.addEventListener('pointerdown', (event) => {
-      drawing = true;
+      drawingActive = true;
       event.preventDefault();
       try {
         canvas.setPointerCapture(event.pointerId);
@@ -78,12 +76,9 @@
       ctx.lineWidth = width(event);
     });
     canvas.addEventListener('pointermove', (event) => {
-      if (!drawing || !last) return;
+      if (!drawingActive || !last) return;
       event.preventDefault();
-      // Each segment is its own path, so a resize that clears the canvas cannot
-      // leave the stroke without a starting point.
-      // Synthetic and some device events report no coalesced points, so fall back
-      // to the event itself rather than drawing nothing.
+      // Synthetic and some device events report no coalesced points; fall back to the event itself.
       const coalesced = event.getCoalescedEvents ? event.getCoalescedEvents() : [];
       const samples = coalesced.length ? coalesced : [event];
       ctx.lineWidth = width(event);
@@ -96,8 +91,8 @@
         last = p;
       }
     });
-    canvas.addEventListener('pointerup', () => { drawing = false; last = null; });
-    canvas.addEventListener('pointercancel', () => { drawing = false; last = null; });
+    canvas.addEventListener('pointerup', () => { drawingActive = false; last = null; });
+    canvas.addEventListener('pointercancel', () => { drawingActive = false; last = null; });
 
     overlay.addEventListener('click', (event) => {
       const act = event.target.dataset && event.target.dataset.act;
@@ -112,10 +107,11 @@
       }
     });
     overlay.querySelector('[data-act="colour"]').addEventListener('input', (event) => {
-      ctx.strokeStyle = event.target.value;
+      strokeColour = event.target.value;
+      ctx.strokeStyle = strokeColour;
     });
 
-    ctx.strokeStyle = '#16181d';
+    ctx.strokeStyle = strokeColour;
     ctx.lineWidth = 2.5;
     window.openDrawing = () => {
       overlay.dataset.open = 'true';
@@ -151,23 +147,63 @@
     };
   }
 
-  /* ---------- search ---------- */
-  function search() {
-    const bar = document.createElement('div');
-    bar.className = 'toolbar';
-    bar.innerHTML = '<input class="search" type="search" placeholder="Search notes">';
-    const header = document.querySelector('.titlebar') || document.body.firstElementChild;
-    if (header && header.parentNode) header.parentNode.insertBefore(bar, header.nextSibling);
-    else document.body.prepend(bar);
+  /* ---------- search & filters ---------- */
+  let searchQuery = '';
+  let activeFilter = 'all';
 
-    const input = bar.querySelector('input');
-    input.addEventListener('input', () => {
-      const needle = input.value.trim().toLowerCase();
-      document.querySelectorAll('.note, .card, li').forEach((node) => {
-        const text = node.textContent.toLowerCase();
-        node.style.display = !needle || text.includes(needle) ? '' : 'none';
-      });
+  function applyNoteFilters() {
+    const needle = searchQuery;
+    document.querySelectorAll('.note, .card').forEach((node) => {
+      const pinned = node.dataset.pinned === 'true';
+      const archived = node.dataset.archived === 'true';
+      let matchesFilter = true;
+      if (activeFilter === 'pinned') matchesFilter = pinned && !archived;
+      else if (activeFilter === 'archived') matchesFilter = archived;
+      else matchesFilter = !archived;
+
+      const haystack = (node.textContent + ' ' + (node.dataset.tags || '')).toLowerCase();
+      const matchesSearch = !needle || haystack.includes(needle);
+      node.style.display = matchesFilter && matchesSearch ? '' : 'none';
     });
+  }
+  window.applyNoteFilters = applyNoteFilters;
+
+  function searchAndFilters() {
+    const header = document.querySelector('.titlebar') || document.body.firstElementChild;
+
+    const searchBar = document.createElement('div');
+    searchBar.className = 'toolbar';
+    searchBar.innerHTML = '<input class="search" type="search" placeholder="Search notes">';
+    if (header && header.parentNode) header.parentNode.insertBefore(searchBar, header.nextSibling);
+    else document.body.prepend(searchBar);
+
+    const filterRow = document.createElement('div');
+    filterRow.className = 'toolbar';
+    filterRow.innerHTML =
+      '<button type="button" data-filter="all" aria-pressed="true" class="is-active">All</button>' +
+      '<button type="button" data-filter="pinned" aria-pressed="false">Pinned</button>' +
+      '<button type="button" data-filter="archived" aria-pressed="false">Archived</button>';
+    if (searchBar.parentNode) searchBar.parentNode.insertBefore(filterRow, searchBar.nextSibling);
+
+    const input = searchBar.querySelector('input');
+    input.addEventListener('input', () => {
+      searchQuery = input.value.trim().toLowerCase();
+      applyNoteFilters();
+    });
+
+    filterRow.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-filter]');
+      if (!btn) return;
+      activeFilter = btn.dataset.filter;
+      filterRow.querySelectorAll('[data-filter]').forEach((node) => {
+        const selected = node === btn;
+        node.classList.toggle('is-active', selected);
+        node.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
+      applyNoteFilters();
+    });
+
+    applyNoteFilters();
   }
 
   /* ---------- long press drag ---------- */
@@ -175,12 +211,16 @@
     let dragged = null;
     let timer = null;
     let suppressClick = false;
+    let startX = 0;
+    let startY = 0;
     const cards = () => document.querySelectorAll('.note, .card');
 
     document.addEventListener('pointerdown', (event) => {
       suppressClick = false;
       const card = event.target.closest('.note, .card');
       if (!card) return;
+      startX = event.clientX;
+      startY = event.clientY;
       timer = setTimeout(() => {
         dragged = card;
         card.dataset.dragging = 'true';
@@ -191,7 +231,9 @@
       if (dragged) {
         const target = document.elementFromPoint(event.clientX, event.clientY)
           ?.closest('.note, .card');
-        if (target && target !== dragged) target.parentNode.insertBefore(dragged, target);
+        if (target && target !== dragged && target.parentNode === dragged.parentNode) {
+          target.parentNode.insertBefore(dragged, target);
+        }
         dragged.dataset.dragging = 'false';
         suppressClick = true;
       }
@@ -205,7 +247,13 @@
       dragged = null;
     });
     document.addEventListener('pointermove', (event) => {
-      if (!dragged) return;
+      if (!dragged) {
+        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return;
+      }
       const over = document.elementFromPoint(event.clientX, event.clientY);
       const target = over && over.closest('.note, .card');
       cards().forEach((n) => n.dataset.drop = 'false');
@@ -226,7 +274,9 @@
       if (!button) return;
       const card = button.closest('.note, .card');
       if (!card) return;
-      const blob = new Blob([card.textContent], {type: 'text/plain'});
+      const title = card.querySelector('h3')?.textContent || 'Untitled';
+      const body = card.querySelector('p')?.textContent || '';
+      const blob = new Blob([title + '\n\n' + body], {type: 'text/plain'});
       const link = document.createElement('a');
       link.download = 'note.txt';
       link.href = URL.createObjectURL(blob);
@@ -238,51 +288,172 @@
   /* ---------- offline queue ---------- */
   function queue() {
     const KEY = 'elite-memo-queue';
-    const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
-    const write = (items) => localStorage.setItem(KEY, JSON.stringify(items));
+    let flushing = false;
+    let retryTimer = null;
+    let localSeq = 0;
 
-    window.queueEdit = (edit) => {
-      const items = read();
-      items.push(edit);
-      write(items);
-      return items.length;
+    const read = () => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
     };
+    const write = (items) => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(items));
+      } catch (e) {
+        // Storage full or unavailable; keep running without throwing.
+      }
+    };
+
+    function scheduleRetry() {
+      if (retryTimer !== null) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (read().length > 0) flush();
+      }, 15000);
+    }
+
+    function clearRetry() {
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    }
+
+    window.queueEdit = (edit, meta) => {
+      const items = read();
+      const noteKey = meta && meta.noteKey ? String(meta.noteKey) : (edit && edit.id ? String(edit.id) : null);
+      const seq = meta && typeof meta.seq === 'number' ? meta.seq : ++localSeq;
+      const queueId = Date.now().toString(36) + '-' + (++localSeq).toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+      const entry = {queueId, noteKey, seq, payload: edit};
+
+      // Coalesce superseded snapshots for the same note so stale edits cannot replay.
+      const filtered = noteKey
+        ? items.filter((item) => item.noteKey !== noteKey || (item.seq || 0) > seq)
+        : items;
+      filtered.push(entry);
+      write(filtered);
+      scheduleRetry();
+      return filtered.length;
+    };
+
+    window.retireQueuedEdits = (noteKey, maxSeq, serverId) => {
+      if (!noteKey) return;
+      const keyStr = String(noteKey);
+      const items = read();
+      let changed = false;
+      const next = [];
+      for (const item of items) {
+        if (item.noteKey === keyStr) {
+          if ((item.seq || 0) <= maxSeq) {
+            changed = true;
+            continue;
+          }
+          if (serverId && item.payload && (!item.payload.id || item.payload.id === '0')) {
+            next.push({
+              ...item,
+              noteKey: String(serverId),
+              payload: {...item.payload, id: String(serverId)}
+            });
+            changed = true;
+            continue;
+          }
+        }
+        next.push(item);
+      }
+      if (changed) write(next);
+      if (next.length === 0) clearRetry();
+    };
+
     window.queueSize = () => read().length;
 
     async function flush() {
-      const items = read();
-      if (!items.length) return 0;
-      const kept = [];
-      for (const item of items) {
-        try {
-          const response = await fetch('api/note', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(item)
-          });
-          if (!response.ok) kept.push(item);
-        } catch (error) {
-          kept.push(item);
-        }
+      if (flushing) return 0;
+      const snapshot = read();
+      if (!snapshot.length) {
+        clearRetry();
+        return 0;
       }
-      write(kept);
-      return items.length - kept.length;
+      flushing = true;
+      const processedIds = new Set();
+      const reassignedIds = new Map();
+      let sentCount = 0;
+
+      try {
+        for (const entry of snapshot) {
+          const rawPayload = entry.payload || entry;
+          const payload = {...rawPayload};
+          const mappedId = entry.noteKey ? reassignedIds.get(entry.noteKey) : null;
+          if (mappedId && (!payload.id || payload.id === '0')) {
+            payload.id = mappedId;
+          }
+          try {
+            const response = await fetch('api/note', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(payload)
+            });
+            if (!response.ok) continue;
+            const reply = await response.json().catch(() => ({}));
+            if (reply.error) continue;
+            processedIds.add(entry.queueId);
+            sentCount += 1;
+            const serverId = reply && reply.id ? String(reply.id) : null;
+            if (serverId && entry.noteKey) {
+              reassignedIds.set(entry.noteKey, serverId);
+            }
+            if (window.applySavedNote) {
+              window.applySavedNote(reply, payload, entry.noteKey, entry.seq || 0);
+            }
+          } catch (error) {
+            break;
+          }
+        }
+
+        // Reconcile against the live queue so edits appended mid-flush are preserved.
+        const current = read();
+        const remaining = [];
+        for (const item of current) {
+          if (item.queueId && processedIds.has(item.queueId)) continue;
+          const mappedId = item.noteKey ? reassignedIds.get(item.noteKey) : null;
+          if (mappedId && item.payload && (!item.payload.id || item.payload.id === '0')) {
+            remaining.push({
+              ...item,
+              noteKey: mappedId,
+              payload: {...item.payload, id: mappedId}
+            });
+          } else {
+            remaining.push(item);
+          }
+        }
+        write(remaining);
+        if (remaining.length > 0) scheduleRetry();
+        else clearRetry();
+        return sentCount;
+      } finally {
+        flushing = false;
+      }
     }
+
     window.flushQueue = flush;
     window.addEventListener('online', () => { flush(); });
+    if (read().length > 0) scheduleRetry();
   }
 
   statusBar();
   drawing();
   tags();
-  search();
+  searchAndFilters();
   dragAndDrop();
   download();
   queue();
 })();
 
-// Keyboard shortcuts, a filter row and an export that carries its own checksum.
+// Keyboard shortcuts and checksummed JSON export.
 (function () {
   const isTyping = (node) => node && /^(INPUT|TEXTAREA)$/.test(node.tagName);
 
@@ -299,26 +470,12 @@
       const draw = document.querySelector('.draw[data-open="true"]');
       if (draw) draw.dataset.open = 'false';
       const editor = document.getElementById('editor');
-      if (editor && !editor.hidden) editor.hidden = true;
+      if (editor && !editor.hidden) {
+        if (window.closeNoteEditor) window.closeNoteEditor();
+        else editor.hidden = true;
+      }
     }
   });
-
-  function filters() {
-    const row = document.createElement('div');
-    row.className = 'toolbar';
-    row.innerHTML = '<button type="button" data-filter="all">All</button>' +
-                    '<button type="button" data-filter="pinned">Pinned</button>';
-    const header = document.querySelector('.titlebar');
-    if (header && header.parentNode) header.parentNode.insertBefore(row, header.nextSibling);
-    row.addEventListener('click', (event) => {
-      const filter = event.target.dataset.filter;
-      if (!filter) return;
-      document.querySelectorAll('.note, .card').forEach((node) => {
-        const pinned = node.dataset.pinned === 'true' || /pinned/i.test(node.textContent);
-        node.style.display = filter === 'pinned' && !pinned ? 'none' : '';
-      });
-    });
-  }
 
   async function sha256(text) {
     const bytes = new TextEncoder().encode(text);
@@ -327,9 +484,10 @@
   }
 
   window.exportNotes = async () => {
-    const body = document.body.innerText;
-    const checksum = await sha256(body);
-    const blob = new Blob([JSON.stringify({checksum, text: body}, null, 2)], {type: 'application/json'});
+    const data = window.getNotes ? window.getNotes() : [];
+    const serialized = JSON.stringify(data);
+    const checksum = await sha256(serialized);
+    const blob = new Blob([JSON.stringify({checksum, notes: data}, null, 2)], {type: 'application/json'});
     const link = document.createElement('a');
     link.download = 'elite-memo-export.json';
     link.href = URL.createObjectURL(blob);
@@ -337,11 +495,9 @@
     URL.revokeObjectURL(link.href);
     return checksum;
   };
-
-  filters();
 })();
 
-// Desktop zoom: ctrl+wheel and pinch are what make the view jump while drawing.
+// Desktop zoom guard: prevent ctrl+wheel and pinch-to-zoom from shifting the canvas.
 (function () {
   window.addEventListener('wheel', (event) => {
     if (event.ctrlKey) event.preventDefault();
@@ -353,6 +509,7 @@
 
   let lastTouch = 0;
   document.addEventListener('touchend', (event) => {
+    if (!event.target.closest || !event.target.closest('.draw canvas')) return;
     const now = Date.now();
     if (now - lastTouch < 300 && event.touches.length === 0) event.preventDefault();
     lastTouch = now;

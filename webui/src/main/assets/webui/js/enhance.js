@@ -3,7 +3,6 @@
 // note download and an offline queue for edits made while the phone is away.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const online = () => navigator.onLine;
 
   /* ---------- status bar ---------- */
   function statusBar() {
@@ -18,8 +17,8 @@
       bar.dataset.state = state;
       bar.textContent = text;
     };
-    paint(online() ? 'online' : 'offline', online() ? 'Connected to the phone' : 'No connection');
-    window.addEventListener('online', () => paint('online', 'Connected to the phone'));
+    paint('connecting', 'Connecting…');
+    window.addEventListener('online', () => paint('connecting', 'Reconnecting…'));
     window.addEventListener('offline', () => paint('offline', 'Connection lost'));
     window.setStatusBar = paint;
   }

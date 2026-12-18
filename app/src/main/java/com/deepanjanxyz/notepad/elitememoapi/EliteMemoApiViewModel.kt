@@ -483,6 +483,7 @@ private class SpeedMeter {
 // nothing is generated at build time any more.
 private val WEB_ASSET_FILES = listOf(
     "index.html",
+    "cert.html",
     "css/tokens.css",
     "css/layout.css",
     "css/components.css",

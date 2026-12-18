@@ -23,5 +23,5 @@
   };
 
   window.addEventListener('offline', () => setState('offline', 'Device offline'));
-  window.addEventListener('online', () => setState('online', 'Connected'));
+  window.addEventListener('online', () => setState('connecting', 'Reconnecting…'));
 })();

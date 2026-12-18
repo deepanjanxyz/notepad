@@ -15,6 +15,7 @@
   p,li{color:var(--muted,#4a5160)}
   ol,ul{padding-left:20px;margin:8px 0}
   .note{border-left:3px solid var(--accent,#3b6ef6);padding:8px 12px;margin:14px 0;background:rgba(59,110,246,.06)}
+  .warn{border-left:3px solid #d14343;padding:8px 12px;margin:14px 0;background:rgba(209,67,67,.06)}
   .why{border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:14px;margin:14px 0}
   code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:5px;font-size:.92em}
   .download{display:inline-block;margin:10px 0;padding:12px 18px;border-radius:12px;background:var(--accent,#3b6ef6);color:#fff;text-decoration:none}
@@ -28,59 +29,68 @@
   this device. Installing it is what turns the warning into a padlock and what lets the microphone
   work, because browsers only hand over a microphone on a secure origin.</p>
 
-  <a class="download" href="api/certificate" download="elite-memo-ca.crt">Download the certificate</a>
+  <a class="download" href="cert" download="elite-memo-ca.crt">Download the certificate</a>
 
   <div class="why">
     <strong>What installing it does, and does not do</strong>
     <ul>
-      <li>Browsers honour a user-installed authority, so Chrome and Edge stop warning.</li>
-      <li>Android apps do not: since Android 7 they ignore user authorities unless they opt in, so
-      only browsers and this page benefit.</li>
-      <li>Firefox on Windows, macOS and Android follows the system store by default. Firefox on Linux
-      keeps its own store, so it needs a separate import.</li>
-      <li>iOS needs two steps: the profile install, then the trust switch.</li>
+      <li>Browsers honour a user-installed authority, so Chrome, Edge and Safari stop warning once it is installed in the store that browser reads.</li>
+      <li>Android apps do not: since Android 7 they ignore user authorities unless they opt in, so only browsers benefit.</li>
+      <li>Firefox on Windows and macOS follows the system store by default. Firefox on Linux keeps its own store and needs a separate import.</li>
+      <li>Chrome, Chromium and Edge on Linux use the NSS database (<code>~/.pki/nssdb</code>), not the system CA store, so they need a separate import too.</li>
+      <li>iOS needs two steps: install the profile, then enable full trust in Certificate Trust Settings.</li>
     </ul>
   </div>
 
   <h2>Android</h2>
   <ol>
     <li>Tap the download button above; the file lands in Downloads.</li>
-    <li>Open Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
-    <li>Pick <code>elite-memo-ca.crt</code> and confirm. A lock screen PIN is required.</li>
-    <li>Chrome and Edge now load the page without a warning. Other apps still do not trust it.</li>
+    <li>Open Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate. (On some phones, search Settings for <em>CA certificate</em>.)</li>
+    <li>Confirm the warning, pick <code>elite-memo-ca.crt</code>, and unlock with your PIN/biometric.</li>
+    <li>Chrome and Edge now load the page without a warning. Firefox for Android ignores user CAs by default unless enabled in its Secret Settings. Other apps still do not trust it.</li>
+    <li>To remove it later: Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → User credentials → remove the Elite Memo certificate.</li>
   </ol>
 
   <h2>Windows</h2>
   <ol>
     <li>Download the file, then double-click it and choose <em>Install Certificate</em>.</li>
     <li>Select <em>Current User</em> → <em>Place all certificates in the following store</em> → <em>Trusted Root Certification Authorities</em>.</li>
-    <li>Restart the browser. Chrome and Edge read the Windows store; Firefox picks it up through its
-    third-party roots setting, which is on by default.</li>
+    <li>Restart the browser. Chrome and Edge read the Windows store; Firefox picks it up through its third-party roots setting, which is on by default.</li>
+    <li>To remove it later: run <code>certmgr.msc</code>, open <em>Trusted Root Certification Authorities</em> → <em>Certificates</em>, and delete the Elite Memo entry.</li>
   </ol>
 
   <h2>Linux</h2>
   <ol>
-    <li>Copy the file to <code>/usr/local/share/ca-certificates/elite-memo-ca.crt</code>.</li>
-    <li>Run <code>sudo update-ca-certificates</code>.</li>
-    <li>Chrome and Edge use the system store. Firefox on Linux does not: open
-    <code>about:preferences#privacy</code> → Certificates → View Certificates → Authorities → Import,
-    and tick "Trust this CA to identify websites".</li>
+    <li>System tools (curl, etc.): on Debian/Ubuntu, copy the file to <code>/usr/local/share/ca-certificates/elite-memo-ca.crt</code> and run <code>sudo update-ca-certificates</code>. On Fedora/RHEL, copy it to <code>/etc/pki/ca-trust/source/anchors/</code> and run <code>sudo update-ca-trust extract</code>.</li>
+    <li>Chrome, Chromium and Edge on Linux do <strong>not</strong> read <code>update-ca-certificates</code>. Open <code>chrome://settings/certificates</code> (or <code>edge://settings/privacy</code> → Security → Manage certificates) → <em>Authorities</em> → <em>Import</em>, pick <code>elite-memo-ca.crt</code>, and tick <em>Trust this certificate for identifying websites</em>. (With Chrome's newer certificate manager, choose <em>Local certificates</em> → <em>Custom</em> → <em>Trusted Certificates</em> → <em>Import</em>.)</li>
+    <li>Alternatively, import it into the NSS database from a terminal: <code>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "Elite Memo" -i elite-memo-ca.crt</code>, then restart the browser.</li>
+    <li>Firefox on Linux keeps its own store: open <code>about:preferences#privacy</code> → <em>Certificates</em> → <em>View Certificates</em> → <em>Authorities</em> → <em>Import</em>, and tick <em>Trust this CA to identify websites</em>.</li>
+    <li>To remove it later: delete it from the browser's certificate manager, and if you added it to the system store, delete the copied file and re-run <code>update-ca-certificates --fresh</code> (or <code>update-ca-trust extract</code>).</li>
   </ol>
 
   <h2>macOS</h2>
   <ol>
     <li>Double-click the file; Keychain Access opens.</li>
-    <li>Add it to the <em>System</em> keychain, open it, and set <em>When using this certificate</em>
-    to <em>Always Trust</em>.</li>
+    <li>Add it to the <em>System</em> keychain, double-click the entry, open <em>Trust</em>, and set <em>When using this certificate</em> to <em>Always Trust</em>.</li>
+    <li>Restart the browser if it still warns. Safari, Chrome and Edge follow the keychain; Firefox follows it by default on modern macOS.</li>
+    <li>To remove it later: open Keychain Access, select the <em>System</em> keychain, and delete the Elite Memo certificate.</li>
   </ol>
 
   <h2>iOS and iPadOS</h2>
   <ol>
-    <li>Open this page in Safari and download the profile.</li>
-    <li>Settings → General → VPN &amp; Device Management → install the profile.</li>
-    <li>Settings → General → About → Certificate Trust Settings → switch on full trust for
-    "Elite Memo". Skipping this step leaves Safari warning.</li>
+    <li>Open this page in Safari and tap the download button above to download the configuration profile.</li>
+    <li>Open Settings → General → VPN &amp; Device Management → select the downloaded profile → <em>Install</em>.</li>
+    <li>Open Settings → General → About → Certificate Trust Settings → switch on full trust for the Elite Memo certificate. Skipping this step leaves Safari, Chrome and Edge warning.</li>
+    <li>To remove it later: Settings → General → VPN &amp; Device Management → select the profile → <em>Remove Profile</em>.</li>
   </ol>
+
+  <div class="warn">
+    <strong>Expired or replaced certificate?</strong> If your browser shows a date or authority error
+    (such as <code>ERR_CERT_DATE_INVALID</code> or <code>ERR_CERT_AUTHORITY_INVALID</code>) after
+    reinstalling the companion app or resetting the server, remove the old Elite Memo certificate
+    using the steps above, download a fresh copy from this page, and install it again. Only trust a
+    certificate downloaded directly from your own phone's local network address.
+  </div>
 
   <div class="note">
     One device, one install. The authority lives on the phone that serves this page, so a second

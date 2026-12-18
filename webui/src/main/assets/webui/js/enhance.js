@@ -64,32 +64,40 @@
       return 1.5 + pressure * 4;
     }
 
+    let last = null;
+
     canvas.addEventListener('pointerdown', (event) => {
       drawing = true;
       event.preventDefault();
-      canvas.setPointerCapture(event.pointerId);
-      const p = point(event);
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch (ignored) {
+        // A pointer that is already gone cannot be captured; drawing still works.
+      }
+      last = point(event);
       ctx.lineWidth = width(event);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
     });
     canvas.addEventListener('pointermove', (event) => {
-      if (!drawing) return;
+      if (!drawing || !last) return;
       event.preventDefault();
-      // Coalesced points keep a fast stroke smooth instead of joining the samples.
-      const samples = event.getCoalescedEvents ? event.getCoalescedEvents() : [event];
+      // Each segment is its own path, so a resize that clears the canvas cannot
+      // leave the stroke without a starting point.
+      // Synthetic and some device events report no coalesced points, so fall back
+      // to the event itself rather than drawing nothing.
+      const coalesced = event.getCoalescedEvents ? event.getCoalescedEvents() : [];
+      const samples = coalesced.length ? coalesced : [event];
       ctx.lineWidth = width(event);
       for (const sample of samples) {
         const p = point(sample);
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
         ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        last = p;
       }
-      ctx.stroke();
-      ctx.beginPath();
-      const last = point(samples[samples.length - 1] || event);
-      ctx.moveTo(last.x, last.y);
     });
-    canvas.addEventListener('pointerup', () => { drawing = false; });
-    canvas.addEventListener('pointercancel', () => { drawing = false; });
+    canvas.addEventListener('pointerup', () => { drawing = false; last = null; });
+    canvas.addEventListener('pointercancel', () => { drawing = false; last = null; });
 
     overlay.addEventListener('click', (event) => {
       const act = event.target.dataset && event.target.dataset.act;

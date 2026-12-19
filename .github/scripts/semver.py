@@ -10,7 +10,8 @@ it is skipped when ranking, and rejected only when explicitly validated.
 import re
 import sys
 
-NUMBERED = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[.\-+]([0-9A-Za-z][0-9A-Za-z.\-+]*))?$")
+NUMBERED = re.compile(r"^(\d+)\.(\d+)\.(\d+)(.*)$")
+PRERELEASE = re.compile(r"^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$")
 
 
 def parse(value):
@@ -22,11 +23,16 @@ def parse(value):
     if match is None:
         return None
     major, minor, patch = (int(match.group(i)) for i in (1, 2, 3))
-    suffix = (match.group(4) or "").strip(".-+")
-    if not suffix:
+    rest = match.group(4).split("+", 1)[0]
+    if not rest:
         return (major, minor, patch, 1, ())
+    if rest[0] not in ".-":
+        return None
+    suffix = rest[1:]
+    if not PRERELEASE.match(suffix):
+        return None
     identifiers = []
-    for part in re.split(r"[.\-+]", suffix):
+    for part in suffix.split("."):
         if not part:
             continue
         digits = re.match(r"^([A-Za-z]*)(\d+)$", part)

@@ -11,7 +11,7 @@ class ParseTest(unittest.TestCase):
                 self.assertIsNotNone(semver.parse(name))
 
     def test_malformed_names_are_rejected(self):
-        for name in ("1.2.3garbage", "1.2.3..", "1.2.3-", "nightly", ""):
+        for name in ("1.2.3garbage", "1.2.3..", "1.2.3-", "nightly", "", "1.3.0+build..7"):
             with self.subTest(name=name):
                 self.assertIsNone(semver.parse(name))
 
@@ -32,6 +32,12 @@ class ValidateTest(unittest.TestCase):
     def test_rejects_v_prefix(self):
         with self.assertRaises(ValueError):
             semver.validate("v1.3.0")
+
+    def test_rejects_names_a_tag_cannot_hold(self):
+        for name in ("1.3.0 ", " 1.3.0", "\u0661.\u0663.\u0660"):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    semver.validate(name)
 
 
 if __name__ == "__main__":

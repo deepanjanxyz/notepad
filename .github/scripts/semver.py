@@ -10,7 +10,7 @@ it is skipped when ranking, and rejected only when explicitly validated.
 import re
 import sys
 
-NUMBERED = re.compile(r"^(\d+)\.(\d+)\.(\d+)(.*)$")
+NUMBERED = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)(.*)$")
 PRERELEASE = re.compile(r"^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$")
 
 
@@ -23,7 +23,11 @@ def parse(value):
     if match is None:
         return None
     major, minor, patch = (int(match.group(i)) for i in (1, 2, 3))
-    rest = match.group(4).split("+", 1)[0]
+    rest = match.group(4)
+    if "+" in rest:
+        rest, metadata = rest.split("+", 1)
+        if not PRERELEASE.match(metadata):
+            return None
     if not rest:
         return (major, minor, patch, 1, ())
     if rest[0] not in ".-":
@@ -53,7 +57,11 @@ def key(value):
 
 
 def validate(value):
-    text = (value or "").strip()
+    text = value or ""
+    if text != text.strip():
+        raise ValueError(f"versionName has surrounding whitespace: {value!r}")
+    if not text.isascii():
+        raise ValueError(f"versionName must be ASCII: {value}")
     if text[:1] in ("v", "V"):
         raise ValueError(f"versionName must not start with v: {value}")
     if parse(text) is None:

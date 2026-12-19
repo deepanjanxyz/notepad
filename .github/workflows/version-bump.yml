@@ -173,7 +173,7 @@ jobs:
             echo "::error::versionName '$base_name' is not a strict X.Y.Z value."
             exit 1
           fi
-          next_name="$major.$minor.$((patch + 1))"
+          next_name="$major.$minor.$((10#$patch + 1))"
 
           NEXT_CODE="$next_code" NEXT_NAME="$next_name" python3 - <<'PY'
           import os

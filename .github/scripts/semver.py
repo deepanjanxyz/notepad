@@ -53,7 +53,10 @@ def key(value):
 
 
 def validate(value):
-    if parse(value) is None:
+    text = (value or "").strip()
+    if text[:1] in ("v", "V"):
+        raise ValueError(f"versionName must not start with v: {value}")
+    if parse(text) is None:
         raise ValueError(f"not a version: {value}")
 
 
@@ -69,24 +72,25 @@ def compare(left, right):
     return (len(a[4]) > len(b[4])) - (len(a[4]) < len(b[4]))
 
 
-if len(sys.argv) == 2 and sys.argv[1] == "max":
-    versions = [line.strip() for line in sys.stdin if line.strip()]
-    ranked = [v for v in versions if parse(v) is not None]
-    for skipped in [v for v in versions if parse(v) is None]:
-        print(f"skipping a name without a version number: {skipped}", file=sys.stderr)
-    if ranked:
-        print(max(ranked, key=parse))
-elif len(sys.argv) == 3 and sys.argv[1] == "validate":
-    try:
-        validate(sys.argv[2])
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        sys.exit(1)
-elif len(sys.argv) == 4 and sys.argv[1] == "compare":
-    try:
-        print(compare(sys.argv[2], sys.argv[3]))
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        sys.exit(1)
-else:
-    raise SystemExit("usage: semver.py max | semver.py validate VERSION | semver.py compare LEFT RIGHT")
+if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "max":
+        versions = [line.strip() for line in sys.stdin if line.strip()]
+        ranked = [v for v in versions if parse(v) is not None]
+        for skipped in [v for v in versions if parse(v) is None]:
+            print(f"skipping a name without a version number: {skipped}", file=sys.stderr)
+        if ranked:
+            print(max(ranked, key=parse))
+    elif len(sys.argv) == 3 and sys.argv[1] == "validate":
+        try:
+            validate(sys.argv[2])
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            sys.exit(1)
+    elif len(sys.argv) == 4 and sys.argv[1] == "compare":
+        try:
+            print(compare(sys.argv[2], sys.argv[3]))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            sys.exit(1)
+    else:
+        raise SystemExit("usage: semver.py max | semver.py validate VERSION | semver.py compare LEFT RIGHT")

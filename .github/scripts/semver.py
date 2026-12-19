@@ -1,50 +1,62 @@
 #!/usr/bin/env python3
-"""Small SemVer 2.0.0 ordering helper for release workflows."""
+"""Version ordering for the release workflows.
+
+Names in this project are not strict SemVer: `1.2.0.PoC`, `1.3.0-alpha02` and
+`1.3.0-rc1` all exist. Anything that starts with three numbers is ordered by
+those numbers, and whatever follows is treated as a pre-release marker that
+sorts before the plain release. A name with no numbers at all is not a version:
+it is skipped when ranking, and rejected only when explicitly validated.
+"""
 import re
 import sys
 
-VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
+NUMBERED = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[.\-+]([0-9A-Za-z][0-9A-Za-z.\-+]*))?$")
+
+
+def parse(value):
+    """Return a sortable key, or None when the value carries no version number."""
+    text = (value or "").strip()
+    if text[:1] in ("v", "V"):
+        text = text[1:]
+    match = NUMBERED.match(text)
+    if match is None:
+        return None
+    major, minor, patch = (int(match.group(i)) for i in (1, 2, 3))
+    suffix = (match.group(4) or "").strip(".-+")
+    if not suffix:
+        return (major, minor, patch, 1, ())
+    identifiers = []
+    for part in re.split(r"[.\-+]", suffix):
+        if not part:
+            continue
+        digits = re.match(r"^([A-Za-z]*)(\d+)$", part)
+        if part.isdigit():
+            identifiers.append((0, int(part)))
+        elif digits:
+            identifiers.append((1, digits.group(1).lower(), int(digits.group(2))))
+        else:
+            identifiers.append((1, part.lower(), 0))
+    return (major, minor, patch, 0, tuple(identifiers))
 
 
 def key(value):
-    value = value.strip()
-    if value.startswith("v"):
-        value = value[1:]
-    match = VERSION.fullmatch(value)
-    if not match:
-        raise ValueError(f"invalid SemVer version: {value}")
-    major, minor, patch = (int(match.group(i)) for i in (1, 2, 3))
-    prerelease = match.group(4)
-    if prerelease is None:
-        return major, minor, patch, 1, ()
-    identifiers = []
-    for item in prerelease.split("."):
-        if item.isdigit():
-            if len(item) > 1 and item.startswith("0"):
-                raise ValueError(f"invalid numeric prerelease identifier: {value}")
-            identifiers.append((0, int(item)))
-        else:
-            identifiers.append((1, item))
-    return major, minor, patch, 0, tuple(identifiers)
+    parsed = parse(value)
+    if parsed is None:
+        raise ValueError(f"not a version: {value}")
+    return parsed
 
 
 def validate(value):
-    """Validate an unprefixed versionName (Git tags may carry a leading v)."""
-    if VERSION.fullmatch(value) is None:
-        raise ValueError(f"invalid SemVer versionName: {value}")
-    key(value)  # Also validates numeric prerelease identifiers.
+    if parse(value) is None:
+        raise ValueError(f"not a version: {value}")
 
 
 def compare(left, right):
-    a, b = key(left), key(right)
-    if a[:3] != b[:3]:
-        return (a[:3] > b[:3]) - (a[:3] < b[:3])
-    if a[3] != b[3]:
-        return (a[3] > b[3]) - (a[3] < b[3])
-    if a[4] == b[4]:
-        return 0
-    # SemVer: compare prerelease identifiers pairwise; shorter wins if all
-    # shared identifiers are equal.
+    a, b = parse(left), parse(right)
+    if a is None or b is None:
+        raise ValueError(f"not a version: {left if a is None else right}")
+    if a[:4] != b[:4]:
+        return (a[:4] > b[:4]) - (a[:4] < b[:4])
     for x, y in zip(a[4], b[4]):
         if x != y:
             return (x > y) - (x < y)
@@ -53,23 +65,22 @@ def compare(left, right):
 
 if len(sys.argv) == 2 and sys.argv[1] == "max":
     versions = [line.strip() for line in sys.stdin if line.strip()]
-    # A tag that is not SemVer is not a release: a scratch tag such as
-    # `v1.2.0.PoC`, or a name like `v-nightly`, must be skipped instead of
-    # aborting the comparison. Only parseable tags are ranked, and no parseable
-    # tag at all means "no release yet" rather than an error.
-    valid = []
-    for value in versions:
-        try:
-            key(value)
-        except ValueError:
-            print(f"skipping non-SemVer tag: {value}", file=sys.stderr)
-            continue
-        valid.append(value)
-    if valid:
-        print(max(valid, key=key))
+    ranked = [v for v in versions if parse(v) is not None]
+    for skipped in [v for v in versions if parse(v) is None]:
+        print(f"skipping a name without a version number: {skipped}", file=sys.stderr)
+    if ranked:
+        print(max(ranked, key=parse))
 elif len(sys.argv) == 3 and sys.argv[1] == "validate":
-    validate(sys.argv[2])
+    try:
+        validate(sys.argv[2])
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        sys.exit(1)
 elif len(sys.argv) == 4 and sys.argv[1] == "compare":
-    print(compare(sys.argv[2], sys.argv[3]))
+    try:
+        print(compare(sys.argv[2], sys.argv[3]))
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        sys.exit(1)
 else:
     raise SystemExit("usage: semver.py max | semver.py validate VERSION | semver.py compare LEFT RIGHT")

@@ -167,7 +167,7 @@ jobs:
             base_name=$(printf '%s\n%s\n' "$latest_name" "$cur_name" | python3 "$semver" max)
           fi
           # A pre-release suffix is not part of the number that gets bumped.
-          base_core=$(printf '%s' "$base_name" | sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+          base_core=$(printf '%s' "$base_name" | sed -nE 's/^[vV]?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
           IFS=. read -r major minor patch <<< "$base_core"
           if ! [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]]; then
             echo "::error::versionName '$base_name' is not a strict X.Y.Z value."

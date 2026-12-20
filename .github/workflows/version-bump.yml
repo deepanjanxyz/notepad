@@ -175,6 +175,10 @@ jobs:
           fi
           next_patch=$(python3 -c 'import sys; print(int(sys.argv[1]) + 1)' "$patch")
           next_name="$major.$minor.$next_patch"
+          if ! python3 "$semver" validate "$next_name" 2>/dev/null; then
+            echo "::error::The next versionName is not a valid version name."
+            exit 1
+          fi
 
           NEXT_CODE="$next_code" NEXT_NAME="$next_name" python3 - <<'PY'
           import os

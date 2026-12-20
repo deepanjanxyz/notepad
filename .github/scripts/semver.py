@@ -19,6 +19,9 @@ def parse(value):
     text = (value or "").strip()
     if text[:1] in ("v", "V"):
         text = text[1:]
+    # Longer than any Git tag name; also keeps int() below Python's digit limit.
+    if len(text) > 255:
+        return None
     match = NUMBERED.match(text)
     if match is None:
         return None

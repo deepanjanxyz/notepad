@@ -11,7 +11,7 @@ class ParseTest(unittest.TestCase):
                 self.assertIsNotNone(semver.parse(name))
 
     def test_malformed_names_are_rejected(self):
-        for name in ("1.2.3garbage", "1.2.3..", "1.2.3-", "nightly", "", "1.3.0+build..7"):
+        for name in ("1.2.3garbage", "1.2.3..", "1.2.3-", "nightly", "", "1.3.0+build..7", "1.2." + "9" * 300):
             with self.subTest(name=name):
                 self.assertIsNone(semver.parse(name))
 

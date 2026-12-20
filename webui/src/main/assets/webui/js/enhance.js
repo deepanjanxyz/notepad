@@ -415,7 +415,12 @@
       let sentCount = 0;
 
       try {
-        for (const entry of snapshot) {
+        for (const queued of snapshot) {
+          // A save can retire or update an entry while a previous POST is pending.
+          const entry = queued.queueId
+            ? read().find((item) => item.queueId === queued.queueId)
+            : queued;
+          if (!entry) continue;
           const rawPayload = entry.payload || entry;
           const payload = {...rawPayload};
           const mappedId = entry.noteKey ? reassignedIds.get(entry.noteKey) : null;

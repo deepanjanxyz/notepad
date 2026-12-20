@@ -175,7 +175,8 @@ jobs:
           fi
           next_patch=$(python3 -c 'import sys; print(int(sys.argv[1]) + 1)' "$patch")
           next_name="$major.$minor.$next_patch"
-          if ! python3 "$semver" validate "$next_name" 2>/dev/null; then
+          # The trusted base helper may not enforce the 255-character limit yet.
+          if [ "${#next_name}" -gt 255 ] || ! python3 "$semver" validate "$next_name" 2>/dev/null; then
             echo "::error::The next versionName is not a valid version name."
             exit 1
           fi

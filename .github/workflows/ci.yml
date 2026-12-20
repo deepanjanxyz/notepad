@@ -40,6 +40,9 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Run the version helper tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
       - name: Run unit tests
         run: ./gradlew test --stacktrace
 

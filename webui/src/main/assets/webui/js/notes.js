@@ -7,7 +7,10 @@ let saveSeq = 0;
 let loadSeq = 0;
 let isDirty = false;
 let pendingSaves = 0;
-let unpersistedEdit = false;
+// Revisions whose POST failed and could not be queued either, keyed by their
+// sequence: they are the ones that only exist in the editor, so the unload
+// warning must follow them instead of a single shared flag.
+const unpersistedSaves = new Map();
 let currentClientKey = null;
 let noteEditable = true;
 const inFlightCreates = new Map();
@@ -221,7 +224,12 @@ function save() {
     try {
       const reply = await postSave(snapshot);
       const savedId = applySavedNote(reply, snapshot.payload, snapshot.noteKey, snapshot.seq);
-      unpersistedEdit = false;
+      // This revision is persisted; so is every older one for the same note,
+      // because a save always writes the whole note from the editor.
+      unpersistedSaves.delete(snapshot.seq);
+      for (const [seq, key] of unpersistedSaves) {
+        if (key === snapshot.noteKey && seq <= snapshot.seq) unpersistedSaves.delete(seq);
+      }
       if (savedId) {
         snapshot.originNote.id = savedId;
         snapshot.originNote.title = snapshot.payload.title;
@@ -244,7 +252,7 @@ function save() {
       const queued = window.queueEdit
         ? Boolean(window.queueEdit(snapshot.payload, {noteKey: snapshot.noteKey, seq: snapshot.seq}))
         : false;
-      if (!queued) unpersistedEdit = true;
+      if (!queued) unpersistedSaves.set(snapshot.seq, snapshot.noteKey);
       if (snapshot.session === editorSession && el('saved')) {
         if (!queued) {
           el('saved').textContent = 'Not saved (storage unavailable)';
@@ -342,13 +350,15 @@ if (el('saveNote')) {
 if (el('pinNote')) {
   el('pinNote').addEventListener('click', async () => {
     if (!current || !current.id || String(current.id) === '0') return;
-    const actionSession = editorSession;
     const actionNote = current;
     const nextPinned = !actionNote.pinned;
     const ok = await runNoteAction({action: 'pin', id: String(actionNote.id), pinned: nextPinned});
     if (ok) {
       actionNote.pinned = nextPinned;
-      if (actionSession === editorSession && current === actionNote) {
+      // The same note can be closed and reopened while the request is in flight,
+      // which starts a new editor session but keeps this object: the controls must
+      // still follow the stored state, or the button disagrees with the next click.
+      if (current === actionNote) {
         updateEditorControls();
       }
     }
@@ -364,9 +374,11 @@ if (el('archiveNote')) {
     const ok = await runNoteAction({action, id: String(actionNote.id)});
     if (ok) {
       actionNote.archived = nextArchived;
-      if (actionSession === editorSession && current === actionNote) {
+      if (current === actionNote) {
         updateEditorControls();
-        if (nextArchived) closeEditor();
+        // Only close the editor this action opened: a reopened session is the
+        // user's, not ours to dismiss.
+        if (actionSession === editorSession && nextArchived) closeEditor();
       }
     }
   });
@@ -377,7 +389,7 @@ el('newNoteButton').addEventListener('click', () => open({id: null, title: '', c
 el('newDrawingButton').addEventListener('click', () => { if (window.openDrawing) window.openDrawing(); });
 
 window.addEventListener('beforeunload', (event) => {
-  if (saveTimer !== null || isDirty || pendingSaves > 0 || unpersistedEdit) {
+  if (saveTimer !== null || isDirty || pendingSaves > 0 || unpersistedSaves.size > 0) {
     event.preventDefault();
     event.returnValue = '';
   }

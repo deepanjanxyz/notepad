@@ -326,6 +326,15 @@
     let localSeq = initialMaxSeq();
 
     function nextSaveSeq() {
+      // Another tab may have written a higher counter since this one loaded, so
+      // re-read the shared value before allocating: a sequence lower than one
+      // already queued elsewhere would let a stale revision win the last write.
+      try {
+        const stored = Number(localStorage.getItem(SEQ_KEY) || '0');
+        if (Number.isFinite(stored) && stored > localSeq) localSeq = stored;
+      } catch (e) {
+        // Storage unavailable: keep the in-memory counter.
+      }
       localSeq += 1;
       try {
         localStorage.setItem(SEQ_KEY, String(localSeq));

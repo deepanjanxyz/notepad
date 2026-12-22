@@ -174,7 +174,7 @@ jobs:
         run: |
           # Fail closed: only an HTTP 404 means the tag is free.
           if out=$(gh api "repos/${REPO}/git/ref/tags/v${VERSION}" 2>&1); then
-            echo "🔴 Release failed: Tag v${VERSION} already exists on remote!"
+            echo "🔴 Release failed: duplicate tag — v${VERSION} already exists on remote, so this release was already published."
             exit 1
           fi
           if ! grep -q 'HTTP 404' <<< "$out"; then

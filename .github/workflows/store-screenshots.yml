@@ -6,9 +6,6 @@ on:
 permissions:
   contents: read
 
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-
 jobs:
   screenshots:
     name: Generate screenshots
@@ -49,11 +46,6 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
-
-      - name: Install Rust and wasm-pack
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon

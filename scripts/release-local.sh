@@ -9,7 +9,7 @@
 set -euo pipefail
 
 DRY_RUN=""
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN="yes"
+if [ "${1:-}" = "--dry-run" ]; then DRY_RUN="yes"; fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
@@ -28,23 +28,14 @@ KEYSTORE="app/keystore.jks"
 
 echo "Version: $VERSION_NAME ($VERSION_CODE)   tag: $TAG"
 
-# 1. The WebAssembly workspace is generated, so build it before Gradle reads the assets.
-if [[ -d webui/rust ]]; then
-  if command -v wasm-pack >/dev/null 2>&1; then
-    echo "Building the WebAssembly workspace..."
-    ( cd webui/rust && wasm-pack build --release --target web \
-        --out-dir ../src/main/assets/webui/pkg >/dev/null )
-  else
-    echo "wasm-pack not found: the browser UI will ship without its module."
-  fi
-fi
-
-# 2. Build.
+# 1. Build.
 echo "Building the release APKs..."
 ./gradlew --console=plain :app:assembleRelease
 
-# 3. Sign every APK Gradle produced, then rename it to the release pattern.
-BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/* 2>/dev/null | sort -V | tail -1)
+# 2. Sign every APK Gradle produced, then rename it to the release pattern.
+BUILD_TOOLS=$(printf '%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/ | sort -V | tail -1)
+BUILD_TOOLS=${BUILD_TOOLS%/}
+[[ -d "$BUILD_TOOLS" ]] || { echo "Android build-tools not found"; exit 1; }
 APKSIGNER="$BUILD_TOOLS/apksigner"
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/*.apk
@@ -63,8 +54,12 @@ for APK in "$APK_DIR"/*.apk; do
       --out "$TARGET" "$APK"
     SIGNED=$((SIGNED + 1))
   else
+    if [[ -z "$DRY_RUN" ]]; then
+      echo "Signing inputs are missing; refusing to publish unsigned APKs." >&2
+      exit 1
+    fi
     cp "$APK" "$TARGET"
-    echo "Unsigned: $TARGET"
+    echo "Unsigned (dry run only): $TARGET"
   fi
 done
 
@@ -74,11 +69,15 @@ if [[ "$SIGNED" -gt 0 && -x "$APKSIGNER" ]]; then
     | grep -E "SHA-256 digest" | head -1
 fi
 
-# 4. Release notes: what changed since the previous tag.
+# 3. Release notes: what changed since the previous tag.
 PREVIOUS_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-RANGE=${PREVIOUS_TAG:+${PREVIOUS_TAG}..HEAD}
-COMMITS=$(git log ${RANGE:-} --no-merges --pretty='- %s' | head -40)
-STATS=$(git diff --shortstat ${RANGE:-HEAD~10..HEAD} 2>/dev/null || echo "")
+if [ -n "$PREVIOUS_TAG" ]; then
+  COMMITS=$(git log "${PREVIOUS_TAG}..HEAD" --no-merges --pretty='- %s' | head -40)
+  STATS=$(git diff --shortstat "${PREVIOUS_TAG}..HEAD" 2>/dev/null || echo "")
+else
+  COMMITS=$(git log --no-merges --pretty='- %s' | head -40)
+  STATS=$(git diff --shortstat HEAD~10..HEAD 2>/dev/null || echo "")
+fi
 
 NOTES_FILE=$(mktemp)
 {
@@ -115,7 +114,7 @@ if [[ -n "$DRY_RUN" ]]; then
   exit 0
 fi
 
-# 5. Tag and publish.
+# 4. Tag and publish.
 if git rev-parse "$TAG" >/dev/null 2>&1; then
   echo "Tag $TAG already exists; publishing the release for it."
 else

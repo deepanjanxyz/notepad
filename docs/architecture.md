@@ -5,7 +5,7 @@
 :core:ipc             AIDL contract with the companion app
 :data                 Room, DataStore
 :domain               models, use cases (plain Kotlin)
-:webui                browser workspace assets + the Rust engine
+:webui                browser workspace assets (plain HTML, CSS, JavaScript)
 ```
 
 Dependencies only point one way: `:app` → `:core:*` / `:data` / `:webui` → `:domain`.

@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.RemoteException
+import android.util.Log
 import com.deepanjanxyz.notepad.core.ipc.ICoreBridge
 import com.deepanjanxyz.notepad.core.ipc.ICoreCallback
 import java.util.UUID
@@ -55,6 +56,10 @@ data class InstallProgress(
  * the package installer is asked for over this signature-protected bound service. The service
  * refuses callers signed with a different certificate, and nothing here can widen that.
  */
+private const val TAG = "EliteMemoApiBridge"
+private const val MSG_NOT_CONNECTED = "Not connected."
+private const val MSG_NO_SESSION = "No session."
+
 class EliteMemoApiBridge(context: Context) {
     private val appContext = context.applicationContext
     private val pending = ConcurrentHashMap<String, CompletableDeferred<BridgeResult>>()
@@ -94,7 +99,7 @@ class EliteMemoApiBridge(context: Context) {
             payloadJson: String?
         ) {
             if (capability == WRITE_CAPABILITY) {
-                applyWrite(requestId, payloadJson)
+                if (requestId != null) applyWrite(requestId, payloadJson)
                 return
             }
             if (capability == INSTALL_STATE_CAPABILITY) {
@@ -182,9 +187,9 @@ class EliteMemoApiBridge(context: Context) {
         headers: Map<String, String> = emptyMap()
     ): BridgeResult = withContext(Dispatchers.IO) {
         val bridge = service
-            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, MSG_NOT_CONNECTED)
         val session = sessionId
-            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, MSG_NO_SESSION)
         val requestId = UUID.randomUUID().toString()
         val deferred = CompletableDeferred<BridgeResult>()
         pending[requestId] = deferred
@@ -213,9 +218,9 @@ class EliteMemoApiBridge(context: Context) {
         onProgress: (InstallProgress) -> Unit = {}
     ): BridgeResult = withContext(Dispatchers.IO) {
         val bridge = service
-            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, MSG_NOT_CONNECTED)
         val session = sessionId
-            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+            ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, MSG_NO_SESSION)
         val requestId = UUID.randomUUID().toString()
         val deferred = CompletableDeferred<BridgeResult>()
         pending[requestId] = deferred
@@ -270,9 +275,9 @@ class EliteMemoApiBridge(context: Context) {
     suspend fun invoke(capability: String, payloadJson: String): BridgeResult =
         withContext(Dispatchers.IO) {
             val bridge = service
-                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "Not connected.")
+                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, MSG_NOT_CONNECTED)
             val session = sessionId
-                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, "No session.")
+                ?: return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, MSG_NO_SESSION)
             val requestId = UUID.randomUUID().toString()
             val deferred = CompletableDeferred<BridgeResult>()
             pending[requestId] = deferred
@@ -294,7 +299,7 @@ class EliteMemoApiBridge(context: Context) {
             try {
                 bridge.disconnect(session)
             } catch (exception: RemoteException) {
-                // The companion already dropped the session.
+                Log.d(TAG, "The companion already dropped the session.", exception)
             }
         }
         sessionId = null
@@ -303,15 +308,14 @@ class EliteMemoApiBridge(context: Context) {
             try {
                 appContext.unbindService(connection)
             } catch (exception: IllegalArgumentException) {
-                // Already unbound.
+                Log.d(TAG, "The service was already unbound.", exception)
             }
             bound = false
         }
     }
 
     /** Runs a write from the browser against the real database, then answers the companion. */
-    private fun applyWrite(requestId: String?, payloadJson: String?) {
-        if (requestId == null) return
+    private fun applyWrite(requestId: String, payloadJson: String?) {
         scope.launch {
             val reply = try {
                 applyWriteNow(JSONObject(payloadJson.orEmpty()))
@@ -351,7 +355,8 @@ class EliteMemoApiBridge(context: Context) {
                     content = payload.optString("content"),
                     colorIndex = payload.optInt("colorIndex", 0),
                     tags = tags,
-                    isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null
+                    isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
+                    clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
                 )
                 JSONObject().put("id", saved.id.toString())
             }
@@ -371,6 +376,12 @@ class EliteMemoApiBridge(context: Context) {
             "archive" -> {
                 if (id == 0L) return JSONObject().put("error", "No note given.")
                 useCases.archiveNote.moveToArchive(id)
+                JSONObject().put("id", id.toString())
+            }
+
+            "unarchive" -> {
+                if (id == 0L) return JSONObject().put("error", "No note given.")
+                useCases.archiveNote.restoreFromArchive(id)
                 JSONObject().put("id", id.toString())
             }
 

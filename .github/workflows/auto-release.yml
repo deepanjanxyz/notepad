@@ -15,9 +15,6 @@ defaults:
   run:
     shell: bash --noprofile --norc -euo pipefail {0}
 
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-
 jobs:
   guard:
     name: Guard - application source check
@@ -328,17 +325,6 @@ jobs:
             echo ""
             echo "[Full diff](https://github.com/${REPO}/compare/$BASE...$TARGET)"
           } > /tmp/release-notes.md
-
-      - name: Install Rust and wasm-pack
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh
-
-      - name: Build the WebAssembly workspace
-        run: |
-          set -euo pipefail
-          bash scripts/wasm-toolchain.sh build webui/rust ../src/main/assets/webui/pkg
-          ls -la ../src/main/assets/webui/pkg
 
       - name: Build signed release APK
         env:

@@ -46,6 +46,31 @@ interface NoteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(entity: NoteEntity): Long
 
+    /** Inserts unless a row with the same client id exists; returns -1 when ignored. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNoteIgnoringConflicts(entity: NoteEntity): Long
+
+    @Query("SELECT ID FROM notes_table WHERE CLIENT_ID = :clientId LIMIT 1")
+    suspend fun getNoteIdByClientId(clientId: String): Long?
+
+    /** Applies a retried create in one statement; trash, archive and history columns stay. */
+    @Query(
+        "UPDATE notes_table SET TITLE = :title, CONTENT = :content, COLOR_INDEX = :colorIndex, " +
+            "TAGS = :tags, PINNED = CASE WHEN IN_ARCHIVE = 1 THEN 0 ELSE :isPinned END, " +
+            "REMINDER_TIME = COALESCE(:reminderTime, REMINDER_TIME), UPDATED_AT = :updatedAt " +
+            "WHERE ID = :id"
+    )
+    suspend fun updateFromRetriedCreate(
+        id: Long,
+        title: String,
+        content: String,
+        colorIndex: Int,
+        tags: String,
+        isPinned: Boolean,
+        reminderTime: Long?,
+        updatedAt: Long
+    ): Int
+
     @Update
     suspend fun updateNote(entity: NoteEntity): Int
 

@@ -14,6 +14,8 @@ const unpersistedSaves = new Map();
 let currentClientKey = null;
 let noteEditable = true;
 const inFlightCreates = new Map();
+// Newest snapshot of each note object; older ones still waiting are skipped.
+const latestSnapshots = new WeakMap();
 const latestSavedSeq = new Map();
 
 function normalizeTags(raw) {
@@ -130,11 +132,11 @@ function upsertCachedNote(savedId, snapshot, seq) {
   render();
 }
 
-function applySavedNote(reply, payload, noteKey, seq) {
+function applySavedNote(reply, payload, noteKey, seq, tab) {
   const savedId = reply && reply.id ? String(reply.id) : (payload.id && payload.id !== '0' ? String(payload.id) : null);
   if (!savedId) return null;
   if (window.retireQueuedEdits) {
-    window.retireQueuedEdits(noteKey, seq, savedId);
+    window.retireQueuedEdits(noteKey, seq, savedId, tab);
   }
   upsertCachedNote(savedId, payload, seq);
   if (current && currentClientKey && noteKey && String(currentClientKey) === String(noteKey)) {
@@ -166,6 +168,15 @@ async function loadNotes() {
   }
 }
 
+// Random id for a note that has no server id yet; a retried create reuses it.
+function newClientId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const SAVE_TIMEOUT_MS = 10000;
+
 function buildSaveSnapshot() {
   const hasId = current.id !== null && current.id !== undefined && String(current.id) !== '' && String(current.id) !== '0';
   const id = hasId ? String(current.id) : '0';
@@ -178,34 +189,49 @@ function buildSaveSnapshot() {
     tags: normalizeTags(current.tags),
     pinned: Boolean(current.pinned)
   };
+  if (!hasId) payload.clientId = current.clientId || (current.clientId = newClientId());
   return {
     session: editorSession,
     originNote: current,
     noteKey: hasId ? id : currentClientKey,
-    seq: window.nextSaveSeq ? window.nextSaveSeq() : ++saveSeq,
+    seq: 0, // allocated under the queue lock in save()
     payload
   };
 }
 
 async function postSave(snapshot) {
-  const response = await fetch('api/note', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(snapshot.payload)
-  });
-  const reply = await response.json().catch(() => ({}));
-  if (!response.ok || reply.error) {
-    const err = new Error(reply.error || ('HTTP ' + response.status));
-    err.status = response.status;
-    throw err;
+  // Bounded so a stalled server cannot hold the queue lock forever; a timed-out
+  // save has no status and is queued, and a queued create carries its clientId.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
+  try {
+    const response = await fetch('api/note', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(snapshot.payload),
+      signal: controller.signal
+    });
+    // A body that fails on a 2xx (timeout included) is a failed save, not {}.
+    const reply = await response.json().catch((error) => {
+      if (response.ok) throw error;
+      return {};
+    });
+    if (!response.ok || reply.error) {
+      const err = new Error(reply.error || ('HTTP ' + response.status));
+      err.status = response.status;
+      throw err;
+    }
+    return reply;
+  } finally {
+    clearTimeout(timer);
   }
-  return reply;
 }
 
 function save() {
   if (!current || !noteEditable) return;
   const snapshot = buildSaveSnapshot();
+  latestSnapshots.set(snapshot.originNote, snapshot);
   isDirty = false;
   pendingSaves += 1;
   if (el('saved')) el('saved').textContent = 'Saving…';
@@ -221,49 +247,71 @@ function save() {
       }
     }
 
-    try {
-      const reply = await postSave(snapshot);
-      const savedId = applySavedNote(reply, snapshot.payload, snapshot.noteKey, snapshot.seq);
-      // This revision is persisted; so is every older one for the same note,
-      // because a save always writes the whole note from the editor.
-      unpersistedSaves.delete(snapshot.seq);
-      for (const [seq, key] of unpersistedSaves) {
-        if (key === snapshot.noteKey && seq <= snapshot.seq) unpersistedSaves.delete(seq);
-      }
-      if (savedId) {
-        snapshot.originNote.id = savedId;
-        snapshot.originNote.title = snapshot.payload.title;
-        snapshot.originNote.content = snapshot.payload.content;
-        snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
-        snapshot.originNote.tags = snapshot.payload.tags.join(',');
-        snapshot.originNote.pinned = snapshot.payload.pinned;
-      }
-      if (snapshot.session === editorSession) {
-        if (savedId && current) {
-          current.id = savedId;
-          currentClientKey = savedId;
-          updateEditorControls();
+    // One lock covers sequence allocation, the POST and the retirement or queueing,
+    // so a queue replay or another tab cannot slip in between them.
+    const withLock = window.withQueueLock || ((work) => work());
+    return withLock(async () => {
+      snapshot.seq = window.nextSaveSeq ? window.nextSaveSeq() : ++saveSeq;
+      try {
+        // A newer snapshot carries the whole note, so sending this one only adds delay.
+        if (latestSnapshots.get(snapshot.originNote) !== snapshot) {
+          return snapshot.payload.id !== '0' ? snapshot.payload.id : null;
         }
-        if (el('saved') && !isDirty) el('saved').textContent = 'Saved';
-      }
-      return savedId;
-    } catch (error) {
-      const offline = !error.status;
-      const queued = window.queueEdit
-        ? Boolean(window.queueEdit(snapshot.payload, {noteKey: snapshot.noteKey, seq: snapshot.seq}))
-        : false;
-      if (!queued) unpersistedSaves.set(snapshot.seq, snapshot.noteKey);
-      if (snapshot.session === editorSession && el('saved')) {
-        if (!queued) {
-          el('saved').textContent = 'Not saved (storage unavailable)';
-        } else {
-          el('saved').textContent = offline ? 'Saved on this device' : 'Not saved';
+        // Queued creates go first, or a later replay would overwrite this newer edit.
+        if (snapshot.payload.id !== '0' && window.replayQueuedCreatesLocked) {
+          await window.replayQueuedCreatesLocked();
         }
+        const reply = await postSave(snapshot);
+        const savedId = applySavedNote(reply, snapshot.payload, snapshot.noteKey, snapshot.seq, window.revisionTab);
+        // This revision is persisted; so is every older one for the same note,
+        // because a save always writes the whole note from the editor.
+        const identity = String(savedId || snapshot.noteKey || '');
+        if (savedId && snapshot.noteKey && String(snapshot.noteKey) !== identity) {
+          for (const [seq, key] of unpersistedSaves) {
+            if (String(key) === String(snapshot.noteKey)) unpersistedSaves.set(seq, identity);
+          }
+        }
+        unpersistedSaves.delete(snapshot.seq);
+        for (const [seq, key] of unpersistedSaves) {
+          if (String(key) === identity && seq <= snapshot.seq) unpersistedSaves.delete(seq);
+        }
+        if (savedId) {
+          snapshot.originNote.id = savedId;
+          snapshot.originNote.title = snapshot.payload.title;
+          snapshot.originNote.content = snapshot.payload.content;
+          snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
+          snapshot.originNote.tags = snapshot.payload.tags.join(',');
+          snapshot.originNote.pinned = snapshot.payload.pinned;
+        }
+        if (snapshot.session === editorSession) {
+          if (savedId && current) {
+            current.id = savedId;
+            currentClientKey = savedId;
+            updateEditorControls();
+          }
+          if (el('saved') && !isDirty) el('saved').textContent = 'Saved';
+        }
+        return savedId;
+      } catch (error) {
+        const offline = !error.status;
+        const persistedId = snapshot.payload.id && snapshot.payload.id !== '0' ? String(snapshot.payload.id) : null;
+        const queueKey = persistedId || snapshot.noteKey;
+        const queued = window.queueEditLocked
+          ? Boolean(window.queueEditLocked(snapshot.payload, {noteKey: queueKey, seq: snapshot.seq}))
+          : false;
+        if (!queued) unpersistedSaves.set(snapshot.seq, queueKey);
+        if (snapshot.session === editorSession && el('saved')) {
+          if (!queued) {
+            el('saved').textContent = 'Not saved (storage unavailable)';
+          } else {
+            el('saved').textContent = offline ? 'Saved on this device' : 'Not saved';
+          }
+        }
+        return null;
+      } finally {
+        pendingSaves = Math.max(0, pendingSaves - 1);
       }
-      return null;
-    } finally {
-      pendingSaves = Math.max(0, pendingSaves - 1);
-    }
+    });
   })();
 
   if (snapshot.payload.id === '0') {

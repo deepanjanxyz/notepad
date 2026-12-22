@@ -9,7 +9,7 @@
 set -euo pipefail
 
 DRY_RUN=""
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN="yes"
+if [ "${1:-}" = "--dry-run" ]; then DRY_RUN="yes"; fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
@@ -33,7 +33,9 @@ echo "Building the release APKs..."
 ./gradlew --console=plain :app:assembleRelease
 
 # 2. Sign every APK Gradle produced, then rename it to the release pattern.
-BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/* 2>/dev/null | sort -V | tail -1)
+BUILD_TOOLS=$(printf '%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/ | sort -V | tail -1)
+BUILD_TOOLS=${BUILD_TOOLS%/}
+[[ -d "$BUILD_TOOLS" ]] || { echo "Android build-tools not found"; exit 1; }
 APKSIGNER="$BUILD_TOOLS/apksigner"
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/*.apk
@@ -52,8 +54,12 @@ for APK in "$APK_DIR"/*.apk; do
       --out "$TARGET" "$APK"
     SIGNED=$((SIGNED + 1))
   else
+    if [[ -z "$DRY_RUN" ]]; then
+      echo "Signing inputs are missing; refusing to publish unsigned APKs." >&2
+      exit 1
+    fi
     cp "$APK" "$TARGET"
-    echo "Unsigned: $TARGET"
+    echo "Unsigned (dry run only): $TARGET"
   fi
 done
 
@@ -65,9 +71,13 @@ fi
 
 # 3. Release notes: what changed since the previous tag.
 PREVIOUS_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-RANGE=${PREVIOUS_TAG:+${PREVIOUS_TAG}..HEAD}
-COMMITS=$(git log ${RANGE:-} --no-merges --pretty='- %s' | head -40)
-STATS=$(git diff --shortstat ${RANGE:-HEAD~10..HEAD} 2>/dev/null || echo "")
+if [ -n "$PREVIOUS_TAG" ]; then
+  COMMITS=$(git log "${PREVIOUS_TAG}..HEAD" --no-merges --pretty='- %s' | head -40)
+  STATS=$(git diff --shortstat "${PREVIOUS_TAG}..HEAD" 2>/dev/null || echo "")
+else
+  COMMITS=$(git log --no-merges --pretty='- %s' | head -40)
+  STATS=$(git diff --shortstat HEAD~10..HEAD 2>/dev/null || echo "")
+fi
 
 NOTES_FILE=$(mktemp)
 {

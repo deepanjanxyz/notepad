@@ -48,7 +48,10 @@ class NoteRepositoryImpl(
         val id = if (note.id <= 0L) {
             noteDao.insertNote(entity)
         } else {
-            noteDao.updateNote(entity)
+            // An edit must keep the client id the note was created under, or a
+            // retried create could no longer find it and would duplicate it.
+            val stored = noteDao.getNoteById(note.id)
+            noteDao.updateNote(entity.copy(clientId = stored?.clientId))
             note.id
         }
         // A note can arrive carrying tags that are not in the label table yet - a
@@ -58,6 +61,38 @@ class NoteRepositoryImpl(
         // tags manageable.
         registerTags(note.tags)
         id
+    }
+
+    override suspend fun findNoteIdByClientId(clientId: String): Long? = withContext(ioDispatcher) {
+        noteDao.getNoteIdByClientId(clientId)
+    }
+
+    override suspend fun insertWithClientId(note: Note, clientId: String): Long = withContext(ioDispatcher) {
+        val rowId = noteDao.insertNoteIgnoringConflicts(
+            NoteEntity.fromDomain(note).copy(id = 0L, clientId = clientId)
+        )
+        if (rowId != -1L) {
+            registerTags(note.tags)
+            return@withContext rowId
+        }
+        // The same client id was stored first (a retry raced the original), so
+        // apply this request to that row without reading and rewriting its state.
+        val existingId = noteDao.getNoteIdByClientId(clientId)
+            ?: throw IllegalStateException("The note could not be stored.")
+        val entity = NoteEntity.fromDomain(note)
+        val updated = noteDao.updateFromRetriedCreate(
+            id = existingId,
+            title = entity.title,
+            content = entity.content,
+            colorIndex = entity.colorIndex,
+            tags = entity.tags,
+            isPinned = entity.isPinned,
+            reminderTime = entity.reminderTime,
+            updatedAt = entity.updatedAt
+        )
+        check(updated > 0) { "The note could not be stored." }
+        registerTags(note.tags)
+        existingId
     }
 
     /** Adds any of [tags] that the label table does not already hold. */

@@ -28,16 +28,25 @@ class SaveNoteUseCase(private val repository: NoteRepository) {
         tags: List<String>,
         isPinned: Boolean? = null,
         inArchive: Boolean? = null,
-        reminderTime: Long? = null
+        reminderTime: Long? = null,
+        clientId: String? = null
     ): SavedNote {
-        val existing = if (id != 0L) repository.getNoteById(id) else null
+        // A create retried under the same client id resolves to the note it
+        // already made, so the retry updates that note instead of duplicating it.
+        val clientKey = clientId?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedId = if (id == 0L && clientKey != null) {
+            repository.findNoteIdByClientId(clientKey) ?: 0L
+        } else {
+            id
+        }
+        val existing = if (resolvedId != 0L) repository.getNoteById(resolvedId) else null
         val finalReminderTime = reminderTime ?: existing?.reminderTime
         // A new note is created and modified now; an edit only moves updatedAt,
         // so the creation time survives. A row written before the timestamps
         // existed has 0 here, which is treated as "unknown" and set now.
         val now = System.currentTimeMillis()
         val noteToSave = Note(
-            id = id,
+            id = resolvedId,
             title = title,
             content = content,
             colorIndex = colorIndex,
@@ -48,9 +57,14 @@ class SaveNoteUseCase(private val repository: NoteRepository) {
             inArchive = inArchive ?: existing?.inArchive ?: false,
             reminderTime = finalReminderTime,
             createdAt = existing?.createdAt?.takeIf { it > 0L } ?: now,
-            updatedAt = now
+            updatedAt = now,
+            trashedAt = existing?.trashedAt ?: 0L
         )
-        val savedId = repository.insertOrUpdate(noteToSave)
+        val savedId = if (resolvedId == 0L && clientKey != null) {
+            repository.insertWithClientId(noteToSave, clientKey)
+        } else {
+            repository.insertOrUpdate(noteToSave)
+        }
         return SavedNote(id = savedId, reminderTime = finalReminderTime)
     }
 

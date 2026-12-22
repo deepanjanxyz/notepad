@@ -291,6 +291,14 @@
     const SEQ_KEY = 'elite-memo-seq';
     let flushing = false;
     let retryTimer = null;
+    const TAB_ID = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    window.revisionTab = TAB_ID;
+    // Total order over revisions: sequence first, then the tab that allocated it.
+    const isNotNewer = (item, seq, tab) => {
+      const itemSeq = item.seq || 0;
+      if (itemSeq !== seq) return itemSeq < seq;
+      return String(item.tab || '') <= String(tab || '');
+    };
 
     const read = () => {
       try {
@@ -360,7 +368,7 @@
       }
     }
 
-    window.queueEdit = (edit, meta) => {
+    function queueEditLocked(edit, meta) {
       const items = read();
       const noteKey = meta && meta.noteKey ? String(meta.noteKey) : (edit && edit.id ? String(edit.id) : null);
       const seq = meta && typeof meta.seq === 'number' ? meta.seq : nextSaveSeq();
@@ -369,19 +377,26 @@
         try { localStorage.setItem(SEQ_KEY, String(localSeq)); } catch (e) {}
       }
       const queueId = Date.now().toString(36) + '-' + nextSaveSeq().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-      const entry = {queueId, noteKey, seq, payload: edit};
+      const entry = {queueId, noteKey, seq, tab: TAB_ID, payload: edit};
 
       // Coalesce superseded snapshots for the same note so stale edits cannot replay.
       const filtered = noteKey
-        ? items.filter((item) => item.noteKey !== noteKey || (item.seq || 0) > seq)
+        ? items.filter((item) => item.noteKey !== noteKey || !isNotNewer(item, seq, TAB_ID))
         : items;
       filtered.push(entry);
       if (!write(filtered)) return false;
       scheduleRetry();
       return true;
+    }
+
+    // Callers must already hold the queue lock (withQueueLock).
+    window.queueEditLocked = queueEditLocked;
+    // For a save that already holds the lock.
+    window.replayQueuedCreatesLocked = async () => {
+      if (read().some((item) => item.payload && item.payload.id === '0')) await flushLocked();
     };
 
-    window.retireQueuedEdits = (noteKey, maxSeq, serverId) => {
+    window.retireQueuedEdits = (noteKey, maxSeq, serverId, maxTab) => {
       if (!noteKey) return;
       const keyStr = String(noteKey);
       const items = read();
@@ -389,7 +404,7 @@
       const next = [];
       for (const item of items) {
         if (item.noteKey === keyStr) {
-          if ((item.seq || 0) <= maxSeq) {
+          if (isNotNewer(item, maxSeq, maxTab)) {
             changed = true;
             continue;
           }
@@ -411,81 +426,101 @@
 
     window.queueSize = () => read().length;
 
+    async function withQueueLock(task) {
+      if (navigator.locks && typeof navigator.locks.request === 'function') {
+        return navigator.locks.request('elite-memo-queue', task);
+      }
+      return task();
+    }
+
     async function flush() {
       if (flushing) return 0;
-      const snapshot = read();
-      if (!snapshot.length) {
-        clearRetry();
-        return 0;
-      }
       flushing = true;
-      const processedIds = new Set();
-      const reassignedIds = new Map();
-      let sentCount = 0;
-
       try {
-        for (const queued of snapshot) {
-          // A save can retire or update an entry while a previous POST is pending.
-          const entry = queued.queueId
-            ? read().find((item) => item.queueId === queued.queueId)
-            : queued;
-          if (!entry) continue;
-          const rawPayload = entry.payload || entry;
-          const payload = {...rawPayload};
-          const mappedId = entry.noteKey ? reassignedIds.get(entry.noteKey) : null;
-          if (mappedId && (!payload.id || payload.id === '0')) {
-            payload.id = mappedId;
-          }
-          try {
-            const response = await fetch('api/note', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify(payload)
-            });
-            if (!response.ok) continue;
-            const reply = await response.json().catch(() => ({}));
-            if (reply.error) continue;
-            processedIds.add(entry.queueId);
-            sentCount += 1;
-            const serverId = reply && reply.id ? String(reply.id) : null;
-            if (serverId && entry.noteKey) {
-              reassignedIds.set(entry.noteKey, serverId);
-            }
-            if (window.applySavedNote) {
-              window.applySavedNote(reply, payload, entry.noteKey, entry.seq || 0);
-            }
-          } catch (error) {
-            break;
-          }
-        }
-
-        // Reconcile against the live queue so edits appended mid-flush are preserved.
-        const current = read();
-        const remaining = [];
-        for (const item of current) {
-          if (item.queueId && processedIds.has(item.queueId)) continue;
-          const mappedId = item.noteKey ? reassignedIds.get(item.noteKey) : null;
-          if (mappedId && item.payload && (!item.payload.id || item.payload.id === '0')) {
-            remaining.push({
-              ...item,
-              noteKey: mappedId,
-              payload: {...item.payload, id: mappedId}
-            });
-          } else {
-            remaining.push(item);
-          }
-        }
-        write(remaining);
-        if (remaining.length > 0) scheduleRetry();
-        else clearRetry();
-        return sentCount;
+        return await withQueueLock(flushLocked);
       } finally {
         flushing = false;
       }
     }
 
+    async function flushLocked() {
+      const snapshot = read();
+      if (!snapshot.length) {
+        clearRetry();
+        return 0;
+      }
+      const processedIds = new Set();
+      const reassignedIds = new Map();
+      let sentCount = 0;
+
+      for (const queued of snapshot) {
+        // A save can retire or update an entry while a previous POST is pending.
+        const entry = queued.queueId
+          ? read().find((item) => item.queueId === queued.queueId)
+          : queued;
+        if (!entry) continue;
+        const rawPayload = entry.payload || entry;
+        const payload = {...rawPayload};
+        const mappedId = entry.noteKey ? reassignedIds.get(entry.noteKey) : null;
+        if (mappedId && (!payload.id || payload.id === '0')) {
+          payload.id = mappedId;
+        }
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 10000);
+          let reply;
+          try {
+            const response = await fetch('api/note', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(payload),
+              signal: controller.signal
+            });
+            if (!response.ok) continue;
+            reply = await response.json();
+          } finally {
+            clearTimeout(timer);
+          }
+          if (reply.error) continue;
+          processedIds.add(entry.queueId);
+          sentCount += 1;
+          const serverId = reply && reply.id ? String(reply.id) : null;
+          if (serverId && entry.noteKey) {
+            reassignedIds.set(entry.noteKey, serverId);
+          }
+          if (window.applySavedNote) {
+            window.applySavedNote(reply, payload, entry.noteKey, entry.seq || 0, entry.tab || '');
+          }
+        } catch (error) {
+          break;
+        }
+      }
+
+      // Reconcile against the live queue so edits appended mid-flush are preserved.
+      const current = read();
+      const remaining = [];
+      for (const item of current) {
+        if (item.queueId && processedIds.has(item.queueId)) continue;
+        const mappedId = item.noteKey ? reassignedIds.get(item.noteKey) : null;
+        if (mappedId && item.payload && (!item.payload.id || item.payload.id === '0')) {
+          remaining.push({
+            ...item,
+            noteKey: mappedId,
+            payload: {...item.payload, id: mappedId}
+          });
+        } else {
+          remaining.push(item);
+        }
+      }
+      write(remaining);
+      if (remaining.length > 0) scheduleRetry();
+      else clearRetry();
+      return sentCount;
+    }
+
     window.flushQueue = flush;
+    window.withQueueLock = withQueueLock;
     window.addEventListener('online', () => { flush(); });
     if (read().length > 0) scheduleRetry();
   }

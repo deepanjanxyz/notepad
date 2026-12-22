@@ -33,6 +33,18 @@ bad() {
   failures+=("$*")
 }
 
+# logcat prints "FATAL EXCEPTION" for every process, so the "Process: <package>"
+# line that follows it is what decides whose crash this is.
+crashes_for() {
+  local file="$1" pkg="$2"
+  [ -f "$file" ] || { printf '0'; return; }
+  awk -v pkg="$pkg" '
+    /FATAL EXCEPTION/ { pending = 1; next }
+    pending && /Process: / { if (index($0, "Process: " pkg) > 0) count++; pending = 0 }
+    END { print count + 0 }
+  ' "$file"
+}
+
 # The application id is the package the emulator knows the app by. Read it from
 # the module that builds the APK, with the namespace as the fallback.
 read_app_package() {
@@ -51,7 +63,13 @@ if [ -z "$APP_PKG" ]; then
   bad "could not read applicationId/namespace from app/build.gradle.kts"
 fi
 
-APP_APK=$(find "$APP_APK_DIR" -maxdepth 2 -name '*.apk' -printf '%p\n' 2>/dev/null | sort | head -n1)
+APP_APK=""
+# The app ships ABI splits and the emulators are x86_64, so prefer a build that can
+# install there instead of whichever filename sorts first.
+for pattern in '*universal*.apk' '*x86_64*.apk' '*x86*.apk' '*.apk'; do
+  APP_APK=$(find "$APP_APK_DIR" -maxdepth 2 -name "$pattern" -printf '%p\n' 2>/dev/null | sort | head -n1)
+  [ -n "$APP_APK" ] && break
+done
 if [ -z "$APP_APK" ]; then
   bad "no application APK was found under $APP_APK_DIR"
 fi
@@ -115,7 +133,11 @@ for pkg in "${companion_packages[@]:-}"; do
     warn "companion $pkg has no launcher activity that monkey could start"
   fi
   sleep 4
-  if adb logcat -d 2>/dev/null | grep -qE "FATAL EXCEPTION|Process: ${pkg//./\\.}.*has died"; then
+  # Save this companion's buffer before the next clear, so its crash evidence is
+  # kept for the uploaded artifacts.
+  adb logcat -d -v threadtime > "$OUT_DIR/logcat-${pkg}.txt" 2>/dev/null || true
+  if [ "$(crashes_for "$OUT_DIR/logcat-${pkg}.txt" "$pkg")" -gt 0 ] \
+    || grep -q "${pkg}.*has died" "$OUT_DIR/logcat-${pkg}.txt" 2>/dev/null; then
     companion_launch_failures=$((companion_launch_failures + 1))
     bad "companion $pkg crashed on launch"
   fi
@@ -124,6 +146,7 @@ done
 
 if [ "$app_installed" = "yes" ]; then
   adb shell am force-stop "$APP_PKG" >/dev/null 2>&1 || true
+  adb logcat -d -v threadtime > "$OUT_DIR/logcat-before-app.txt" 2>/dev/null || true
   adb logcat -c || true
   adb shell monkey -p "$APP_PKG" -c android.intent.category.LAUNCHER 1 > "$OUT_DIR/launch-app.log" 2>&1 || true
   for _ in $(seq 1 15); do
@@ -157,13 +180,13 @@ else
 fi
 
 adb logcat -d -v threadtime > "$OUT_DIR/logcat.txt" 2>/dev/null || true
-crash_count=$(grep -c 'FATAL EXCEPTION' "$OUT_DIR/logcat.txt" 2>/dev/null || true)
+crash_count=$(crashes_for "$OUT_DIR/logcat.txt" "$APP_PKG")
 crash_count=${crash_count:-0}
 anr_count=$(grep -cE "ANR in ${APP_PKG//./\\.}" "$OUT_DIR/logcat.txt" 2>/dev/null || true)
 anr_count=${anr_count:-0}
 
 if [ "$crash_count" -gt 0 ]; then
-  bad "$crash_count fatal exception(s) in logcat: $(grep -m1 -A2 'FATAL EXCEPTION' "$OUT_DIR/logcat.txt" | tr '\n' ' ' | cut -c1-300)"
+  bad "$crash_count fatal exception(s) for $APP_PKG in logcat (see logcat.txt)"
 fi
 if [ "$anr_count" -gt 0 ]; then
   bad "$anr_count ANR(s) for $APP_PKG in logcat"

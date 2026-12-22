@@ -24,7 +24,9 @@ if [ -z "${COMPANION_REPOS//[[:space:]]/}" ]; then
   exit 0
 fi
 
-export GH_TOKEN="$COMPANION_TOKEN"
+if [ -n "$COMPANION_TOKEN" ]; then
+  export GH_TOKEN="$COMPANION_TOKEN"
+fi
 
 pick_tag() {
   local repo="$1" channel="$2"

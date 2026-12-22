@@ -509,7 +509,7 @@ jobs:
           body: ${{ steps.body.outputs.body }}
 
       - name: Add thumbs up reaction on full success
-        if: github.event.pull_request.head.repo.fork == false && needs.build.result == 'success' && needs.unit-tests.result == 'success' && needs.lint.result == 'success' && needs.detekt.result == 'success' && needs.secrets-scan.result == 'success' && needs.simulation.result == 'success'
+        if: github.event.pull_request.head.repo.fork == false && needs.build.result == 'success' && needs.unit-tests.result == 'success' && needs.lint.result == 'success' && needs.detekt.result == 'success' && needs.secrets-scan.result == 'success' && (needs.simulation.result == 'success' || needs.simulation.result == 'skipped')
         uses: actions/github-script@v9.0.0
         with:
           script: |

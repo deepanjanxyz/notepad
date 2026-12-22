@@ -49,7 +49,13 @@ for (const pagePath of pages) {
     const badResponses = [];
 
     page.on('console', (message) => {
-      if (message.type() === 'error') consoleErrors.push(message.text());
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // A browser reports a 404 for a runtime endpoint as "Failed to load resource"
+      // too, so the request's own URL decides whether this is a broken asset.
+      const location = message.location()?.url || '';
+      if (/Failed to load resource/i.test(text) && location && !isAsset(location)) return;
+      consoleErrors.push(text);
     });
     page.on('pageerror', (error) => pageErrors.push(String(error && error.message ? error.message : error)));
     page.on('requestfailed', (request) => {

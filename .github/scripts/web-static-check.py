@@ -10,6 +10,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 REFERENCE = re.compile(r"""(?:src|href)\s*=\s*["']([^"'#?]+)""", re.IGNORECASE)
 CSS_URL = re.compile(r"""url\(\s*["']?([^"')]+)["']?\s*\)""", re.IGNORECASE)
@@ -31,7 +32,10 @@ def resolve(root, source, reference):
     endpoint, and a message when a file the page needs is missing."""
     if reference.startswith(SKIP_PREFIX):
         return None
-    target = (source.parent / reference).resolve()
+    # A reference starting with "/" is served from the document root, not from the
+    # filesystem root, so it is resolved against the repository instead.
+    relative = reference.lstrip("/")
+    target = (root / relative if reference.startswith("/") else source.parent / relative).resolve()
     candidates = [target]
     if target.suffix == "":
         candidates += [target.with_suffix(".html"), target / "index.html"]
@@ -116,19 +120,22 @@ def main():
     problems.extend(python_problems)
 
     # JavaScript syntax: node --check parses a script; a file with import/export
-    # is a module, so it is checked through a .mjs copy.
+    # is a module, so it is checked through a .mjs copy. The copy goes to a scratch
+    # directory with a unique name: two modules called the same in different
+    # folders must not share a file, and no copy belongs in the artifacts.
     js_problems = []
-    for script in js_files:
-        text = script.read_text(encoding="utf-8", errors="replace")
-        is_module = re.search(r"^\s*(?:import|export)\s", text, re.MULTILINE) is not None
-        target = script
-        if is_module and script.suffix.lower() == ".js":
-            target = out_dir / (script.stem + ".mjs")
-            target.write_text(text, encoding="utf-8")
-        result = subprocess.run(["node", "--check", str(target)], capture_output=True, text=True)
-        if result.returncode != 0:
-            first = (result.stderr.strip().splitlines() or ["unknown error"])[0]
-            js_problems.append(f"{script.relative_to(root)} does not parse: {first}")
+    with tempfile.TemporaryDirectory() as scratch:
+        for index, script in enumerate(js_files):
+            text = script.read_text(encoding="utf-8", errors="replace")
+            is_module = re.search(r"^\s*(?:import|export)\s", text, re.MULTILINE) is not None
+            target = script
+            if is_module and script.suffix.lower() == ".js":
+                target = pathlib.Path(scratch) / f"module-{index}.mjs"
+                target.write_text(text, encoding="utf-8")
+            result = subprocess.run(["node", "--check", str(target)], capture_output=True, text=True)
+            if result.returncode != 0:
+                first = (result.stderr.strip().splitlines() or ["unknown error"])[0]
+                js_problems.append(f"{script.relative_to(root)} does not parse: {first}")
     problems.extend(js_problems)
 
     status = "ok" if not problems else "fail"

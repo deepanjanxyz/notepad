@@ -16,8 +16,9 @@
   <span class="brand">Elite Memo Pro</span>
   <span class="counter" id="counter"></span>
   <span class="connection" id="connection">Connecting…</span>
-  <button class="icon-button" id="newNoteButton" type="button" aria-label="New note">+</button>
-  <button class="icon-button" id="newDrawingButton" type="button" aria-label="New drawing">✎</button>
+  <a class="cert-link" href="cert.html" aria-label="Certificate and connection settings" title="Certificate and connection settings">Security</a>
+  <button class="icon-button" id="newNoteButton" type="button" aria-label="New note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="icon-button" id="newDrawingButton" type="button" aria-label="New drawing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10.8-10.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/><path d="m14.8 6.2 3 3"/></svg></button>
 </header>
 
 <main class="workspace" id="workspace">
@@ -30,6 +31,13 @@
     <button id="closeEditor" type="button">Close</button>
     <button id="pinNote" type="button">Pin</button>
     <button id="archiveNote" type="button">Archive</button>
+    <label class="colour-control">Card colour <select id="noteColour" aria-label="Card colour">
+      <option value="0">Default</option><option value="1">Rose</option><option value="2">Terracotta</option>
+      <option value="3">Amber</option><option value="4">Sage</option><option value="5">Teal</option>
+      <option value="6">Umber</option><option value="7">Blue</option><option value="8">Plum</option>
+      <option value="9">Indigo</option><option value="10">Berry</option><option value="11">Slate</option>
+    </select></label>
+    <button id="deleteNote" type="button" class="danger-button">Delete</button>
     <button id="saveNote" type="button">Save</button>
     <span id="saved" class="saved"></span>
   </div>

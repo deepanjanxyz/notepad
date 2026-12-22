@@ -317,82 +317,73 @@ class EliteMemoApiBridge(context: Context) {
     /** Runs a write from the browser against the real database, then answers the companion. */
     private fun applyWrite(requestId: String, payloadJson: String?) {
         scope.launch {
-            val reply = try {
-                applyWriteNow(JSONObject(payloadJson.orEmpty()))
-            } catch (exception: Exception) {
-                JSONObject().put("error", exception.message ?: "The write failed.")
-            }
+            // runCatching keeps a failing write from taking the coroutine down, without
+            // a catch clause broad enough to hide what actually went wrong.
+            val reply = runCatching { applyWriteNow(JSONObject(payloadJson.orEmpty())) }
+                .getOrElse { exception ->
+                    JSONObject().put("error", exception.message ?: "The write failed.")
+                }
             val bridge = service
             val session = sessionId
             if (bridge != null && session != null) {
-                try {
+                runCatching {
                     bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, reply.toString())
-                } catch (exception: RemoteException) {
+                }.onFailure { exception ->
                     // The session ended before the reply could be sent.
+                    Log.d(TAG, "The browser session closed before the write result was sent.", exception)
                 }
             }
             onNotesChanged?.invoke()
         }
     }
 
+    private fun useCases() = (appContext as NotepadApplication).container.noteUseCases
+
     private suspend fun applyWriteNow(payload: JSONObject): JSONObject {
-        val useCases = (appContext as NotepadApplication).container.noteUseCases
         val action = payload.optString("action")
         val id = payload.optString("id").toLongOrNull() ?: 0L
         return when (action) {
-            "save" -> {
-                val tags = mutableListOf<String>()
-                val array = payload.optJSONArray("tags")
-                if (array != null) {
-                    for (index in 0 until array.length()) {
-                        val tag = array.optString(index).trim()
-                        if (tag.isNotEmpty()) tags.add(tag)
-                    }
-                }
-                val saved = useCases.saveNote(
-                    id = id,
-                    title = payload.optString("title"),
-                    content = payload.optString("content"),
-                    colorIndex = payload.optInt("colorIndex", 0),
-                    tags = tags,
-                    isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
-                    clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
-                )
-                JSONObject().put("id", saved.id.toString())
+            "save" -> saveNote(id, payload)
+            "pin", "trash", "archive", "unarchive", "restore" -> if (id == 0L) {
+                JSONObject().put("error", "No note given.")
+            } else {
+                applyIdAction(action, id, payload)
             }
-
-            "pin" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.togglePin(id, payload.optBoolean("pinned"))
-                JSONObject().put("id", id.toString())
-            }
-
-            "trash" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.trashNote(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            "archive" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.archiveNote.moveToArchive(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            "unarchive" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.archiveNote.restoreFromArchive(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            "restore" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.restoreNote(id)
-                JSONObject().put("id", id.toString())
-            }
-
             else -> JSONObject().put("error", "Unknown action.")
         }
+    }
+
+    private suspend fun saveNote(id: Long, payload: JSONObject): JSONObject {
+        val tags = mutableListOf<String>()
+        val array = payload.optJSONArray("tags")
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val tag = array.optString(index).trim()
+                if (tag.isNotEmpty()) tags.add(tag)
+            }
+        }
+        val saved = useCases().saveNote(
+            id = id,
+            title = payload.optString("title"),
+            content = payload.optString("content"),
+            colorIndex = payload.optInt("colorIndex", 0),
+            tags = tags,
+            isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
+            clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
+        )
+        return JSONObject().put("id", saved.id.toString())
+    }
+
+    private suspend fun applyIdAction(action: String, id: Long, payload: JSONObject): JSONObject {
+        val notes = useCases()
+        when (action) {
+            "pin" -> notes.togglePin(id, payload.optBoolean("pinned"))
+            "trash" -> notes.trashNote(id)
+            "archive" -> notes.archiveNote.moveToArchive(id)
+            "unarchive" -> notes.archiveNote.restoreFromArchive(id)
+            "restore" -> notes.restoreNote(id)
+        }
+        return JSONObject().put("id", id.toString())
     }
 
     private fun complete(requestId: String?, result: BridgeResult) {

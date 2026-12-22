@@ -38,6 +38,7 @@ function card(note) {
   node.dataset.id = String(note.id ?? '');
   node.dataset.pinned = note.pinned ? 'true' : 'false';
   node.dataset.archived = note.archived ? 'true' : 'false';
+  node.dataset.colorIndex = String(Number.isInteger(note.colorIndex) ? note.colorIndex : 0);
   const tags = normalizeTags(note.tags);
   if (tags.length) node.dataset.tags = tags.join(',');
 
@@ -64,11 +65,18 @@ function updateEditorControls() {
   const saveBtn = el('saveNote');
   const titleEl = el('title');
   const bodyEl = el('body');
+  const deleteBtn = el('deleteNote');
+  const colour = el('noteColour');
   const readOnly = !noteEditable;
 
   if (titleEl) titleEl.readOnly = readOnly;
   if (bodyEl) bodyEl.readOnly = readOnly;
   if (saveBtn) saveBtn.disabled = readOnly;
+  if (deleteBtn) deleteBtn.disabled = readOnly || !current || !current.id || String(current.id) === '0';
+  if (colour) {
+    colour.disabled = readOnly;
+    colour.value = String(current && Number.isInteger(current.colorIndex) ? current.colorIndex : 0);
+  }
   if (pinBtn) {
     pinBtn.disabled = readOnly || !current || !current.id || String(current.id) === '0';
     pinBtn.textContent = current && current.pinned ? 'Unpin' : 'Pin';
@@ -433,6 +441,22 @@ if (el('archiveNote')) {
 }
 el('title').addEventListener('input', scheduleSave);
 el('body').addEventListener('input', scheduleSave);
+if (el('noteColour')) {
+  el('noteColour').addEventListener('change', (event) => {
+    if (!current) return;
+    current.colorIndex = Number(event.target.value) || 0;
+    scheduleSave();
+  });
+}
+if (el('deleteNote')) {
+  el('deleteNote').addEventListener('click', async () => {
+    if (!current || !current.id || String(current.id) === '0') return;
+    if (!window.confirm('Move this note to Trash?')) return;
+    const note = current;
+    const ok = await runNoteAction({action: 'trash', id: String(note.id)});
+    if (ok && current === note) closeEditor();
+  });
+}
 el('newNoteButton').addEventListener('click', () => open({id: null, title: '', content: '', colorIndex: 0, tags: '', pinned: false, archived: false}));
 el('newDrawingButton').addEventListener('click', () => { if (window.openDrawing) window.openDrawing(); });
 
@@ -444,6 +468,8 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 window.loadNotes = loadNotes;
+window.runNoteAction = runNoteAction;
+window.openNoteEditor = open;
 window.getNotes = () => notes.slice();
 window.closeNoteEditor = closeEditor;
 window.applySavedNote = applySavedNote;

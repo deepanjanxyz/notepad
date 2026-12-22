@@ -48,6 +48,21 @@ private fun openNote(routes: ScreenRouteState, note: Note, from: Screen) {
     routes.viewModel.navigateTo(target)
 }
 
+private fun openCompanionReleases(context: android.content.Context) {
+    try {
+        context.startActivity(
+            Intent(
+                Intent.ACTION_VIEW,
+                android.net.Uri.parse(COMPANION_RELEASES_URL)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (exception: android.content.ActivityNotFoundException) {
+        // No browser on this device; the dialog simply closes, but the reason is
+        // worth having in the log rather than vanishing with the exception.
+        android.util.Log.d("ScreenRoutes", "No activity can open the releases page.", exception)
+    }
+}
+
 @Composable
 private fun HomeRoute(routes: ScreenRouteState) {
     val apiViewModel: EliteMemoApiViewModel = viewModel()
@@ -76,18 +91,7 @@ private fun HomeRoute(routes: ScreenRouteState) {
         onCreateVoiceNote = {
             routes.viewModel.navigateTo(Screen.Editor(startWithVoice = true))
         },
-        onDownloadCompanion = {
-            try {
-                context.startActivity(
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        android.net.Uri.parse(COMPANION_RELEASES_URL)
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } catch (exception: android.content.ActivityNotFoundException) {
-                // No browser on this device; the dialog simply closes.
-            }
-        },
+        onDownloadCompanion = { openCompanionReleases(context) },
         onClearSelection = { routes.viewModel.clearSelection() },
         onSelectAll = { routes.viewModel.selectAll(routes.filteredNotes) },
         onMoveSelectedToTrash = { selectedIds ->

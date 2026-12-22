@@ -51,6 +51,8 @@ import kotlinx.coroutines.delay
  * The audio strip inside a note: elapsed time, a moving waveform, play/pause, and a delete that
  * can be undone for five seconds before the recording is actually dropped.
  */
+private const val SLIDE_DIVISOR = 3
+
 @Composable
 fun AudioNoteBlock(
     recording: Boolean,
@@ -93,8 +95,8 @@ fun AudioNoteBlock(
 
     AnimatedVisibility(
         visible = true,
-        enter = fadeIn() + slideInVertically { it / 3 },
-        exit = fadeOut() + slideOutVertically { it / 3 }
+        enter = fadeIn() + slideInVertically { it / SLIDE_DIVISOR },
+        exit = fadeOut() + slideOutVertically { it / SLIDE_DIVISOR }
     ) {
         Surface(
             shape = RoundedCornerShape(14.dp),

@@ -188,11 +188,17 @@ if [ "$app_launched" = "yes" ]; then
     --throttle 250 --pct-syskeys 0 --pct-appswitch 0 --pct-anyevent 3 \
     -s "$MONKEY_SEED" -v "$MONKEY_EVENTS" > "$OUT_DIR/monkey.log" 2>&1
   monkey_rc=$?
-  if [ "$monkey_rc" -ne 0 ]; then
-    bad "random clicking ended with exit code $monkey_rc"
+  # Monkey reports a crash for any process it disturbed, and the emulator's own
+  # keyboard is a frequent victim. Only this app crashing fails the run.
+  app_crash=$(grep -E '^// (CRASH|NOT RESPONDING):' "$OUT_DIR/monkey.log" | grep -F "$APP_PKG" | head -n1 || true)
+  other_crash=$(grep -E '^// (CRASH|NOT RESPONDING):' "$OUT_DIR/monkey.log" | grep -vF "$APP_PKG" | head -n1 || true)
+  if [ -n "$other_crash" ]; then
+    note "a system process crashed during random clicking: $other_crash"
   fi
-  if grep -qE '^// (CRASH|NOT RESPONDING)' "$OUT_DIR/monkey.log"; then
-    bad "random clicking reached a crash or ANR: $(grep -m1 -E '^// (CRASH|NOT RESPONDING)' "$OUT_DIR/monkey.log")"
+  if [ -n "$app_crash" ]; then
+    bad "random clicking reached a crash or ANR: $app_crash"
+  elif [ "$monkey_rc" -ne 0 ] && [ -z "$other_crash" ]; then
+    bad "random clicking ended with exit code $monkey_rc"
   fi
   adb shell screencap -p /sdcard/simulation.png >/dev/null 2>&1 \
     && adb pull /sdcard/simulation.png "$OUT_DIR/screenshot.png" >/dev/null 2>&1 || true

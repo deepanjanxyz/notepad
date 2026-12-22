@@ -258,6 +258,10 @@
     <string name="elite_memo_api_web_stop">Stop sharing</string>
     <string name="elite_memo_api_web_url">Open %1$s on your computer</string>
     <string name="elite_memo_api_web_hint">Keep Elite Memo Pro open while the browser is in use.</string>
+    <string name="elite_memo_api_https_active">HTTPS server is running</string>
+    <string name="elite_memo_api_https_inactive">HTTPS is not active</string>
+    <string name="elite_memo_api_certificate_not_verified">Certificate installation status: not verified. Android requires you to confirm certificate installation in system settings.</string>
+    <string name="elite_memo_api_certificate_install_help">Open the certificate link from the browser page and follow Android’s certificate settings prompts. This app cannot silently install or verify a trusted certificate.</string>
     <string name="elite_memo_api_connect">Connect</string>
     <string name="elite_memo_api_locked_hint">Advanced features appear once the companion app is connected.</string>
     <string name="elite_memo_api_port_label">Port</string>

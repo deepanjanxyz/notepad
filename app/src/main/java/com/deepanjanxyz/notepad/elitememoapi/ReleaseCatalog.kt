@@ -50,13 +50,14 @@ object ReleaseCatalog {
             return emptyList()
         }
         val abis = supportedAbis()
-        val releases = mutableListOf<ReleaseEntry>()
-        for (index in 0 until array.length()) {
-            val item = array.optJSONObject(index) ?: continue
+        // A malformed entry is skipped instead of breaking the whole list, and a map
+        // keeps that decision out of a loop with two jump statements.
+        val releases = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
             val tag = item.optString("tag_name")
-            if (tag.isBlank()) continue
+            if (tag.isBlank()) return@mapNotNull null
             val apk = bestApk(item.optJSONArray("assets"), abis)
-            releases += ReleaseEntry(
+            ReleaseEntry(
                 tag = tag,
                 name = item.optString("name"),
                 prerelease = item.optBoolean("prerelease"),
@@ -90,30 +91,29 @@ object ReleaseCatalog {
      */
     private fun bestApk(assets: JSONArray?, abis: List<String>): ApkAsset? {
         if (assets == null) return null
-        val candidates = mutableListOf<ApkAsset>()
-        for (index in 0 until assets.length()) {
-            val asset = assets.optJSONObject(index) ?: continue
+        val candidates = (0 until assets.length()).mapNotNull { index ->
+            val asset = assets.optJSONObject(index) ?: return@mapNotNull null
             val name = asset.optString("name")
-            if (!name.endsWith(".apk", ignoreCase = true)) continue
+            if (!name.endsWith(".apk", ignoreCase = true)) return@mapNotNull null
             val url = asset.optString("browser_download_url")
-            if (url.isBlank()) continue
-            val size = asset.optLong("size", -1L).takeIf { it > 0L }
-            candidates += ApkAsset(
+            if (url.isBlank()) return@mapNotNull null
+            ApkAsset(
                 url = url,
-                size = size,
+                size = asset.optLong("size", -1L).takeIf { it > 0L },
                 name = name,
                 abi = abiInName(name, abis)
             )
         }
-        if (candidates.isEmpty()) return null
         // 1) Exact ABI match, following the device's own preference order.
-        abis.forEach { abi ->
-            candidates.firstOrNull { it.abi == abi }?.let { return it }
-        }
+        val exact = abis.firstNotNullOfOrNull { abi -> candidates.firstOrNull { it.abi == abi } }
         // 2) Universal build.
-        candidates.firstOrNull { it.name.contains(UNIVERSAL, ignoreCase = true) }?.let { return it }
+        val universal = candidates.firstOrNull { it.name.contains(UNIVERSAL, ignoreCase = true) }
         // 3) Last resort: whatever is present, preferring one that names no foreign ABI.
-        return candidates.firstOrNull { it.abi == null } ?: candidates.first()
+        return if (candidates.isEmpty()) {
+            null
+        } else {
+            exact ?: universal ?: candidates.firstOrNull { it.abi == null } ?: candidates.first()
+        }
     }
 
     // "x86" is a prefix of "x86_64", so a plain contains() hands a 64-bit APK to a

@@ -159,6 +159,19 @@ private const val MAX_VISIBLE_EDITOR_LABELS = 4
 // Sentinel focus index when the "add item" draft row has focus in lines mode.
 private const val NEW_LINE_FOCUS_INDEX = -1
 
+// How often the recording timer and the playback clock refresh, in milliseconds.
+private const val VOICE_TICK_MS = 1_000L
+private const val VOICE_START_POLL_MS = 50L
+
+// Duration of the delete-button scale animation, in milliseconds.
+private const val DELETE_ANIMATION_MS = 160
+
+// Milliseconds in one second, for turning a player position into whole seconds.
+private const val MILLIS_PER_SECOND = 1000
+
+// How often the playback clock refreshes while a recording plays, in milliseconds.
+private const val PLAYBACK_TICK_MS = 250L
+
 internal data class EditorLinkDialogState(
     val initialText: String,
     val initialUrl: String,
@@ -364,7 +377,7 @@ fun NoteEditorScreen(
 
     LaunchedEffect(voiceRecording) {
         while (voiceRecording) {
-            kotlinx.coroutines.delay(1_000)
+            kotlinx.coroutines.delay(VOICE_TICK_MS)
             voiceSeconds += 1
         }
     }
@@ -676,30 +689,33 @@ fun NoteEditorScreen(
     }
 
     suspend fun stopVoiceRecording(): Boolean {
-        if (!voiceRecording) return true
-        val stored = apiViewModel?.stopAudio()
-        if (stored == null || !stored.stopped) {
-            snackbarHostState.showSnackbar(
-                stored?.error ?: "The recording could not be stopped."
-            )
-            return false
+        var stopped = !voiceRecording
+        if (voiceRecording) {
+            val stored = apiViewModel?.stopAudio()
+            val failure = when {
+                stored == null || !stored.stopped ->
+                    stored?.error ?: "The recording could not be stopped."
+                stored.audioRef == null -> stored.error ?: "The recording could not be saved."
+                else -> null
+            }
+            if (failure != null) {
+                snackbarHostState.showSnackbar(failure)
+            } else {
+                voiceRecording = false
+                // A new recording replaces the old one, so the player must stop pointing at it.
+                voicePlayer?.release()
+                voicePlayer = null
+                voicePlaying = false
+                voiceSeconds = 0
+                voiceAudioRef = stored?.audioRef
+                stopped = true
+            }
         }
-        voiceRecording = false
-        if (stored.audioRef == null) {
-            snackbarHostState.showSnackbar(stored.error ?: "The recording could not be saved.")
-            return false
-        }
-        // A new recording replaces the old one, so the player must stop pointing at it.
-        voicePlayer?.release()
-        voicePlayer = null
-        voicePlaying = false
-        voiceSeconds = 0
-        voiceAudioRef = stored.audioRef
-        return true
+        return stopped
     }
 
     suspend fun finishVoiceBeforeLeaving(): Boolean {
-        while (voiceStarting) kotlinx.coroutines.delay(50)
+        while (voiceStarting) kotlinx.coroutines.delay(VOICE_START_POLL_MS)
         return stopVoiceRecording()
     }
 
@@ -1507,19 +1523,19 @@ fun NoteEditorScreen(
 
     val editorDeleteAlpha by animateFloatAsState(
         targetValue = if (isDeleting) 0f else 1f,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = DELETE_ANIMATION_MS),
         label = "editor_delete_alpha"
     )
     val editorDeleteScale by animateFloatAsState(
         targetValue = if (isDeleting) 0.95f else 1f,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = DELETE_ANIMATION_MS),
         label = "editor_delete_scale"
     )
 
     androidx.compose.runtime.LaunchedEffect(voicePlaying) {
         while (voicePlaying) {
-            voiceSeconds = ((voicePlayer?.currentPosition ?: 0) / 1000)
-            kotlinx.coroutines.delay(250)
+            voiceSeconds = ((voicePlayer?.currentPosition ?: 0) / MILLIS_PER_SECOND)
+            kotlinx.coroutines.delay(PLAYBACK_TICK_MS)
         }
     }
 
@@ -1630,13 +1646,19 @@ fun NoteEditorScreen(
                             }
                         } else if (voicePlayer == null) {
                             val player = android.media.MediaPlayer()
-                            try {
+                            runCatching {
                                 player.setDataSource(file.absolutePath)
                                 player.prepare()
                                 player.start()
+                            }.onSuccess {
                                 voicePlayer = player
                                 voicePlaying = true
-                            } catch (exception: Exception) {
+                            }.onFailure { exception ->
+                                android.util.Log.w(
+                                    "NoteEditorScreen",
+                                    "Could not play the recording at ${file.name}.",
+                                    exception
+                                )
                                 player.release()
                                 voicePlayer = null
                                 voicePlaying = false
@@ -2273,12 +2295,12 @@ fun NoteEditorScreen(
  */
 private fun decodeBody(rawBody: String, textPart: String): RichTextDocument {
     val plain = RichTextCodec.decode(textPart)
-    if (rawBody == textPart) return plain
-    if (plain.inlineSpans.isNotEmpty() || plain.linkSpans.isNotEmpty()) return plain
     val full = RichTextCodec.decode(rawBody)
-    if (full.inlineSpans.isEmpty() && full.linkSpans.isEmpty() && full.blockSpans.isEmpty()) {
-        return plain
-    }
+    val plainIsEnough = rawBody == textPart ||
+        plain.inlineSpans.isNotEmpty() ||
+        plain.linkSpans.isNotEmpty() ||
+        (full.inlineSpans.isEmpty() && full.linkSpans.isEmpty() && full.blockSpans.isEmpty())
+    if (plainIsEnough) return plain
     val shift = rawBody.length - textPart.length
     val skippedLines = rawBody.take(shift).count { it == '\n' }
     fun moved(start: Int, end: Int): Pair<Int, Int>? {

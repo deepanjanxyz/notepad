@@ -125,7 +125,14 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run lint
-        run: ./gradlew lintDebug --no-daemon --warning-mode all
+        run: |
+          # A cold runner sometimes cannot fetch a plugin from the Gradle plugin
+          # portal on the first try; one retry separates that from a real failure.
+          if ! ./gradlew lintDebug --no-daemon --warning-mode all; then
+            echo "::warning::The first Gradle run failed; retrying once."
+            sleep 10
+            ./gradlew lintDebug --no-daemon --warning-mode all
+          fi
 
       - name: Count lint warnings
         id: count
@@ -200,7 +207,14 @@ jobs:
 
       - name: Run detekt
         if: steps.detect.outputs.configured == 'true'
-        run: ./gradlew detekt --no-daemon --warning-mode all
+        run: |
+          # A cold runner sometimes cannot fetch a plugin from the Gradle plugin
+          # portal on the first try; one retry separates that from a real failure.
+          if ! ./gradlew detekt --no-daemon --warning-mode all; then
+            echo "::warning::The first Gradle run failed; retrying once."
+            sleep 10
+            ./gradlew detekt --no-daemon --warning-mode all
+          fi
 
       - name: Collect detekt findings
         if: always()
@@ -435,7 +449,18 @@ jobs:
           } > report.md
 
           if [ -f regression.md ]; then
-            { echo ""; cat regression.md; } >> report.md
+            # A pull request can add dozens of findings, and a wall of them buries
+            # the summary above it. The counts stay visible and the list opens on
+            # a click, which GitHub renders natively.
+            {
+              echo ""
+              echo "<details>"
+              echo "<summary>⚠️ <strong>Warning regression</strong> — click to expand the findings</summary>"
+              echo ""
+              cat regression.md
+              echo ""
+              echo "</details>"
+            } >> report.md
           else
             {
               echo ""

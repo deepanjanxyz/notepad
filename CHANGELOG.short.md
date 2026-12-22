@@ -1,5 +1,6 @@
-versionCode 53 · v1.2.0.PoC
+versionCode 56 · v1.3.0-alpha03
 
+56 · 1.3.0-alpha03 · browser workspace microphone state, stylus drawing, offline queue, save fixes
 53 · 1.2.0.PoC · Windows/browser web UI, voice notes, companion permissions, signed updates
 52 · alpha18-POC · POC version marker
 51 · alpha18 · live amplitude, pause and stop on the recording screen

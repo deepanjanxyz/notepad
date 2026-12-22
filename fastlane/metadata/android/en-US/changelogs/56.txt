@@ -1,0 +1,6 @@
+The browser workspace reports your microphone state and offers more ways to work with notes.
+
+- Shows the microphone state and tells you when the connection drops.
+- Draw with stylus pressure, and use tags, search, filters, shortcuts and drag and drop.
+- Edits made offline are queued and saved safely, with no duplicate notes.
+- Long-press reordering and saving a note on close are fixed.

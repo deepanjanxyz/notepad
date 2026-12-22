@@ -37,7 +37,7 @@ jobs:
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Set up Android SDK tools and accept licenses
         uses: android-actions/setup-android@v4.0.4
@@ -81,7 +81,7 @@ jobs:
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Set up Android SDK tools and accept licenses
         uses: android-actions/setup-android@v4.0.4
@@ -113,7 +113,7 @@ jobs:
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Set up Android SDK tools and accept licenses
         uses: android-actions/setup-android@v4.0.4
@@ -178,7 +178,7 @@ jobs:
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Set up Android SDK tools and accept licenses
         uses: android-actions/setup-android@v4.0.4
@@ -265,7 +265,7 @@ jobs:
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Set up Android SDK tools and accept licenses
         uses: android-actions/setup-android@v4.0.4

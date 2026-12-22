@@ -53,12 +53,17 @@ interface NoteDao {
     @Query("SELECT ID FROM notes_table WHERE CLIENT_ID = :clientId LIMIT 1")
     suspend fun getNoteIdByClientId(clientId: String): Long?
 
-    /** Applies a retried create in one statement; trash, archive and history columns stay. */
+    /**
+     * Applies a create that lost the insert race. It only writes while the row is
+     * untouched since it was created and the request is not older than the row, so
+     * an edit made in between is never overwritten. UPDATED_AT stays as it is:
+     * a retried create is still part of the creation.
+     */
     @Query(
         "UPDATE notes_table SET TITLE = :title, CONTENT = :content, COLOR_INDEX = :colorIndex, " +
             "TAGS = :tags, PINNED = CASE WHEN IN_ARCHIVE = 1 THEN 0 ELSE :isPinned END, " +
-            "REMINDER_TIME = COALESCE(:reminderTime, REMINDER_TIME), UPDATED_AT = :updatedAt " +
-            "WHERE ID = :id"
+            "REMINDER_TIME = COALESCE(:reminderTime, REMINDER_TIME) " +
+            "WHERE ID = :id AND UPDATED_AT = CREATED_AT AND UPDATED_AT <= :requestedAt"
     )
     suspend fun updateFromRetriedCreate(
         id: Long,
@@ -68,7 +73,7 @@ interface NoteDao {
         tags: String,
         isPinned: Boolean,
         reminderTime: Long?,
-        updatedAt: Long
+        requestedAt: Long
     ): Int
 
     @Update

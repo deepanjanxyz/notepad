@@ -88,10 +88,10 @@ class NoteRepositoryImpl(
             tags = entity.tags,
             isPinned = entity.isPinned,
             reminderTime = entity.reminderTime,
-            updatedAt = entity.updatedAt
+            requestedAt = entity.updatedAt
         )
-        check(updated > 0) { "The note could not be stored." }
-        registerTags(note.tags)
+        // Nothing is written when the note has changed since it was created.
+        if (updated > 0) registerTags(note.tags)
         existingId
     }
 

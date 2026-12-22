@@ -1,0 +1,113 @@
+name: PR Report
+
+# The report of a pull request opened from a fork cannot be written by that run:
+# GitHub gives a `pull_request` from a fork a read-only token, so the comment step
+# is skipped there. This workflow runs after "Universal PR Check" finishes, in the
+# base repository with a write token, and posts the report the run produced.
+#
+# It never checks out or runs the pull request's code: it only downloads the
+# report artifact of the finished run and writes it as a comment.
+
+on:
+  workflow_run:
+    workflows: ["Universal PR Check"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-report-${{ github.event.workflow_run.id }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    name: Post the report on the pull request
+    # Only a fork needs this: a same-repository pull request already posts its own
+    # comment from universal-pr-check.yml with the write token it is given.
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Resolve the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.pull_requests[0].number // empty' 2>/dev/null || true)
+          if [ -z "$number" ]; then
+            # A run from a fork does not always carry its pull request, so fall back
+            # to the open pull request whose head commit is this run's commit.
+            number=$(gh api "repos/${REPO}/pulls?state=open&per_page=100" \
+              --jq "[.[] | select(.head.sha == \"${HEAD_SHA}\")][0].number // empty" 2>/dev/null || true)
+          fi
+          if [ -z "$number" ]; then
+            echo "::notice::No open pull request matches this run, so there is nothing to comment on."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "Reporting on pull request #$number"
+
+      - name: Download the report the run produced
+        if: steps.pr.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          mkdir -p report
+          if gh run download "$RUN_ID" --repo "$REPO" --name pr-report --dir report 2>/dev/null; then
+            echo "report.md downloaded"
+          else
+            echo "::notice::That run uploaded no report artifact, so the comment is skipped."
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          fi
+        id: artifact
+
+      - name: Post or update the report comment
+        if: steps.pr.outputs.found == 'true' && steps.artifact.outputs.have != 'false'
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const number = Number('${{ steps.pr.outputs.number }}');
+            const body = fs.readFileSync('report/report.md', 'utf8');
+            if (!body.trim()) {
+              core.notice('The report is empty; nothing to post.');
+              return;
+            }
+            const marker = 'Pull request check summary';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: number,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (comment) => comment.user.type === 'Bot' && comment.body && comment.body.includes(marker)
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+              core.info(`Updated comment ${existing.id} on #${number}`);
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: number,
+                body,
+              });
+              core.info(`Created the report comment on #${number}`);
+            }

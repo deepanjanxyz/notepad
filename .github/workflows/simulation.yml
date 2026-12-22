@@ -269,7 +269,7 @@ jobs:
             sleep 1
           done
 
-          mapfile -t pages < <(git ls-files '*.html' '*.htm')
+          mapfile -d '' -t pages < <(git ls-files -z '*.html' '*.htm')
           rc=0
           node .github/scripts/web-check.mjs "$BROWSER" http://127.0.0.1:8765 "$out" "${pages[@]}" \
             > "$out/browser.log" 2>&1 || rc=$?

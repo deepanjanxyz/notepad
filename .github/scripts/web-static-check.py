@@ -11,11 +11,26 @@ import re
 import subprocess
 import sys
 import tempfile
+from html.parser import HTMLParser
 
-REFERENCE = re.compile(r"""(?:src|href)\s*=\s*["']([^"'#?]+)""", re.IGNORECASE)
-CSS_URL = re.compile(r"""url\(\s*["']?([^"')]+)["']?\s*\)""", re.IGNORECASE)
+CSS_TOKEN = re.compile(
+    r"""/\*.*?\*/|url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)"""
+    r"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|([{}])""",
+    re.IGNORECASE | re.DOTALL,
+)
 SKIP_PREFIX = ("http://", "https://", "//", "data:", "mailto:", "tel:", "javascript:", "#")
 ROUTE = "__route__"
+
+
+class HTMLReferences(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.references = []
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        self.references.extend(value for name, value in attrs if name in {"src", "href"} and value)
 
 
 def html_pages(root):
@@ -63,17 +78,21 @@ def resolve(root, source, reference):
     return f"{source.relative_to(root)} -> {reference} (missing: {shown})"
 
 
-def check_css(path):
+def scan_css(path):
     text = path.read_text(encoding="utf-8", errors="replace")
-    stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    # Braces inside a string are content, not syntax: content: "}" is valid CSS.
-    stripped = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', "", stripped)
-    opens = stripped.count("{")
-    closes = stripped.count("}")
+    references = []
+    opens = closes = 0
+    # Consume comments and strings as whole tokens so their contents are ignored.
+    for double_quoted, single_quoted, unquoted, brace in CSS_TOKEN.findall(text):
+        reference = double_quoted or single_quoted or unquoted
+        if reference:
+            references.append(reference)
+        opens += brace == "{"
+        closes += brace == "}"
     problems = []
     if opens != closes:
         problems.append(f"{path.name}: {opens} '{{' against {closes} '}}' — a rule block is unbalanced")
-    return problems
+    return references, problems
 
 
 def check_python(root):
@@ -110,7 +129,7 @@ def main():
     routes = 0
     for page in pages:
         text = page.read_text(encoding="utf-8", errors="replace")
-        for reference in REFERENCE.findall(text):
+        for reference in HTMLReferences(text).references:
             checked_refs += 1
             problem = resolve(root, page, reference)
             if problem == ROUTE:
@@ -118,15 +137,15 @@ def main():
             elif problem:
                 problems.append(problem)
     for stylesheet in css_files:
-        text = stylesheet.read_text(encoding="utf-8", errors="replace")
-        for reference in CSS_URL.findall(text):
+        references, css_problems = scan_css(stylesheet)
+        for reference in references:
             checked_refs += 1
             problem = resolve(root, stylesheet, reference)
             if problem == ROUTE:
                 routes += 1
             elif problem:
                 problems.append(problem)
-        problems.extend(check_css(stylesheet))
+        problems.extend(css_problems)
 
     python_files, python_problems = check_python(root)
     problems.extend(python_problems)

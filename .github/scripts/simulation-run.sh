@@ -54,8 +54,17 @@ companion_failed() {
   [ -f "$file" ] || return 1
   [ "$(crashes_for "$file" "$pkg")" -gt 0 ] && return 0
   grep -qF "ANR in ${pkg}" "$file" 2>/dev/null && return 0
-  grep -qF "${pkg}" "$file" 2>/dev/null && grep -qF "has died" "$file" 2>/dev/null && return 0
-  return 1
+  awk -v pkg="$pkg" '
+    /has died/ {
+      process = "Process " pkg
+      start = index($0, process)
+      if (start && substr($0, start + length(process)) ~ /^(:[^[:space:]]+)? \(pid [0-9]+\) has died/) {
+        died = 1
+        exit
+      }
+    }
+    END { exit !died }
+  ' "$file"
 }
 
 # The application id is the package the emulator knows the app by. Read it from

@@ -45,6 +45,19 @@ crashes_for() {
   ' "$file"
 }
 
+# A companion is unhealthy when its own logcat shows a crash, an ANR, or the
+# process dying. Each test is separate on purpose: in a shell, && and || have the
+# same precedence and chain left to right, so a single combined expression would
+# let an ANR through.
+companion_failed() {
+  local file="$1" pkg="$2"
+  [ -f "$file" ] || return 1
+  [ "$(crashes_for "$file" "$pkg")" -gt 0 ] && return 0
+  grep -qF "ANR in ${pkg}" "$file" 2>/dev/null && return 0
+  grep -qF "${pkg}" "$file" 2>/dev/null && grep -qF "has died" "$file" 2>/dev/null && return 0
+  return 1
+}
+
 # The application id is the package the emulator knows the app by. Read it from
 # the module that builds the APK, with the namespace as the fallback.
 read_app_package() {
@@ -136,10 +149,9 @@ for pkg in "${companion_packages[@]:-}"; do
   # Save this companion's buffer before the next clear, so its crash evidence is
   # kept for the uploaded artifacts.
   adb logcat -d -v threadtime > "$OUT_DIR/logcat-${pkg}.txt" 2>/dev/null || true
-  if [ "$(crashes_for "$OUT_DIR/logcat-${pkg}.txt" "$pkg")" -gt 0 ] \
-    || grep -q "${pkg}.*has died" "$OUT_DIR/logcat-${pkg}.txt" 2>/dev/null; then
+  if companion_failed "$OUT_DIR/logcat-${pkg}.txt" "$pkg"; then
     companion_launch_failures=$((companion_launch_failures + 1))
-    bad "companion $pkg crashed on launch"
+    bad "companion $pkg crashed or stopped responding on launch"
   fi
   adb shell am force-stop "$pkg" >/dev/null 2>&1 || true
 done

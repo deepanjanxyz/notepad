@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       companion_repos:
-        description: 'Comma-separated owner/repo or owner/repo@channel entries to download companion APKs from. The default is the EliteMemoProAPI companion. Empty skips companion installs.'
+        description: 'Comma-separated owner/repo or owner/repo@channel entries to download companion APKs from. The default is the EliteMemoProAPI companion. Empty is rejected: the companion install is part of what the simulation proves.'
         required: false
         type: string
         default: 'deepanjanxyz/EliteMemoProAPI'
@@ -34,7 +34,7 @@ on:
   workflow_dispatch:
     inputs:
       companion_repos:
-        description: 'Comma-separated owner/repo or owner/repo@channel entries. The default is the EliteMemoProAPI companion. Empty skips companion installs.'
+        description: 'Comma-separated owner/repo or owner/repo@channel entries. The default is the EliteMemoProAPI companion. Empty is rejected: the companion install is part of what the simulation proves.'
         required: false
         type: string
         default: 'deepanjanxyz/EliteMemoProAPI'

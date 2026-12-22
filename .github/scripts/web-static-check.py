@@ -19,11 +19,16 @@ ROUTE = "__route__"
 
 
 def html_pages(root):
-    return sorted(p for p in root.rglob("*.html") if ".git" not in p.parts)
+    # `.htm` counts too: the browser job discovers both, and a page it opens is a
+    # page whose references have to resolve.
+    return sorted(
+        p for p in root.rglob("*")
+        if p.is_file() and p.suffix.lower() in {".html", ".htm"} and ".git" not in p.parts
+    )
 
 
 def web_assets(root):
-    suffixes = {".html", ".css", ".js", ".mjs"}
+    suffixes = {".html", ".htm", ".css", ".js", ".mjs"}
     return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in suffixes and ".git" not in p.parts)
 
 
@@ -31,6 +36,11 @@ def resolve(root, source, reference):
     """Returns None when the reference resolves, ROUTE when it is a runtime
     endpoint, and a message when a file the page needs is missing."""
     if reference.startswith(SKIP_PREFIX):
+        return None
+    # A query or fragment is not part of the filename: url(icon.svg?v=1) points at
+    # icon.svg, and a cache-busting suffix must not read as a missing asset.
+    reference = reference.split("#", 1)[0].split("?", 1)[0]
+    if not reference:
         return None
     # A reference starting with "/" is served from the document root, not from the
     # filesystem root, so it is resolved against the repository instead.
@@ -56,6 +66,8 @@ def resolve(root, source, reference):
 def check_css(path):
     text = path.read_text(encoding="utf-8", errors="replace")
     stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    # Braces inside a string are content, not syntax: content: "}" is valid CSS.
+    stripped = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', "", stripped)
     opens = stripped.count("{")
     closes = stripped.count("}")
     problems = []

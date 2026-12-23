@@ -13,6 +13,7 @@ let pendingSaves = 0;
 const unpersistedSaves = new Map();
 let currentClientKey = null;
 let noteEditable = true;
+let trashPendingSession = null;
 const inFlightCreates = new Map();
 // Newest snapshot of each note object; older ones still waiting are skipped.
 const latestSnapshots = new WeakMap();
@@ -69,7 +70,7 @@ function updateEditorControls() {
   const bodyEl = el('body');
   const deleteBtn = el('deleteNote');
   const colour = el('noteColour');
-  const readOnly = !noteEditable;
+  const readOnly = !noteEditable || trashPendingSession === editorSession;
 
   if (titleEl) titleEl.readOnly = readOnly;
   if (bodyEl) bodyEl.readOnly = readOnly;
@@ -383,6 +384,7 @@ function open(note) {
 function closeEditorWithoutSave() {
   clearTimeout(saveTimer);
   saveTimer = null;
+  if (trashPendingSession === editorSession) trashPendingSession = null;
   el('editor').hidden = true;
   current = null;
   currentClientKey = null;
@@ -395,7 +397,7 @@ function closeEditor() {
 }
 
 function scheduleSave() {
-  if (!noteEditable || !current) return;
+  if (!noteEditable || !current || trashPendingSession === editorSession) return;
   isDirty = true;
   if (el('saved')) el('saved').textContent = 'Unsaved';
   clearTimeout(saveTimer);
@@ -427,6 +429,7 @@ async function runNoteAction(actionPayload) {
 el('closeEditor').addEventListener('click', closeEditor);
 if (el('saveNote')) {
   el('saveNote').addEventListener('click', () => {
+    if (trashPendingSession === editorSession) return;
     clearTimeout(saveTimer);
     saveTimer = null;
     save();
@@ -472,7 +475,7 @@ el('title').addEventListener('input', scheduleSave);
 el('body').addEventListener('input', scheduleSave);
 if (el('noteColour')) {
   el('noteColour').addEventListener('change', (event) => {
-    if (!current) return;
+    if (!current || !noteEditable || trashPendingSession === editorSession) return;
     current.colorIndex = Number(event.target.value) || 0;
     noteColorVersions.set(current, (noteColorVersions.get(current) || 0) + 1);
     scheduleSave();
@@ -480,14 +483,24 @@ if (el('noteColour')) {
 }
 if (el('deleteNote')) {
   el('deleteNote').addEventListener('click', async () => {
-    if (!current || !current.id || String(current.id) === '0') return;
+    if (!current || !current.id || String(current.id) === '0' || !noteEditable) return;
+    if (trashPendingSession === editorSession) return;
     if (!window.confirm('Move this note to Trash?')) return;
     const note = current;
     const actionSession = editorSession;
-    await drainPendingSaves(note);
-    if (current !== note || editorSession !== actionSession) return;
-    const ok = await runNoteAction({action: 'trash', id: String(note.id)});
-    if (ok && current === note && editorSession === actionSession) closeEditorWithoutSave();
+    trashPendingSession = actionSession;
+    updateEditorControls();
+    try {
+      await drainPendingSaves(note);
+      if (current !== note || editorSession !== actionSession) return;
+      const ok = await runNoteAction({action: 'trash', id: String(note.id)});
+      if (ok && current === note && editorSession === actionSession) closeEditorWithoutSave();
+    } finally {
+      if (trashPendingSession === actionSession) {
+        trashPendingSession = null;
+        if (current === note && editorSession === actionSession) updateEditorControls();
+      }
+    }
   });
 }
 el('newNoteButton').addEventListener('click', () => open({id: null, title: '', content: '', colorIndex: 0, tags: '', pinned: false, archived: false}));

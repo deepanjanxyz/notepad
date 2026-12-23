@@ -1,19 +1,15 @@
 package com.deepanjanxyz.notepad.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
@@ -42,16 +40,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /**
- * The audio strip inside a note: elapsed time, a moving waveform, play/pause, and a delete that
- * can be undone for five seconds before the recording is actually dropped.
+ * Interactive inline voice note block with real audio waveform visualization, touch seeking,
+ * play/pause/resume controls, optional long-press drag reordering, and 5-second undo delete.
  */
 private const val SLIDE_DIVISOR = 3
+private const val DEFAULT_BAR_COUNT = 36
+private const val UNDO_WINDOW_MS = 5_000L
 
 @Composable
 fun AudioNoteBlock(
@@ -60,10 +60,15 @@ fun AudioNoteBlock(
     seconds: Int,
     onPlayPause: () -> Unit,
     onDeleteConfirmed: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    waveformSamples: List<Float> = emptyList(),
+    playbackProgress: Float = 0f,
+    onSeek: ((Float) -> Unit)? = null,
+    onLongPressDragStart: (() -> Unit)? = null,
+    onLongPressDrag: ((Float) -> Unit)? = null,
+    onLongPressDragEnd: (() -> Unit)? = null
 ) {
     var pendingDelete by remember { mutableStateOf(false) }
-
     LaunchedEffect(pendingDelete) {
         if (!pendingDelete) return@LaunchedEffect
         delay(UNDO_WINDOW_MS)
@@ -73,18 +78,6 @@ fun AudioNoteBlock(
         }
     }
 
-    val active = recording || playing
-    val transition = rememberInfiniteTransition(label = "waveform")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_100),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
-
     if (pendingDelete) {
         UndoBar(
             onUndo = { pendingDelete = false },
@@ -93,44 +86,85 @@ fun AudioNoteBlock(
         return
     }
 
+    val bars = remember(waveformSamples) {
+        when {
+            waveformSamples.isEmpty() -> List(DEFAULT_BAR_COUNT) { 0.14f }
+            waveformSamples.size == DEFAULT_BAR_COUNT -> waveformSamples.map { it.coerceIn(0.08f, 1f) }
+            else -> AudioWaveformExtractor.resample(waveformSamples, DEFAULT_BAR_COUNT)
+        }
+    }
+
+    val dragModifier = if (onLongPressDrag != null) {
+        Modifier.pointerInput(Unit) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { onLongPressDragStart?.invoke() },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    onLongPressDrag(dragAmount.y)
+                },
+                onDragEnd = { onLongPressDragEnd?.invoke() },
+                onDragCancel = { onLongPressDragEnd?.invoke() }
+            )
+        }
+    } else {
+        Modifier
+    }
+
     AnimatedVisibility(
         visible = true,
         enter = fadeIn() + slideInVertically { it / SLIDE_DIVISOR },
         exit = fadeOut() + slideOutVertically { it / SLIDE_DIVISOR }
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                IconButton(onClick = onPlayPause) {
+                if (onLongPressDrag != null) {
                     Icon(
-                        imageVector = if (playing || recording) {
-                            Icons.Default.Stop
-                        } else {
-                            Icons.Default.PlayArrow
-                        },
-                        contentDescription = if (playing || recording) "Pause" else "Play"
+                        imageVector = Icons.Default.DragIndicator,
+                        contentDescription = "Long press to reorder voice note",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = dragModifier
+                            .size(28.dp)
+                            .padding(4.dp)
                     )
                 }
-                Waveform(
-                    phase = if (active) phase else 0f,
-                    active = active,
-                    color = MaterialTheme.colorScheme.primary,
+                IconButton(onClick = onPlayPause) {
+                    Icon(
+                        imageVector = when {
+                            recording -> Icons.Default.Stop
+                            playing -> Icons.Default.Pause
+                            else -> Icons.Default.PlayArrow
+                        },
+                        contentDescription = when {
+                            recording -> "Stop recording"
+                            playing -> "Pause"
+                            else -> "Play"
+                        }
+                    )
+                }
+                RealWaveform(
+                    bars = bars,
+                    progress = if (recording) 1f else playbackProgress.coerceIn(0f, 1f),
+                    active = recording || playing,
+                    playedColor = MaterialTheme.colorScheme.primary,
+                    unplayedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    onSeek = if (!recording) onSeek else null,
                     modifier = Modifier
                         .weight(1f)
-                        .height(28.dp)
+                        .height(30.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = formatSeconds(seconds),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(onClick = { pendingDelete = true }) {
@@ -147,11 +181,11 @@ fun AudioNoteBlock(
 @Composable
 private fun UndoBar(onUndo: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.inverseSurface,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -171,25 +205,55 @@ private fun UndoBar(onUndo: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Waveform(
-    phase: Float,
+private fun RealWaveform(
+    bars: List<Float>,
+    progress: Float,
     active: Boolean,
-    color: Color,
+    playedColor: Color,
+    unplayedColor: Color,
+    onSeek: ((Float) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val bars = 28
-        val gap = size.width / bars
+    val seekModifier = if (onSeek != null) {
+        modifier
+            .pointerInput(onSeek) {
+                detectTapGestures { offset ->
+                    val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onSeek(fraction)
+                }
+            }
+            .pointerInput(onSeek) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onSeek(fraction)
+                }
+            }
+    } else {
+        modifier
+    }
+
+    Canvas(modifier = seekModifier) {
+        if (bars.isEmpty()) return@Canvas
+        val gap = size.width / bars.size
         val centre = size.height / 2f
-        for (index in 0 until bars) {
-            val swing = sin(phase + index * 0.55f)
-            val scale = if (active) 0.25f + abs(swing) * 0.75f else 0.3f
-            val barHeight = size.height * scale
+        val progressX = size.width * progress.coerceIn(0f, 1f)
+        val strokeWidth = (gap * 0.48f).coerceAtLeast(2f)
+
+        bars.forEachIndexed { index, amplitude ->
+            val x = index * gap + gap / 2f
+            val barHeight = (size.height * amplitude.coerceIn(0.08f, 1f)).coerceAtLeast(3f)
+            val isPlayed = x <= progressX
             drawLine(
-                color = color.copy(alpha = if (active) 0.9f else 0.45f),
-                start = Offset(index * gap + gap / 2f, centre - barHeight / 2f),
-                end = Offset(index * gap + gap / 2f, centre + barHeight / 2f),
-                strokeWidth = gap * 0.45f
+                color = if (isPlayed) {
+                    playedColor.copy(alpha = if (active) 1f else 0.85f)
+                } else {
+                    unplayedColor
+                },
+                start = Offset(x, centre - barHeight / 2f),
+                end = Offset(x, centre + barHeight / 2f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
             )
         }
     }
@@ -200,5 +264,3 @@ private fun formatSeconds(seconds: Int): String {
     val rest = seconds % 60
     return "%d:%02d".format(minutes, rest)
 }
-
-private const val UNDO_WINDOW_MS = 5_000L

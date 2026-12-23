@@ -766,6 +766,11 @@ private fun WebShareCard(
                     Text(stringResource(R.string.elite_memo_api_web_share))
                 }
             } else {
+                ConnectionSecurityStatus(
+                    httpsActive = webUrl.startsWith("https://"),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.elite_memo_api_web_url, webUrl),
                     style = MaterialTheme.typography.bodyMedium,

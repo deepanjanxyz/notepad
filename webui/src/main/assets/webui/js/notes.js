@@ -13,9 +13,12 @@ let pendingSaves = 0;
 const unpersistedSaves = new Map();
 let currentClientKey = null;
 let noteEditable = true;
+const trashPendingIds = new Set();
 const inFlightCreates = new Map();
 // Newest snapshot of each note object; older ones still waiting are skipped.
 const latestSnapshots = new WeakMap();
+const noteColorVersions = new WeakMap();
+const lastSaveTasksById = new Map();
 const latestSavedSeq = new Map();
 
 function normalizeTags(raw) {
@@ -38,6 +41,7 @@ function card(note) {
   node.dataset.id = String(note.id ?? '');
   node.dataset.pinned = note.pinned ? 'true' : 'false';
   node.dataset.archived = note.archived ? 'true' : 'false';
+  node.dataset.colorIndex = String(Number.isInteger(note.colorIndex) ? note.colorIndex : 0);
   const tags = normalizeTags(note.tags);
   if (tags.length) node.dataset.tags = tags.join(',');
 
@@ -58,17 +62,51 @@ function render() {
   if (window.applyNoteFilters) window.applyNoteFilters();
 }
 
+function isTrashPending(note = current) {
+  return Boolean(note && note.id && String(note.id) !== '0' && trashPendingIds.has(String(note.id)));
+}
+
+function hasUnpersistedSaves(noteId) {
+  for (const key of unpersistedSaves.values()) {
+    if (String(key) === noteId) return true;
+  }
+  return false;
+}
+
+function trackSaveTask(taskKey, task) {
+  if (!taskKey) return;
+  let tasks = lastSaveTasksById.get(taskKey);
+  if (!tasks) {
+    tasks = new Set();
+    lastSaveTasksById.set(taskKey, tasks);
+  }
+  tasks.add(task);
+  task.finally(() => {
+    tasks.delete(task);
+    if (tasks.size === 0 && lastSaveTasksById.get(taskKey) === tasks) {
+      lastSaveTasksById.delete(taskKey);
+    }
+  });
+}
+
 function updateEditorControls() {
   const pinBtn = el('pinNote');
   const archiveBtn = el('archiveNote');
   const saveBtn = el('saveNote');
   const titleEl = el('title');
   const bodyEl = el('body');
-  const readOnly = !noteEditable;
+  const deleteBtn = el('deleteNote');
+  const colour = el('noteColour');
+  const readOnly = !noteEditable || isTrashPending(current);
 
   if (titleEl) titleEl.readOnly = readOnly;
   if (bodyEl) bodyEl.readOnly = readOnly;
   if (saveBtn) saveBtn.disabled = readOnly;
+  if (deleteBtn) deleteBtn.disabled = readOnly || !current || !current.id || String(current.id) === '0';
+  if (colour) {
+    colour.disabled = readOnly;
+    colour.value = String(current && Number.isInteger(current.colorIndex) ? current.colorIndex : 0);
+  }
   if (pinBtn) {
     pinBtn.disabled = readOnly || !current || !current.id || String(current.id) === '0';
     pinBtn.textContent = current && current.pinned ? 'Unpin' : 'Pin';
@@ -194,6 +232,7 @@ function buildSaveSnapshot() {
     session: editorSession,
     originNote: current,
     noteKey: hasId ? id : currentClientKey,
+    colorVersion: noteColorVersions.get(current) || 0,
     seq: 0, // allocated under the queue lock in save()
     payload
   };
@@ -229,7 +268,7 @@ async function postSave(snapshot) {
 }
 
 function save() {
-  if (!current || !noteEditable) return;
+  if (!current || !noteEditable) return Promise.resolve(null);
   const snapshot = buildSaveSnapshot();
   latestSnapshots.set(snapshot.originNote, snapshot);
   isDirty = false;
@@ -275,11 +314,14 @@ function save() {
         for (const [seq, key] of unpersistedSaves) {
           if (String(key) === identity && seq <= snapshot.seq) unpersistedSaves.delete(seq);
         }
+        const isLatestColor = (noteColorVersions.get(snapshot.originNote) || 0) === snapshot.colorVersion;
         if (savedId) {
           snapshot.originNote.id = savedId;
           snapshot.originNote.title = snapshot.payload.title;
           snapshot.originNote.content = snapshot.payload.content;
-          snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
+          if (isLatestColor) {
+            snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
+          }
           snapshot.originNote.tags = snapshot.payload.tags.join(',');
           snapshot.originNote.pinned = snapshot.payload.pinned;
         }
@@ -314,6 +356,10 @@ function save() {
     });
   })();
 
+  const taskKey = snapshot.payload.id && snapshot.payload.id !== '0'
+    ? String(snapshot.payload.id)
+    : String(snapshot.noteKey || '');
+  trackSaveTask(taskKey, task);
   if (snapshot.payload.id === '0') {
     inFlightCreates.set(snapshot.noteKey, task);
     task.finally(() => {
@@ -322,16 +368,38 @@ function save() {
       }
     });
   }
+  return task;
 }
 
 function flushPendingSave() {
   if (saveTimer !== null) {
     clearTimeout(saveTimer);
     saveTimer = null;
-    save();
+    return save();
   } else if (isDirty && current) {
-    save();
+    return save();
   }
+  return Promise.resolve(null);
+}
+
+async function drainPendingSaves(note) {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    await save();
+  } else if (isDirty && current === note) {
+    await save();
+  }
+  const noteId = note && note.id && String(note.id) !== '0' ? String(note.id) : null;
+  if (noteId) {
+    while (true) {
+      const tasks = lastSaveTasksById.get(noteId);
+      if (!tasks || tasks.size === 0) break;
+      await Promise.all(Array.from(tasks, (task) => task.catch(() => null)));
+    }
+    return !hasUnpersistedSaves(noteId);
+  }
+  return true;
 }
 
 function open(note) {
@@ -349,16 +417,22 @@ function open(note) {
   el('title').focus();
 }
 
-function closeEditor() {
-  flushPendingSave();
+function closeEditorWithoutSave() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
   el('editor').hidden = true;
   current = null;
   currentClientKey = null;
   isDirty = false;
 }
 
+function closeEditor() {
+  flushPendingSave();
+  closeEditorWithoutSave();
+}
+
 function scheduleSave() {
-  if (!noteEditable || !current) return;
+  if (!noteEditable || !current || isTrashPending(current)) return;
   isDirty = true;
   if (el('saved')) el('saved').textContent = 'Unsaved';
   clearTimeout(saveTimer);
@@ -390,6 +464,7 @@ async function runNoteAction(actionPayload) {
 el('closeEditor').addEventListener('click', closeEditor);
 if (el('saveNote')) {
   el('saveNote').addEventListener('click', () => {
+    if (isTrashPending(current)) return;
     clearTimeout(saveTimer);
     saveTimer = null;
     save();
@@ -433,6 +508,41 @@ if (el('archiveNote')) {
 }
 el('title').addEventListener('input', scheduleSave);
 el('body').addEventListener('input', scheduleSave);
+if (el('noteColour')) {
+  el('noteColour').addEventListener('change', (event) => {
+    if (!current || !noteEditable || isTrashPending(current)) return;
+    current.colorIndex = Number(event.target.value) || 0;
+    noteColorVersions.set(current, (noteColorVersions.get(current) || 0) + 1);
+    scheduleSave();
+  });
+}
+if (el('deleteNote')) {
+  el('deleteNote').addEventListener('click', async () => {
+    if (!current || !current.id || String(current.id) === '0' || !noteEditable) return;
+    const note = current;
+    const noteId = String(note.id);
+    const actionSession = editorSession;
+    if (trashPendingIds.has(noteId)) return;
+    if (!window.confirm('Move this note to Trash?')) return;
+    trashPendingIds.add(noteId);
+    updateEditorControls();
+    try {
+      const drained = await drainPendingSaves(note);
+      if (!drained) {
+        if (el('saved') && current === note && editorSession === actionSession) {
+          el('saved').textContent = 'Not saved (storage unavailable)';
+        }
+        return;
+      }
+      if (current !== note || editorSession !== actionSession) return;
+      const ok = await runNoteAction({action: 'trash', id: noteId});
+      if (ok && current === note && editorSession === actionSession) closeEditorWithoutSave();
+    } finally {
+      trashPendingIds.delete(noteId);
+      if (current && String(current.id) === noteId) updateEditorControls();
+    }
+  });
+}
 el('newNoteButton').addEventListener('click', () => open({id: null, title: '', content: '', colorIndex: 0, tags: '', pinned: false, archived: false}));
 el('newDrawingButton').addEventListener('click', () => { if (window.openDrawing) window.openDrawing(); });
 
@@ -444,6 +554,8 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 window.loadNotes = loadNotes;
+window.runNoteAction = runNoteAction;
+window.openNoteEditor = open;
 window.getNotes = () => notes.slice();
 window.closeNoteEditor = closeEditor;
 window.applySavedNote = applySavedNote;

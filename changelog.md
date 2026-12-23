@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.3.0-alpha04 (versionCode 57)
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+
+### Browser notes & drawing workspace
+- **Modern card grid**: responsive full-screen notes layout with an accessible floating create button and long-press actions for pin, archive, color, and Trash (with confirmation).
+- **Note colors**: persists chosen note colors cleanly across reloads.
+- **Drawing overlay**: adds pen, marker, eraser, brush sizing, color picker, undo, redo, and clear confirmation.
+- **HTTPS connection status**: displays live HTTPS server status and clarifies Android certificate trust confirmation.
+- **Safer Trash handling**: keys the Trash lock and pending save draining by note ID and blocks Trash if pending edits cannot be saved or queued.
+
 ## v1.3.0-alpha03 (versionCode 56)
 
 **Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)

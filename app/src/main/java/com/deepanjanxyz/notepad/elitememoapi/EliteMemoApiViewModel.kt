@@ -62,6 +62,10 @@ data class EliteMemoApiUiState(
  * The app itself never touches the network: every call goes through the companion, which is
  * the only one holding the INTERNET permission.
  */
+// A releases request succeeded when its status lands in this range.
+private const val HTTP_OK_FIRST = 200
+private const val HTTP_OK_LAST = 299
+
 class EliteMemoApiViewModel(application: Application) : AndroidViewModel(application) {
     private val bridge = EliteMemoApiBridge(application)
     private val repository = NoteRepositoryProvider.create(application)
@@ -79,9 +83,9 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             val notes = repository.getAllNotes().first()
             val payload = JSONObject()
-                .put("action", "share")
+                .put(JSON_ACTION, ACTION_SHARE)
                 .put("notes", notesJson(notes))
-                .put("assets", assetsJson())
+                .put(JSON_ASSETS, assetsJson())
             bridge.invoke(WEB_CAPABILITY, payload.toString())
         }
     }
@@ -94,7 +98,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                     companionInstalled = false,
                     connected = false,
                     loading = false,
-                    error = "Elite Memo Pro API is not installed."
+                error = MSG_COMPANION_NOT_INSTALLED
                 )
                 return@launch
             }
@@ -117,16 +121,12 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 )
             ) {
                 is BridgeResult.Response -> {
-                    val releases = if (result.statusCode in 200..299) {
-                        ReleaseCatalog.parse(String(result.body, Charsets.UTF_8))
-                    } else {
-                        emptyList()
-                    }
+                    val releases = releasesOf(result)
                     _uiState.value = _uiState.value.copy(
                         connected = true,
                         loading = false,
                         releases = ReleaseCatalog.latestPerChannel(releases),
-                        error = if (result.statusCode in 200..299) {
+                        error = if (result.statusCode in HTTP_OK_FIRST..HTTP_OK_LAST) {
                             null
                         } else {
                             "HTTP ${result.statusCode}"
@@ -151,13 +151,21 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    /** The releases a response carries, or none when the request did not succeed. */
+    private fun releasesOf(result: BridgeResult.Response): List<ReleaseEntry> =
+        if (result.statusCode in HTTP_OK_FIRST..HTTP_OK_LAST) {
+            ReleaseCatalog.parse(String(result.body, Charsets.UTF_8))
+        } else {
+            emptyList()
+        }
+
     fun shareWithBrowser(notes: List<Note>, port: String, password: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             val payload = JSONObject()
-                .put("action", "share")
+                .put(JSON_ACTION, ACTION_SHARE)
                 .put("notes", notesJson(notes))
-                .put("assets", assetsJson())
+                .put(JSON_ASSETS, assetsJson())
                 .put("port", port.toIntOrNull() ?: 0)
                 .put("password", password)
                 .toString()
@@ -169,12 +177,12 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     /** Starts the companion recorder; returns null on success or a reason on failure. */
     suspend fun startAudio(): String? {
         ensureConnected()?.let { return it }
-        val payload = JSONObject().put("kind", "audio.start").toString()
+        val payload = JSONObject().put(JSON_KIND, AUDIO_START_KIND).toString()
         return when (val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)) {
             is BridgeResult.Capability -> runCatching {
                 val response = JSONObject(result.payloadJson)
-                response.optString("error").ifEmpty {
-                    if (response.optBoolean("recording", false)) null
+                response.optString(JSON_ERROR).ifEmpty {
+                    if (response.optBoolean(JSON_RECORDING, false)) null
                     else RECORDER_START_FAILURE
                 }
             }.getOrDefault(RECORDER_START_FAILURE)
@@ -207,19 +215,20 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     suspend fun stopAudio(): AudioStopResult {
         ensureConnected()?.let { return AudioStopResult(stopped = false, error = it) }
         val payload = JSONObject().put("kind", "audio.stop").toString()
-        val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
-        if (result !is BridgeResult.Capability) {
-            return AudioStopResult(stopped = false, error = "The recording could not be stopped.")
-        }
-        val body = runCatching { JSONObject(result.payloadJson) }.getOrNull()
-            ?: return AudioStopResult(stopped = true, error = "The recording could not be saved.")
-        val error = body.optString("error").takeIf { it.isNotBlank() }
-        if (error != null) return AudioStopResult(stopped = true, error = error)
-        val audioRef = MediaNotes(getApplication()).storeRecording(result.payloadJson)
-        return if (audioRef == null) {
-            AudioStopResult(stopped = true, error = "The recording could not be saved.")
+        val rawPayload = (bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload) as? BridgeResult.Capability)
+            ?.payloadJson
+        val body = rawPayload?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val error = body?.optString("error")?.takeIf { it.isNotBlank() }
+        val audioRef = if (error == null) {
+            rawPayload?.let { MediaNotes(getApplication()).storeRecording(it) }
         } else {
-            AudioStopResult(stopped = true, audioRef = audioRef)
+            null
+        }
+        return when {
+            rawPayload == null -> AudioStopResult(stopped = false, error = "The recording could not be stopped.")
+            error != null -> AudioStopResult(stopped = true, error = error)
+            audioRef != null -> AudioStopResult(stopped = true, audioRef = audioRef)
+            else -> AudioStopResult(stopped = true, error = "The recording could not be saved.")
         }
     }
 
@@ -298,15 +307,15 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         notes.forEach { note ->
             array.put(
                 JSONObject()
-                    .put("id", note.id.toString())
-                    .put("title", note.title)
-                    .put("content", note.content)
+                    .put(JSON_ID, note.id.toString())
+                    .put(JSON_TITLE, note.title)
+                    .put(JSON_CONTENT, note.content)
                     .put("label", note.tags.firstOrNull().orEmpty())
                     .put("updatedAt", note.updatedAt)
-                    .put("colorIndex", note.colorIndex)
-                    .put("pinned", note.isPinned)
-                    .put("archived", note.inArchive)
-                    .put("tags", note.tags.joinToString(","))
+                    .put(JSON_COLOR_INDEX, note.colorIndex)
+                    .put(JSON_PINNED, note.isPinned)
+                    .put(JSON_ARCHIVED, note.inArchive)
+                    .put(JSON_TAGS, note.tags.joinToString(","))
             )
         }
         return array.toString()
@@ -428,12 +437,15 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     /** Makes sure a session exists before a media call, returning a reason on failure. */
     private suspend fun ensureConnected(): String? {
         if (bridge.isConnected()) return null
-        if (!bridge.isCompanionInstalled()) return "Elite Memo Pro API is not installed."
-        if (!bridge.connect()) {
-            return "Open Elite Memo Pro API once, then try again."
+        val failure = when {
+            !bridge.isCompanionInstalled() -> MSG_COMPANION_NOT_INSTALLED
+            !bridge.connect() -> "Open Elite Memo Pro API once, then try again."
+            else -> null
         }
-        _uiState.value = _uiState.value.copy(companionBound = true, connected = true)
-        return null
+        if (failure == null) {
+            _uiState.value = _uiState.value.copy(companionBound = true, connected = true)
+        }
+        return failure
     }
 
     private fun putInstall(channel: ReleaseChannel, state: InstallState) {
@@ -459,6 +471,21 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 private const val WEB_CAPABILITY = "web.ui"
 private const val MEDIA_CAPTURE_CAPABILITY = "media.capture"
 private const val RECORDER_START_FAILURE = "The recorder did not start."
+private const val JSON_ACTION = "action"
+private const val ACTION_SHARE = "share"
+private const val JSON_ASSETS = "assets"
+private const val JSON_KIND = "kind"
+private const val AUDIO_START_KIND = "audio.start"
+private const val JSON_RECORDING = "recording"
+private const val JSON_ID = "id"
+private const val JSON_CONTENT = "content"
+private const val JSON_COLOR_INDEX = "colorIndex"
+private const val JSON_ERROR = "error"
+private const val JSON_TITLE = "title"
+private const val JSON_PINNED = "pinned"
+private const val JSON_ARCHIVED = "archived"
+private const val JSON_TAGS = "tags"
+private const val MSG_COMPANION_NOT_INSTALLED = "Elite Memo Pro API is not installed."
 private const val UNKNOWN_TOTAL = -1L
 private const val MILLIS_PER_SECOND = 1_000L
 

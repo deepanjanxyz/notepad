@@ -19,25 +19,34 @@ class MediaNotes(private val context: Context) {
         val folder = File(context.filesDir, VOICE_FOLDER).apply { mkdirs() }
         val target = File(folder, "voice-${System.currentTimeMillis()}.m4a")
 
-        val uri = payload.optString("uri")
-        if (uri.isNotEmpty()) {
-            val copied = runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uri)).use { input ->
-                    if (input == null) return@use false
-                    target.outputStream().use { output -> input.copyTo(output) }
-                    true
-                }
-            }.getOrDefault(false)
-            return if (copied && target.length() > 0L) reference(target) else null
+        val stored = when {
+            payload.optString("uri").isNotEmpty() -> copyFromUri(payload.optString("uri"), target)
+            payload.optString("base64").isNotEmpty() -> writeInline(payload.optString("base64"), target)
+            else -> null
         }
+        return stored?.let { reference(it) }
+    }
 
-        val inline = payload.optString("base64")
-        if (inline.isEmpty()) return null
+    /** Copies the companion's content URI into this app's files, keeping the original bytes. */
+    private fun copyFromUri(uri: String, target: File): File? {
+        val copied = runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uri)).use { input ->
+                if (input == null) return@use false
+                target.outputStream().use { output -> input.copyTo(output) }
+                true
+            }
+        }.getOrDefault(false)
+        return target.takeIf { copied && it.length() > 0L }
+    }
+
+    private fun writeInline(base64: String, target: File): File? {
         val bytes = runCatching {
-            android.util.Base64.decode(inline, android.util.Base64.DEFAULT)
+            android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
         }.getOrNull() ?: return null
-        target.writeBytes(bytes)
-        return reference(target)
+        return runCatching {
+            target.writeBytes(bytes)
+            target
+        }.getOrNull()
     }
 
     private fun reference(file: File): String = "$PREFIX${VOICE_FOLDER}/${file.name}"
@@ -70,11 +79,13 @@ class MediaNotes(private val context: Context) {
 
         /** The file a note body points at, or null when it is not an audio note. */
         fun fileFor(context: Context, content: String): File? {
-            if (!isAudio(content)) return null
-            val relative = content.removePrefix(PREFIX).substringBefore('\n').trim()
+            val relative = if (isAudio(content)) {
+                content.removePrefix(PREFIX).substringBefore('\n').trim()
+            } else {
+                ""
+            }
             if (relative.isEmpty()) return null
-            val file = File(context.filesDir, relative)
-            return if (file.isFile) file else null
+            return File(context.filesDir, relative).takeIf { it.isFile }
         }
     }
 }

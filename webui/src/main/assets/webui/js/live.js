@@ -14,7 +14,7 @@
         text = 'Read only';
       } else {
         state = 'online';
-        text = 'Connected';
+        text = 'HTTPS connected';
       }
     } else if (transport === 'offline') {
       state = 'offline';
@@ -43,8 +43,11 @@
     });
   }
 
-  if (!('EventSource' in window)) {
-    setInterval(recover, 30000);
+  // The companion serves this UI over HTTPS and implements the events endpoint.
+  // Static previews do not provide that API; opening EventSource there only emits
+  // noisy connection errors and leaves the status bar stuck in a false reconnect loop.
+  if (!('EventSource' in window) || window.location.protocol !== 'https:') {
+    if (window.location.protocol === 'https:') setInterval(recover, 30000);
     return;
   }
 

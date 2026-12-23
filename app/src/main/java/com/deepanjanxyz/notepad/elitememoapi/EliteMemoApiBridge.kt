@@ -59,6 +59,15 @@ data class InstallProgress(
 private const val TAG = "EliteMemoApiBridge"
 private const val MSG_NOT_CONNECTED = "Not connected."
 private const val MSG_NO_SESSION = "No session."
+private const val MSG_REQUEST_TIMEOUT = "The request timed out."
+private const val MSG_DOWNLOAD_TIMEOUT = "The download timed out."
+private const val MSG_WRITE_FAILED = "The write failed."
+private const val MSG_NO_NOTE = "No note given."
+private const val MSG_UNKNOWN_ACTION = "Unknown action."
+private const val JSON_ERROR = "error"
+private const val JSON_ID = "id"
+private const val JSON_CONTENT = "content"
+private const val JSON_COLOR_INDEX = "colorIndex"
 
 class EliteMemoApiBridge(context: Context) {
     private val appContext = context.applicationContext
@@ -203,7 +212,7 @@ class EliteMemoApiBridge(context: Context) {
                 ByteArray(0)
             )
             withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
-                ?: BridgeResult.Failure(ERROR_TIMEOUT, "The request timed out.")
+                ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_REQUEST_TIMEOUT)
         } catch (exception: RemoteException) {
             BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
         } finally {
@@ -226,13 +235,14 @@ class EliteMemoApiBridge(context: Context) {
         pending[requestId] = deferred
         installListeners[requestId] = onProgress
         try {
-            bridge.installRelease(session, requestId, apkUrl, versionLabel)
+            // runCatching keeps a failing binder call from escaping, without a catch
+            // clause broad enough to swallow exceptions this code cannot name.
+            runCatching { bridge.installRelease(session, requestId, apkUrl, versionLabel) }
+                .onFailure { error ->
+                    return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, error.message.orEmpty())
+                }
             withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
-                ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
-        } catch (exception: RemoteException) {
-            BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
-        } catch (exception: SecurityException) {
-            BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
+                ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_DOWNLOAD_TIMEOUT)
         } finally {
             pending.remove(requestId)
             installListeners.remove(requestId)
@@ -284,7 +294,7 @@ class EliteMemoApiBridge(context: Context) {
             try {
                 bridge.invoke(session, capability, requestId, payloadJson)
                 withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
-                    ?: BridgeResult.Failure(ERROR_TIMEOUT, "The request timed out.")
+                    ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_REQUEST_TIMEOUT)
             } catch (exception: RemoteException) {
                 BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
             } finally {
@@ -317,82 +327,73 @@ class EliteMemoApiBridge(context: Context) {
     /** Runs a write from the browser against the real database, then answers the companion. */
     private fun applyWrite(requestId: String, payloadJson: String?) {
         scope.launch {
-            val reply = try {
-                applyWriteNow(JSONObject(payloadJson.orEmpty()))
-            } catch (exception: Exception) {
-                JSONObject().put("error", exception.message ?: "The write failed.")
-            }
+            // runCatching keeps a failing write from taking the coroutine down, without
+            // a catch clause broad enough to hide what actually went wrong.
+            val reply = runCatching { applyWriteNow(JSONObject(payloadJson.orEmpty())) }
+                .getOrElse { exception ->
+                    JSONObject().put(JSON_ERROR, exception.message ?: MSG_WRITE_FAILED)
+                }
             val bridge = service
             val session = sessionId
             if (bridge != null && session != null) {
-                try {
+                runCatching {
                     bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, reply.toString())
-                } catch (exception: RemoteException) {
+                }.onFailure { exception ->
                     // The session ended before the reply could be sent.
+                    Log.d(TAG, "The browser session closed before the write result was sent.", exception)
                 }
             }
             onNotesChanged?.invoke()
         }
     }
 
+    private fun useCases() = (appContext as NotepadApplication).container.noteUseCases
+
     private suspend fun applyWriteNow(payload: JSONObject): JSONObject {
-        val useCases = (appContext as NotepadApplication).container.noteUseCases
         val action = payload.optString("action")
-        val id = payload.optString("id").toLongOrNull() ?: 0L
+        val id = payload.optString(JSON_ID).toLongOrNull() ?: 0L
         return when (action) {
-            "save" -> {
-                val tags = mutableListOf<String>()
-                val array = payload.optJSONArray("tags")
-                if (array != null) {
-                    for (index in 0 until array.length()) {
-                        val tag = array.optString(index).trim()
-                        if (tag.isNotEmpty()) tags.add(tag)
-                    }
-                }
-                val saved = useCases.saveNote(
-                    id = id,
-                    title = payload.optString("title"),
-                    content = payload.optString("content"),
-                    colorIndex = payload.optInt("colorIndex", 0),
-                    tags = tags,
-                    isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
-                    clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
-                )
-                JSONObject().put("id", saved.id.toString())
+            "save" -> saveNote(id, payload)
+            "pin", "trash", "archive", "unarchive", "restore" -> if (id == 0L) {
+                JSONObject().put(JSON_ERROR, MSG_NO_NOTE)
+            } else {
+                applyIdAction(action, id, payload)
             }
-
-            "pin" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.togglePin(id, payload.optBoolean("pinned"))
-                JSONObject().put("id", id.toString())
-            }
-
-            "trash" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.trashNote(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            "archive" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.archiveNote.moveToArchive(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            "unarchive" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.archiveNote.restoreFromArchive(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            "restore" -> {
-                if (id == 0L) return JSONObject().put("error", "No note given.")
-                useCases.restoreNote(id)
-                JSONObject().put("id", id.toString())
-            }
-
-            else -> JSONObject().put("error", "Unknown action.")
+            else -> JSONObject().put(JSON_ERROR, MSG_UNKNOWN_ACTION)
         }
+    }
+
+    private suspend fun saveNote(id: Long, payload: JSONObject): JSONObject {
+        val tags = mutableListOf<String>()
+        val array = payload.optJSONArray("tags")
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val tag = array.optString(index).trim()
+                if (tag.isNotEmpty()) tags.add(tag)
+            }
+        }
+        val saved = useCases().saveNote(
+            id = id,
+            title = payload.optString("title"),
+            content = payload.optString(JSON_CONTENT),
+            colorIndex = payload.optInt(JSON_COLOR_INDEX, 0),
+            tags = tags,
+            isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
+            clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
+        )
+        return JSONObject().put(JSON_ID, saved.id.toString())
+    }
+
+    private suspend fun applyIdAction(action: String, id: Long, payload: JSONObject): JSONObject {
+        val notes = useCases()
+        when (action) {
+            "pin" -> notes.togglePin(id, payload.optBoolean("pinned"))
+            "trash" -> notes.trashNote(id)
+            "archive" -> notes.archiveNote.moveToArchive(id)
+            "unarchive" -> notes.archiveNote.restoreFromArchive(id)
+            "restore" -> notes.restoreNote(id)
+        }
+        return JSONObject().put(JSON_ID, id.toString())
     }
 
     private fun complete(requestId: String?, result: BridgeResult) {

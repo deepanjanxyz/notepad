@@ -48,10 +48,20 @@ class NoteRepositoryImpl(
         val id = if (note.id <= 0L) {
             noteDao.insertNote(entity)
         } else {
-            // An edit must keep the client id the note was created under, or a
-            // retried create could no longer find it and would duplicate it.
-            val stored = noteDao.getNoteById(note.id)
-            noteDao.updateNote(entity.copy(clientId = stored?.clientId))
+            // Update only the editable columns in one SQL statement so concurrent
+            // lifecycle changes (IN_TRASH, TRASHED_AT) and CLIENT_ID are preserved.
+            val updated = noteDao.updateNoteContent(
+                id = entity.id,
+                title = entity.title,
+                content = entity.content,
+                colorIndex = entity.colorIndex,
+                tags = entity.tags,
+                isPinned = entity.isPinned,
+                inArchive = entity.inArchive,
+                reminderTime = entity.reminderTime,
+                updatedAt = entity.updatedAt
+            )
+            if (updated == 0) return@withContext note.id
             note.id
         }
         // A note can arrive carrying tags that are not in the label table yet - a

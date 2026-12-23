@@ -27,17 +27,35 @@
     overlay.dataset.open = 'false';
     overlay.innerHTML =
       '<div class="draw-bar">' +
-        '<button data-act="close">Close</button>' +
-        '<button data-act="save">Save PNG</button>' +
+        '<button data-act="close" aria-label="Close drawing">Close</button>' +
+        '<span class="draw-divider"></span>' +
+        '<button data-tool="pen" class="is-active">Pen</button>' +
+        '<button data-tool="marker">Marker</button>' +
+        '<button data-tool="eraser">Eraser</button>' +
+        '<label class="draw-size">Size <input type="range" data-act="size" min="1" max="48" value="4"></label>' +
+        '<input type="color" data-act="colour" value="#19202d" aria-label="Brush colour">' +
+        '<button data-act="undo" aria-label="Undo">Undo</button>' +
+        '<button data-act="redo" aria-label="Redo">Redo</button>' +
+        '<span class="draw-spacer"></span>' +
         '<button data-act="clear">Clear</button>' +
-        '<input type="color" data-act="colour" value="#16181d">' +
+        '<button data-act="save" class="draw-save">Save PNG</button>' +
       '</div><canvas></canvas>';
     document.body.appendChild(overlay);
 
     const canvas = overlay.querySelector('canvas');
     const ctx = canvas.getContext('2d');
     let drawingActive = false;
-    let strokeColour = '#16181d';
+    let strokeColour = '#19202d';
+    let activeTool = 'pen';
+    let brushSize = 4;
+    const undoStack = [];
+    const redoStack = [];
+    const rememberCanvas = (stack, other) => {
+      if (!canvas.width || !canvas.height) return;
+      stack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+      if (stack.length > 50) stack.shift();
+      other.length = 0;
+    };
 
     function resize() {
       const ratio = window.devicePixelRatio || 1;
@@ -46,6 +64,7 @@
       canvas.width = Math.max(1, Math.round(box.width * ratio));
       canvas.height = Math.max(1, Math.round(box.height * ratio));
       ctx.scale(ratio, ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.strokeStyle = strokeColour;
@@ -72,8 +91,11 @@
       } catch (ignored) {
         // A pointer that is already gone cannot be captured; drawing still works.
       }
+      rememberCanvas(undoStack, redoStack);
       last = point(event);
-      ctx.lineWidth = width(event);
+      ctx.lineWidth = brushSize;
+      ctx.globalCompositeOperation = activeTool === 'eraser' ? 'destination-out' : 'source-over';
+      ctx.globalAlpha = activeTool === 'marker' ? 0.28 : 1;
     });
     canvas.addEventListener('pointermove', (event) => {
       if (!drawingActive || !last) return;
@@ -81,7 +103,7 @@
       // Synthetic and some device events report no coalesced points; fall back to the event itself.
       const coalesced = event.getCoalescedEvents ? event.getCoalescedEvents() : [];
       const samples = coalesced.length ? coalesced : [event];
-      ctx.lineWidth = width(event);
+      ctx.lineWidth = activeTool === 'pen' ? width(event) * brushSize / 4 : brushSize;
       for (const sample of samples) {
         const p = point(sample);
         ctx.beginPath();
@@ -91,14 +113,27 @@
         last = p;
       }
     });
-    canvas.addEventListener('pointerup', () => { drawingActive = false; last = null; });
-    canvas.addEventListener('pointercancel', () => { drawingActive = false; last = null; });
+    const finishStroke = () => { drawingActive = false; last = null; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; };
+    canvas.addEventListener('pointerup', finishStroke);
+    canvas.addEventListener('pointercancel', finishStroke);
 
     overlay.addEventListener('click', (event) => {
       const act = event.target.dataset && event.target.dataset.act;
       if (!act) return;
       if (act === 'close') overlay.dataset.open = 'false';
-      if (act === 'clear') ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (act === 'clear') {
+        if (!window.confirm('Clear the canvas?')) return;
+        rememberCanvas(undoStack, redoStack);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      if (act === 'undo' && undoStack.length) {
+        redoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        ctx.putImageData(undoStack.pop(), 0, 0);
+      }
+      if (act === 'redo' && redoStack.length) {
+        undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        ctx.putImageData(redoStack.pop(), 0, 0);
+      }
       if (act === 'save') {
         const link = document.createElement('a');
         link.download = 'elite-memo-drawing.png';
@@ -110,6 +145,14 @@
       strokeColour = event.target.value;
       ctx.strokeStyle = strokeColour;
     });
+    overlay.querySelector('[data-act="size"]').addEventListener('input', (event) => {
+      brushSize = Number(event.target.value) || 4;
+    });
+    overlay.querySelectorAll('[data-tool]').forEach((button) => button.addEventListener('click', () => {
+      activeTool = button.dataset.tool;
+      overlay.querySelectorAll('[data-tool]').forEach((item) => item.classList.toggle('is-active', item === button));
+      canvas.style.cursor = activeTool === 'eraser' ? 'cell' : 'crosshair';
+    }));
 
     ctx.strokeStyle = strokeColour;
     ctx.lineWidth = 2.5;
@@ -206,28 +249,90 @@
     applyNoteFilters();
   }
 
-  /* ---------- long press drag ---------- */
+  /* ---------- long press menu & drag reorder ---------- */
   function dragAndDrop() {
     let dragged = null;
+    let pendingCard = null;
+    let pendingPointerType = '';
     let timer = null;
     let suppressClick = false;
     let startX = 0;
     let startY = 0;
+    let longPressed = false;
     const cards = () => document.querySelectorAll('.note, .card');
+
+    function openContextMenu(card, x, y) {
+      document.querySelector('.note-context-menu')?.remove();
+      const menu = document.createElement('div');
+      menu.className = 'menu note-context-menu is-visible';
+      menu.setAttribute('role', 'menu');
+      menu.style.left = Math.min(x, window.innerWidth - 190) + 'px';
+      menu.style.top = Math.min(y, window.innerHeight - 220) + 'px';
+      const actions = [
+        [card.dataset.pinned === 'true' ? 'Unpin' : 'Pin', async () => {
+          const ok = await window.runNoteAction?.({action: 'pin', id: card.dataset.id, pinned: card.dataset.pinned !== 'true'});
+          if (ok) window.loadNotes?.();
+        }],
+        [card.dataset.archived === 'true' ? 'Unarchive' : 'Archive', async () => {
+          const ok = await window.runNoteAction?.({action: card.dataset.archived === 'true' ? 'unarchive' : 'archive', id: card.dataset.id});
+          if (ok) window.loadNotes?.();
+        }],
+        ['Change colour', () => {
+          const note = (window.getNotes?.() || []).find((item) => String(item.id) === card.dataset.id);
+          if (note) {
+            document.querySelector('.note-context-menu')?.remove();
+            window.openNoteEditor?.(note);
+            document.getElementById('noteColour')?.focus();
+          }
+        }],
+        ['Move to Trash', async () => {
+          if (!window.confirm('Move this note to Trash?')) return;
+          const ok = await window.runNoteAction?.({action: 'trash', id: card.dataset.id});
+          if (ok) window.loadNotes?.();
+        }]
+      ];
+      actions.forEach(([label, run]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('role', 'menuitem');
+        button.textContent = label;
+        button.addEventListener('click', async () => {
+          menu.remove();
+          await run();
+        });
+        menu.appendChild(button);
+      });
+      document.body.appendChild(menu);
+      const close = (event) => {
+        if (!menu.contains(event.target)) {
+          menu.remove();
+          document.removeEventListener('pointerdown', close, true);
+        }
+      };
+      setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
+    }
 
     document.addEventListener('pointerdown', (event) => {
       suppressClick = false;
+      if (event.button && event.button !== 0) return;
+      if (event.target.closest('button, a, input, select, textarea, .note-context-menu')) return;
       const card = event.target.closest('.note, .card');
       if (!card) return;
+      pendingCard = card;
+      pendingPointerType = event.pointerType || '';
       startX = event.clientX;
       startY = event.clientY;
       timer = setTimeout(() => {
-        dragged = card;
-        card.dataset.dragging = 'true';
-      }, 350);
+        pendingCard = null;
+        longPressed = true;
+        suppressClick = true;
+        openContextMenu(card, event.clientX, event.clientY);
+      }, 520);
     });
     document.addEventListener('pointerup', (event) => {
       clearTimeout(timer);
+      timer = null;
+      pendingCard = null;
       if (dragged) {
         const target = document.elementFromPoint(event.clientX, event.clientY)
           ?.closest('.note, .card');
@@ -239,20 +344,29 @@
       }
       document.querySelectorAll('[data-drop]').forEach((n) => n.dataset.drop = 'false');
       dragged = null;
+      longPressed = false;
     });
     document.addEventListener('pointercancel', () => {
       clearTimeout(timer);
+      timer = null;
+      pendingCard = null;
       if (dragged) dragged.dataset.dragging = 'false';
       document.querySelectorAll('[data-drop]').forEach((n) => n.dataset.drop = 'false');
       dragged = null;
+      longPressed = false;
     });
     document.addEventListener('pointermove', (event) => {
       if (!dragged) {
-        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
+        if (pendingCard && Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
           clearTimeout(timer);
           timer = null;
+          if (pendingPointerType !== 'touch') {
+            dragged = pendingCard;
+            dragged.dataset.dragging = 'true';
+          }
+          pendingCard = null;
         }
-        return;
+        if (!dragged) return;
       }
       const over = document.elementFromPoint(event.clientX, event.clientY);
       const target = over && over.closest('.note, .card');
@@ -260,6 +374,12 @@
       if (target && target !== dragged) target.dataset.drop = 'true';
     });
     document.addEventListener('click', (event) => {
+      if (longPressed) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        longPressed = false;
+        return;
+      }
       if (!suppressClick) return;
       suppressClick = false;
       event.preventDefault();

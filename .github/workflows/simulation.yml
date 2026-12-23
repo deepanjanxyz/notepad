@@ -89,7 +89,15 @@ jobs:
         run: chmod +x gradlew
 
       - name: Assemble the debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          # A cold runner occasionally fails to resolve a plugin from the Gradle
+          # plugin portal on the first try. One retry separates that blip from a
+          # real build error, which fails the job on the second run too.
+          if ! ./gradlew :app:assembleDebug --no-daemon; then
+            echo "::warning::The first Gradle run failed; retrying once before giving up."
+            sleep 10
+            ./gradlew :app:assembleDebug --no-daemon
+          fi
 
       - name: Collect the debug APK
         run: |

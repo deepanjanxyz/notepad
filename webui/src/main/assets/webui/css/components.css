@@ -134,6 +134,14 @@
 }
 
 .icon-button:hover { border-color: var(--rule); }
+.icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+#newNoteButton { position: fixed; z-index: 18; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 58px; height: 58px; color: #fff; background: var(--accent); border: 0; border-radius: 20px; box-shadow: 0 10px 28px rgba(45, 61, 151, .28); }
+#newNoteButton svg { width: 27px; height: 27px; }
+#newNoteButton:hover { transform: translateY(-2px); }
+#newDrawingButton { width: 42px; height: 42px; border: 1px solid var(--rule); }
+.note-context-menu { padding: 7px; background: var(--surface); border-color: var(--rule); border-radius: 16px; box-shadow: 0 14px 40px rgba(20, 29, 48, .2); }
+.note-context-menu button { min-height: 42px; padding: 9px 12px; border-radius: 11px; }
+.note-context-menu button:last-child { color: var(--danger); }
 
 .text-button {
   padding: 5px 10px;

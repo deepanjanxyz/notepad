@@ -698,17 +698,20 @@ fun NoteEditorScreen(
                 stored.audioRef == null -> stored.error ?: "The recording could not be saved."
                 else -> null
             }
+            if (stored?.stopped == true) {
+                voiceRecording = false
+                voiceSeconds = 0
+                stopped = true
+                if (stored.audioRef != null) {
+                    // A new recording replaces the old one, so the player must stop pointing at it.
+                    voicePlayer?.release()
+                    voicePlayer = null
+                    voicePlaying = false
+                    voiceAudioRef = stored.audioRef
+                }
+            }
             if (failure != null) {
                 snackbarHostState.showSnackbar(failure)
-            } else {
-                voiceRecording = false
-                // A new recording replaces the old one, so the player must stop pointing at it.
-                voicePlayer?.release()
-                voicePlayer = null
-                voicePlaying = false
-                voiceSeconds = 0
-                voiceAudioRef = stored?.audioRef
-                stopped = true
             }
         }
         return stopped

@@ -16,6 +16,8 @@ let noteEditable = true;
 const inFlightCreates = new Map();
 // Newest snapshot of each note object; older ones still waiting are skipped.
 const latestSnapshots = new WeakMap();
+const noteColorVersions = new WeakMap();
+const lastSaveTasks = new WeakMap();
 const latestSavedSeq = new Map();
 
 function normalizeTags(raw) {
@@ -202,6 +204,7 @@ function buildSaveSnapshot() {
     session: editorSession,
     originNote: current,
     noteKey: hasId ? id : currentClientKey,
+    colorVersion: noteColorVersions.get(current) || 0,
     seq: 0, // allocated under the queue lock in save()
     payload
   };
@@ -237,7 +240,7 @@ async function postSave(snapshot) {
 }
 
 function save() {
-  if (!current || !noteEditable) return;
+  if (!current || !noteEditable) return Promise.resolve(null);
   const snapshot = buildSaveSnapshot();
   latestSnapshots.set(snapshot.originNote, snapshot);
   isDirty = false;
@@ -283,11 +286,14 @@ function save() {
         for (const [seq, key] of unpersistedSaves) {
           if (String(key) === identity && seq <= snapshot.seq) unpersistedSaves.delete(seq);
         }
+        const isLatestColor = (noteColorVersions.get(snapshot.originNote) || 0) === snapshot.colorVersion;
         if (savedId) {
           snapshot.originNote.id = savedId;
           snapshot.originNote.title = snapshot.payload.title;
           snapshot.originNote.content = snapshot.payload.content;
-          snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
+          if (isLatestColor) {
+            snapshot.originNote.colorIndex = snapshot.payload.colorIndex;
+          }
           snapshot.originNote.tags = snapshot.payload.tags.join(',');
           snapshot.originNote.pinned = snapshot.payload.pinned;
         }
@@ -322,6 +328,7 @@ function save() {
     });
   })();
 
+  lastSaveTasks.set(snapshot.originNote, task);
   if (snapshot.payload.id === '0') {
     inFlightCreates.set(snapshot.noteKey, task);
     task.finally(() => {
@@ -330,15 +337,31 @@ function save() {
       }
     });
   }
+  return task;
 }
 
 function flushPendingSave() {
   if (saveTimer !== null) {
     clearTimeout(saveTimer);
     saveTimer = null;
-    save();
+    return save();
   } else if (isDirty && current) {
-    save();
+    return save();
+  }
+  return Promise.resolve(null);
+}
+
+async function drainPendingSaves(note) {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    await save();
+  } else if (isDirty && current === note) {
+    await save();
+  }
+  const active = note ? lastSaveTasks.get(note) : null;
+  if (active) {
+    await active.catch(() => null);
   }
 }
 
@@ -357,12 +380,18 @@ function open(note) {
   el('title').focus();
 }
 
-function closeEditor() {
-  flushPendingSave();
+function closeEditorWithoutSave() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
   el('editor').hidden = true;
   current = null;
   currentClientKey = null;
   isDirty = false;
+}
+
+function closeEditor() {
+  flushPendingSave();
+  closeEditorWithoutSave();
 }
 
 function scheduleSave() {
@@ -445,6 +474,7 @@ if (el('noteColour')) {
   el('noteColour').addEventListener('change', (event) => {
     if (!current) return;
     current.colorIndex = Number(event.target.value) || 0;
+    noteColorVersions.set(current, (noteColorVersions.get(current) || 0) + 1);
     scheduleSave();
   });
 }
@@ -453,8 +483,11 @@ if (el('deleteNote')) {
     if (!current || !current.id || String(current.id) === '0') return;
     if (!window.confirm('Move this note to Trash?')) return;
     const note = current;
+    const actionSession = editorSession;
+    await drainPendingSaves(note);
+    if (current !== note || editorSession !== actionSession) return;
     const ok = await runNoteAction({action: 'trash', id: String(note.id)});
-    if (ok && current === note) closeEditor();
+    if (ok && current === note && editorSession === actionSession) closeEditorWithoutSave();
   });
 }
 el('newNoteButton').addEventListener('click', () => open({id: null, title: '', content: '', colorIndex: 0, tags: '', pinned: false, archived: false}));

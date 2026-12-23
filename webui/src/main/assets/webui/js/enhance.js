@@ -249,9 +249,11 @@
     applyNoteFilters();
   }
 
-  /* ---------- long press drag ---------- */
+  /* ---------- long press menu & drag reorder ---------- */
   function dragAndDrop() {
     let dragged = null;
+    let pendingCard = null;
+    let pendingPointerType = '';
     let timer = null;
     let suppressClick = false;
     let startX = 0;
@@ -312,11 +314,16 @@
 
     document.addEventListener('pointerdown', (event) => {
       suppressClick = false;
+      if (event.button && event.button !== 0) return;
+      if (event.target.closest('button, a, input, select, textarea, .note-context-menu')) return;
       const card = event.target.closest('.note, .card');
       if (!card) return;
+      pendingCard = card;
+      pendingPointerType = event.pointerType || '';
       startX = event.clientX;
       startY = event.clientY;
       timer = setTimeout(() => {
+        pendingCard = null;
         longPressed = true;
         suppressClick = true;
         openContextMenu(card, event.clientX, event.clientY);
@@ -324,6 +331,8 @@
     });
     document.addEventListener('pointerup', (event) => {
       clearTimeout(timer);
+      timer = null;
+      pendingCard = null;
       if (dragged) {
         const target = document.elementFromPoint(event.clientX, event.clientY)
           ?.closest('.note, .card');
@@ -339,6 +348,8 @@
     });
     document.addEventListener('pointercancel', () => {
       clearTimeout(timer);
+      timer = null;
+      pendingCard = null;
       if (dragged) dragged.dataset.dragging = 'false';
       document.querySelectorAll('[data-drop]').forEach((n) => n.dataset.drop = 'false');
       dragged = null;
@@ -346,11 +357,16 @@
     });
     document.addEventListener('pointermove', (event) => {
       if (!dragged) {
-        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
+        if (pendingCard && Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
           clearTimeout(timer);
           timer = null;
+          if (pendingPointerType !== 'touch') {
+            dragged = pendingCard;
+            dragged.dataset.dragging = 'true';
+          }
+          pendingCard = null;
         }
-        return;
+        if (!dragged) return;
       }
       const over = document.elementFromPoint(event.clientX, event.clientY);
       const target = over && over.closest('.note, .card');

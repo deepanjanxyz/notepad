@@ -372,7 +372,7 @@
     <string name="elite_memo_api_https_active">El servidor HTTPS está activo</string>
     <string name="elite_memo_api_https_inactive">HTTPS no está activo</string>
     <string name="elite_memo_api_certificate_not_verified">Estado de instalación del certificado: no verificado. Android requiere que confirmes la instalación en los ajustes del sistema.</string>
-    <string name="elite_memo_api_certificate_install_help">Abre el enlace del certificado desde la página del navegador y sigue las indicaciones de Android. La aplicación no puede instalar ni verificar un certificado de confianza de forma silenciosa.</string>
+    <string name="elite_memo_api_certificate_install_help">Abre el enlace del certificado desde la página del navegador y sigue las instrucciones de confianza del certificado para el dispositivo donde usas el navegador. La aplicación no puede instalar ni verificar un certificado de confianza de forma silenciosa.</string>
     <string name="elite_memo_api_connect">Conectar</string>
     <string name="elite_memo_api_locked_hint">Las funciones avanzadas aparecen cuando la app complementaria está conectada.</string>
     <string name="elite_memo_api_port_label">Puerto</string>

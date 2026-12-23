@@ -2,7 +2,7 @@
 .editor[hidden] { display: none; }
 .editor .title { flex: 0 0 auto; padding: 14px 0; color: var(--ink); background: transparent; border: 0; outline: 0; font: 700 clamp(26px, 5vw, 42px)/1.2 var(--font-ui); }
 .editor .body { flex: 1 0 50vh; min-height: 48vh; padding: 12px 0 40px; color: var(--ink); background: transparent; border: 0; outline: 0; resize: none; font: 18px/1.7 var(--font-read); }
-.editor .title:focus-visible, .editor .body:focus-visible { outline: 0; }
+.editor .title:focus-visible, .editor .body:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius1); }
 .note {
   max-width: 74ch;
   margin: 0 auto;

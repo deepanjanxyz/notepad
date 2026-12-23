@@ -286,7 +286,7 @@
     <string name="elite_memo_api_https_active">HTTPS সার্ভার চালু আছে</string>
     <string name="elite_memo_api_https_inactive">HTTPS চালু নেই</string>
     <string name="elite_memo_api_certificate_not_verified">সার্টিফিকেট ইনস্টলেশনের অবস্থা: যাচাই করা যায়নি। Android-এ সিস্টেম সেটিংসে আপনাকে ইনস্টলেশন নিশ্চিত করতে হবে।</string>
-    <string name="elite_memo_api_certificate_install_help">ব্রাউজার পেজের সার্টিফিকেট লিংক খুলে Android-এর নির্দেশনা অনুসরণ করুন। অ্যাপটি নীরবে বিশ্বস্ত সার্টিফিকেট ইনস্টল বা যাচাই করতে পারে না।</string>
+    <string name="elite_memo_api_certificate_install_help">ব্রাউজার পেজের সার্টিফিকেট লিংক খুলে যে ডিভাইসে ব্রাউজার চলছে তার সার্টিফিকেট ট্রাস্ট নির্দেশনা অনুসরণ করুন। অ্যাপটি নীরবে বিশ্বস্ত সার্টিফিকেট ইনস্টল বা যাচাই করতে পারে না।</string>
     <string name="elite_memo_api_connect">সংযুক্ত করুন</string>
     <string name="elite_memo_api_locked_hint">কম্প্যানিয়ন অ্যাপ সংযুক্ত হলেই উন্নত ফিচারগুলো দেখা যাবে।</string>
     <string name="elite_memo_api_port_label">পোর্ট</string>

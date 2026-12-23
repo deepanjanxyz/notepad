@@ -79,6 +79,30 @@ interface NoteDao {
     @Update
     suspend fun updateNote(entity: NoteEntity): Int
 
+    /**
+     * Updates the editable content columns of an existing note without touching
+     * lifecycle flags (`IN_TRASH`, `TRASHED_AT`, `CLIENT_ID`) that another write
+     * (such as moving the note to Trash) may have changed concurrently.
+     */
+    @Suppress("LongParameterList")
+    @Query(
+        "UPDATE notes_table SET TITLE = :title, CONTENT = :content, COLOR_INDEX = :colorIndex, " +
+            "TAGS = :tags, PINNED = :isPinned, IN_ARCHIVE = :inArchive, " +
+            "REMINDER_TIME = :reminderTime, UPDATED_AT = :updatedAt " +
+            "WHERE ID = :id"
+    )
+    suspend fun updateNoteContent(
+        id: Long,
+        title: String,
+        content: String,
+        colorIndex: Int,
+        tags: String,
+        isPinned: Boolean,
+        inArchive: Boolean,
+        reminderTime: Long?,
+        updatedAt: Long
+    ): Int
+
     @Query("UPDATE notes_table SET IN_TRASH = 1, TRASHED_AT = :trashedAt WHERE ID = :id")
     suspend fun moveToTrash(id: Long, trashedAt: Long): Int
 

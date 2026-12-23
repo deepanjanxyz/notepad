@@ -286,7 +286,7 @@
     <string name="elite_memo_api_https_active">HTTPS सर्वर चल रहा है</string>
     <string name="elite_memo_api_https_inactive">HTTPS सक्रिय नहीं है</string>
     <string name="elite_memo_api_certificate_not_verified">सर्टिफ़िकेट इंस्टॉलेशन की स्थिति: सत्यापित नहीं। Android पर सिस्टम सेटिंग में आपको इंस्टॉलेशन की पुष्टि करनी होगी।</string>
-    <string name="elite_memo_api_certificate_install_help">ब्राउज़र पेज पर सर्टिफ़िकेट लिंक खोलें और Android के निर्देशों का पालन करें। यह ऐप चुपचाप विश्वसनीय सर्टिफ़िकेट इंस्टॉल या सत्यापित नहीं कर सकता।</string>
+    <string name="elite_memo_api_certificate_install_help">ब्राउज़र पेज पर सर्टिफ़िकेट लिंक खोलें और जिस डिवाइस पर ब्राउज़र चल रहा है, उसके सर्टिफ़िकेट ट्रस्ट निर्देशों का पालन करें। यह ऐप चुपचाप विश्वसनीय सर्टिफ़िकेट इंस्टॉल या सत्यापित नहीं कर सकता।</string>
     <string name="elite_memo_api_connect">कनेक्ट करें</string>
     <string name="elite_memo_api_locked_hint">साथी ऐप जुड़ने के बाद ही उन्नत सुविधाएँ दिखती हैं।</string>
     <string name="elite_memo_api_port_label">पोर्ट</string>

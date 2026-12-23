@@ -235,13 +235,14 @@ class EliteMemoApiBridge(context: Context) {
         pending[requestId] = deferred
         installListeners[requestId] = onProgress
         try {
-            bridge.installRelease(session, requestId, apkUrl, versionLabel)
+            // runCatching keeps a failing binder call from escaping, without a catch
+            // clause broad enough to swallow exceptions this code cannot name.
+            runCatching { bridge.installRelease(session, requestId, apkUrl, versionLabel) }
+                .onFailure { error ->
+                    return@withContext BridgeResult.Failure(ERROR_UNAVAILABLE, error.message.orEmpty())
+                }
             withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
                 ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_DOWNLOAD_TIMEOUT)
-        } catch (exception: RemoteException) {
-            BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
-        } catch (exception: Exception) {
-            BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
         } finally {
             pending.remove(requestId)
             installListeners.remove(requestId)

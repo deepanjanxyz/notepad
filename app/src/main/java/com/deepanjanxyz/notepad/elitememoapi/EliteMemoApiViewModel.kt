@@ -53,7 +53,10 @@ data class EliteMemoApiUiState(
     val installs: Map<ReleaseChannel, InstallState> = emptyMap(),
     val permissionPrompt: Boolean = false,
     val installedVersion: String = "",
-    val webUrl: String? = null
+    val webUrl: String? = null,
+    val certFingerprint: String? = null,
+    val certValid: Boolean? = null,
+    val certExpiresAt: String? = null
 )
 
 /**
@@ -261,9 +264,15 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 val body = runCatching { JSONObject(result.payloadJson) }.getOrNull()
                 val url = body?.optString("url").orEmpty()
                 val problem = body?.optString("error").orEmpty()
+                val fingerprint = body?.optString("fingerprint").orEmpty()
+                val certValid = if (body != null && body.has("certValid")) body.optBoolean("certValid") else null
+                val certExpiresAt = body?.optString("certExpiresAt").orEmpty()
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     webUrl = if (url.isBlank()) null else url,
+                    certFingerprint = if (url.isBlank() || fingerprint.isBlank()) null else fingerprint,
+                    certValid = if (url.isBlank()) null else certValid,
+                    certExpiresAt = if (url.isBlank() || certExpiresAt.isBlank()) null else certExpiresAt,
                     error = if (problem.isBlank()) null else problem
                 )
             }

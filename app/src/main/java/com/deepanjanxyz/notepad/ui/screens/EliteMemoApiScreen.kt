@@ -768,6 +768,9 @@ private fun WebShareCard(
             } else {
                 ConnectionSecurityStatus(
                     httpsActive = webUrl.startsWith("https://"),
+                    certValid = state.certValid,
+                    fingerprint = state.certFingerprint,
+                    expiresAt = state.certExpiresAt,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(10.dp))

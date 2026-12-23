@@ -4,99 +4,148 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Trust the local certificate</title>
+<title>Certificate &amp; HTTPS Setup — Elite Memo Pro</title>
 <link rel="stylesheet" href="css/tokens.css">
 <style>
-  body{margin:0;padding:24px;background:var(--surface,#f7f5f0);color:var(--ink,#16181d);
-       font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
-  main{max-width:720px;margin:0 auto}
-  h1{font-size:1.35em;margin:0 0 4px}
-  h2{font-size:1.05em;margin:26px 0 8px}
-  p,li{color:var(--muted,#4a5160)}
+  *{box-sizing:border-box}
+  body{margin:0;padding:0;background:var(--paper,#f3f3f3);color:var(--ink,#1f1f1f);font:13px/1.6 var(--font-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif)}
+  header{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--surface,#fff);border-bottom:1px solid var(--rule,#e0e0e0)}
+  header a{color:var(--accent,#005fb8);text-decoration:none;font-size:12px;font-weight:500}
+  header a:hover{text-decoration:underline}
+  header .title{font-weight:600;font-size:13px}
+  main{max-width:780px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:18px;font-weight:600;margin:0 0 6px;letter-spacing:-0.01em}
+  h2{font-size:14px;font-weight:600;margin:24px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--rule,#e0e0e0)}
+  p,li{color:var(--ink-soft,#4e4e4e)}
   ol,ul{padding-left:20px;margin:8px 0}
-  .note{border-left:3px solid var(--accent,#3b6ef6);padding:8px 12px;margin:14px 0;background:rgba(59,110,246,.06)}
-  .warn{border-left:3px solid #d14343;padding:8px 12px;margin:14px 0;background:rgba(209,67,67,.06)}
-  .why{border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:14px;margin:14px 0}
-  code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:5px;font-size:.92em}
-  .download{display:inline-block;margin:10px 0;padding:12px 18px;border-radius:12px;background:var(--accent,#3b6ef6);color:#fff;text-decoration:none}
+  li{margin:4px 0}
+  code{font-family:var(--font-mono,ui-monospace,Consolas,monospace);background:var(--surface-sunken,#ececec);padding:1px 5px;border-radius:3px;font-size:12px;color:var(--ink,#1f1f1f)}
+  .downloads{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:4px;font-size:12px;font-weight:600;text-decoration:none;border:1px solid var(--rule,#e0e0e0);background:var(--surface,#fff);color:var(--ink,#1f1f1f)}
+  .btn:hover{border-color:var(--accent,#005fb8)}
+  .btn-primary{background:var(--accent,#005fb8);color:#fff;border-color:var(--accent,#005fb8)}
+  .btn-primary:hover{background:var(--accent-hover,#004f99)}
+  .panel{background:var(--surface,#fff);border:1px solid var(--rule,#e0e0e0);border-radius:6px;padding:14px 16px;margin:14px 0}
+  .status-grid{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;font-size:12px;margin-top:8px}
+  .status-label{color:var(--ink-faint,#717171);font-weight:500}
+  .status-value{font-family:var(--font-mono,ui-monospace,Consolas,monospace);color:var(--ink,#1f1f1f);overflow-wrap:anywhere}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+  .badge-ok{background:rgba(16,124,65,.12);color:#107c41}
+  .badge-warn{background:rgba(196,43,28,.12);color:#c42b1c}
+  .note{border-left:3px solid var(--accent,#005fb8);padding:10px 12px;margin:14px 0;background:var(--surface,#fff);border-top:1px solid var(--rule,#e0e0e0);border-right:1px solid var(--rule,#e0e0e0);border-bottom:1px solid var(--rule,#e0e0e0);border-radius:0 4px 4px 0}
+  .warn{border-left:3px solid var(--danger,#c42b1c);padding:10px 12px;margin:14px 0;background:var(--surface,#fff);border-top:1px solid var(--rule,#e0e0e0);border-right:1px solid var(--rule,#e0e0e0);border-bottom:1px solid var(--rule,#e0e0e0);border-radius:0 4px 4px 0}
+  @media (max-width:560px){.status-grid{grid-template-columns:1fr;gap:2px}.status-label{margin-top:6px}}
 </style>
 </head>
 <body>
+<header>
+  <span class="title">Elite Memo Pro — Certificate &amp; HTTPS</span>
+  <a href="/">← Back to workspace</a>
+</header>
 <main>
-  <h1>Trust the local certificate</h1>
-  <p>Elite Memo Pro serves this page over HTTPS on your own network. The certificate is issued by a
-  private authority on the phone, so no browser trusts it until that authority is installed once on
-  this device. Installing it is what turns the warning into a padlock and what lets the microphone
-  work, because browsers only hand over a microphone on a secure origin.</p>
+  <h1>Trust the local Root CA</h1>
+  <p>Elite Memo Pro serves your workspace over HTTPS on your local network using a persistent private
+  Root CA generated on your phone. Trusting it once removes browser warnings and enables secure-origin
+  features like the microphone — even when your phone's Wi-Fi IP changes.</p>
 
-  <a class="download" href="cert" download="elite-memo-ca.crt">Download the certificate</a>
-
-  <div class="why">
-    <strong>What installing it does, and does not do</strong>
-    <ul>
-      <li>Browsers honour a user-installed authority, so Chrome, Edge and Safari stop warning once it is installed in the store that browser reads.</li>
-      <li>Android apps do not: since Android 7 they ignore user authorities unless they opt in, so only browsers benefit.</li>
-      <li>Firefox on Windows and macOS follows the system store by default. Firefox on Linux keeps its own store and needs a separate import.</li>
-      <li>Chrome, Chromium and Edge on Linux use the NSS database (<code>~/.pki/nssdb</code>), not the system CA store, so they need a separate import too.</li>
-      <li>iOS needs two steps: install the profile, then enable full trust in Certificate Trust Settings.</li>
-    </ul>
+  <div class="downloads">
+    <a class="btn btn-primary" href="/cert" download="elite-memo-ca.crt">Download CA (.crt — Android / Windows / macOS)</a>
+    <a class="btn" href="/cert.pem" download="elite-memo-ca.pem">Download CA (.pem — Linux / curl / NSS)</a>
   </div>
+
+  <section class="panel" id="certStatusPanel" aria-live="polite">
+    <strong>Live Certificate Status</strong>
+    <span id="certBadge" class="badge badge-warn" style="margin-left:8px">Checking…</span>
+    <div class="status-grid" id="certStatusGrid">
+      <span class="status-label">HTTPS Server</span><span class="status-value" id="stHttps">—</span>
+      <span class="status-label">CA Status</span><span class="status-value" id="stCa">—</span>
+      <span class="status-label">SHA-256 Fingerprint</span><span class="status-value" id="stFp">—</span>
+      <span class="status-label">Subject</span><span class="status-value" id="stSub">—</span>
+      <span class="status-label">Issuer</span><span class="status-value" id="stIss">—</span>
+      <span class="status-label">Valid Until</span><span class="status-value" id="stExp">—</span>
+      <span class="status-label">SAN Addresses</span><span class="status-value" id="stSan">—</span>
+    </div>
+  </section>
 
   <h2>Android</h2>
   <ol>
-    <li>Tap the download button above; the file lands in Downloads.</li>
-    <li>Open Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate. (On some phones, search Settings for <em>CA certificate</em>.)</li>
-    <li>Confirm the warning, pick <code>elite-memo-ca.crt</code>, and unlock with your PIN/biometric.</li>
-    <li>Chrome and Edge now load the page without a warning. Firefox for Android ignores user CAs by default unless enabled in its Secret Settings. Other apps still do not trust it.</li>
-    <li>To remove it later: Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → User credentials → remove the Elite Memo certificate.</li>
-  </ol>
-
-  <h2>Windows</h2>
-  <ol>
-    <li>Download the file, then double-click it and choose <em>Install Certificate</em>.</li>
-    <li>Select <em>Current User</em> → <em>Place all certificates in the following store</em> → <em>Trusted Root Certification Authorities</em>.</li>
-    <li>Restart the browser. Chrome and Edge read the Windows store; Firefox picks it up through its third-party roots setting, which is on by default.</li>
-    <li>To remove it later: run <code>certmgr.msc</code>, open <em>Trusted Root Certification Authorities</em> → <em>Certificates</em>, and delete the Elite Memo entry.</li>
+    <li>Tap <strong>Download CA (.crt)</strong> above. The file saves to <code>Downloads/elite-memo-ca.crt</code>.</li>
+    <li>Open <strong>Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate</strong> (search Settings for <em>CA certificate</em> if your OEM moves it).</li>
+    <li>Confirm the prompt, pick <code>elite-memo-ca.crt</code>, and authenticate with your screen lock.</li>
+    <li>Chrome and Edge will trust the local server without warnings. Firefox for Android ignores user CAs by default unless enabled in Secret Settings.</li>
+    <li>To remove it later: <strong>Settings → Security &amp; privacy → Encryption &amp; credentials → User credentials</strong> → remove <em>Elite Memo Pro Local CA</em>.</li>
   </ol>
 
   <h2>Linux</h2>
   <ol>
-    <li>System tools (curl, etc.): on Debian/Ubuntu, copy the file to <code>/usr/local/share/ca-certificates/elite-memo-ca.crt</code> and run <code>sudo update-ca-certificates</code>. On Fedora/RHEL, copy it to <code>/etc/pki/ca-trust/source/anchors/</code> and run <code>sudo update-ca-trust extract</code>.</li>
-    <li>Chrome, Chromium and Edge on Linux do <strong>not</strong> read <code>update-ca-certificates</code>. Open <code>chrome://settings/certificates</code> (or <code>edge://settings/privacy</code> → Security → Manage certificates) → <em>Authorities</em> → <em>Import</em>, pick <code>elite-memo-ca.crt</code>, and tick <em>Trust this certificate for identifying websites</em>. (With Chrome's newer certificate manager, choose <em>Local certificates</em> → <em>Custom</em> → <em>Trusted Certificates</em> → <em>Import</em>.)</li>
-    <li>Alternatively, import it into the NSS database from a terminal: <code>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "Elite Memo" -i elite-memo-ca.crt</code>, then restart the browser.</li>
-    <li>Firefox on Linux keeps its own store: open <code>about:preferences#privacy</code> → <em>Certificates</em> → <em>View Certificates</em> → <em>Authorities</em> → <em>Import</em>, and tick <em>Trust this CA to identify websites</em>.</li>
-    <li>To remove it later: delete it from the browser's certificate manager, and if you added it to the system store, delete the copied file and re-run <code>update-ca-certificates --fresh</code> (or <code>update-ca-trust extract</code>).</li>
+    <li>Download <code>elite-memo-ca.pem</code> (or <code>elite-memo-ca.crt</code>) above.</li>
+    <li><strong>System store (curl, wget, etc.):</strong>
+      <ul>
+        <li>Debian/Ubuntu: <code>sudo cp elite-memo-ca.pem /usr/local/share/ca-certificates/elite-memo-ca.crt &amp;&amp; sudo update-ca-certificates</code></li>
+        <li>Fedora/RHEL: <code>sudo cp elite-memo-ca.pem /etc/pki/ca-trust/source/anchors/elite-memo-ca.pem &amp;&amp; sudo update-ca-trust extract</code></li>
+        <li>Arch Linux: <code>sudo trust anchor elite-memo-ca.pem</code></li>
+      </ul>
+    </li>
+    <li><strong>Chrome / Chromium / Edge (NSS database):</strong> <code>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "Elite Memo Pro Local CA" -i elite-memo-ca.pem</code>, then restart the browser.</li>
+    <li><strong>Firefox:</strong> open <code>about:preferences#privacy</code> → <em>Certificates</em> → <em>View Certificates</em> → <em>Authorities</em> → <em>Import</em>, pick <code>elite-memo-ca.pem</code>, and enable <em>Trust this CA to identify websites</em>.</li>
+  </ol>
+
+  <h2>Windows</h2>
+  <ol>
+    <li>Download <code>elite-memo-ca.crt</code> above, then double-click it and click <em>Install Certificate</em>.</li>
+    <li>Select <strong>Current User</strong> → <em>Place all certificates in the following store</em> → <strong>Trusted Root Certification Authorities</strong>.</li>
+    <li>Or via PowerShell: <code>Import-Certificate -FilePath .\elite-memo-ca.crt -CertStoreLocation Cert:\CurrentUser\Root</code></li>
+    <li>Restart your browser. Chrome, Edge, and Firefox (default third-party roots policy) will trust it.</li>
+    <li>To remove it later: run <code>certmgr.msc</code>, open <em>Trusted Root Certification Authorities → Certificates</em>, and remove <em>Elite Memo Pro Local CA</em>.</li>
   </ol>
 
   <h2>macOS</h2>
   <ol>
-    <li>Double-click the file; Keychain Access opens.</li>
-    <li>Add it to the <em>System</em> keychain, double-click the entry, open <em>Trust</em>, and set <em>When using this certificate</em> to <em>Always Trust</em>.</li>
-    <li>Restart the browser if it still warns. Safari, Chrome and Edge follow the keychain; Firefox follows it by default on modern macOS.</li>
-    <li>To remove it later: open Keychain Access, select the <em>System</em> keychain, and delete the Elite Memo certificate.</li>
+    <li>Double-click <code>elite-memo-ca.crt</code> to open Keychain Access.</li>
+    <li>Add it to the <em>System</em> keychain, open it, expand <em>Trust</em>, and set <em>When using this certificate</em> to <em>Always Trust</em>.</li>
+    <li>Restart your browser if the warning persists.</li>
   </ol>
 
   <h2>iOS and iPadOS</h2>
   <ol>
-    <li>Open this page in Safari and tap the download button above to download the configuration profile.</li>
-    <li>Open Settings → General → VPN &amp; Device Management → select the downloaded profile → <em>Install</em>.</li>
-    <li>Open Settings → General → About → Certificate Trust Settings → switch on full trust for the Elite Memo certificate. Skipping this step leaves Safari, Chrome and Edge warning.</li>
-    <li>To remove it later: Settings → General → VPN &amp; Device Management → select the profile → <em>Remove Profile</em>.</li>
+    <li>Download <code>elite-memo-ca.crt</code> in Safari.</li>
+    <li>Open <strong>Settings → General → VPN &amp; Device Management</strong> and install the profile.</li>
+    <li>Open <strong>Settings → General → About → Certificate Trust Settings</strong> and enable full trust for <em>Elite Memo Pro Local CA</em>.</li>
   </ol>
 
   <div class="warn">
-    <strong>Expired or replaced certificate?</strong> If your browser shows a date or authority error
-    (such as <code>ERR_CERT_DATE_INVALID</code> or <code>ERR_CERT_AUTHORITY_INVALID</code>) after
-    reinstalling the companion app or resetting the server, remove the old Elite Memo certificate
-    using the steps above, download a fresh copy from this page, and install it again. Only trust a
-    certificate downloaded directly from your own phone's local network address.
+    <strong>Certificate changed or expired?</strong> If you reinstall the companion app or reset its storage,
+    remove the old <em>Elite Memo Pro Local CA</em> entry first, download a fresh copy from this page, and install it again.
   </div>
 
   <div class="note">
-    One device, one install. The authority lives on the phone that serves this page, so a second
-    laptop or tablet needs the same file installed once more — the certificate cannot be pushed to
-    another device, because browsers only accept a root from the person using them.
+    Always verify the SHA-256 fingerprint above against the companion app on your phone before trusting a certificate.
   </div>
 </main>
+<script>
+(async function () {
+  const badge = document.getElementById('certBadge');
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || '—'; };
+  try {
+    const res = await fetch('/api/cert/status', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const ok = Boolean(data.httpsActive && data.isCaValid);
+    badge.textContent = ok ? 'Active & Valid' : (data.httpsActive ? 'HTTPS Active (Check CA)' : 'Inactive');
+    badge.className = 'badge ' + (ok ? 'badge-ok' : 'badge-warn');
+    set('stHttps', data.httpsActive ? 'Active (TLS)' : 'Inactive');
+    set('stCa', data.isCaValid ? 'Valid Local Root CA' : 'Expired or Invalid');
+    set('stFp', data.fingerprint);
+    set('stSub', data.subject);
+    set('stIss', data.issuer);
+    set('stExp', data.notAfter);
+    set('stSan', Array.isArray(data.sanAddresses) && data.sanAddresses.length ? data.sanAddresses.join(', ') : data.ipAddress);
+  } catch (err) {
+    badge.textContent = 'Unavailable';
+    badge.className = 'badge badge-warn';
+    set('stHttps', 'Could not query /api/cert/status');
+  }
+})();
+</script>
 </body>
 </html>

@@ -11,14 +11,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.R
 
 @Composable
-internal fun ConnectionSecurityStatus(httpsActive: Boolean, modifier: Modifier = Modifier) {
+internal fun ConnectionSecurityStatus(
+    httpsActive: Boolean,
+    modifier: Modifier = Modifier,
+    certValid: Boolean? = null,
+    fingerprint: String? = null,
+    expiresAt: String? = null
+) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -34,11 +41,32 @@ internal fun ConnectionSecurityStatus(httpsActive: Boolean, modifier: Modifier =
                 color = if (httpsActive) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error
             )
-            Text(
-                text = stringResource(R.string.elite_memo_api_certificate_not_verified),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (certValid != null) {
+                Text(
+                    text = if (certValid) {
+                        "Local Root CA is valid" + (expiresAt?.takeIf { it.isNotBlank() }?.let { " (until $it)" } ?: "")
+                    } else {
+                        "Local Root CA is expired or invalid — restart the server to regenerate it."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (certValid) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.elite_memo_api_certificate_not_verified),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!fingerprint.isNullOrBlank()) {
+                Text(
+                    text = "SHA-256: $fingerprint",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = stringResource(R.string.elite_memo_api_certificate_install_help),
                 style = MaterialTheme.typography.bodySmall,

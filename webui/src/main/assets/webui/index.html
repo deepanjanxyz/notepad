@@ -17,14 +17,21 @@
   <span class="counter" id="counter"></span>
   <span class="connection" id="connection">Connecting…</span>
   <a class="cert-link" href="cert.html" aria-label="Certificate and connection settings" title="Certificate and connection settings">Security</a>
-  <button class="icon-button" id="newNoteButton" type="button" aria-label="New note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button class="icon-button" id="newDrawingButton" type="button" aria-label="New drawing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10.8-10.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/><path d="m14.8 6.2 3 3"/></svg></button>
 </header>
 
 <main class="workspace" id="workspace">
   <div class="tags" id="tags"></div>
   <div id="noteList" class="note-list"></div>
 </main>
+
+<div class="fab-dock" aria-label="Quick create actions">
+  <button class="fab fab-secondary" id="newDrawingButton" type="button" aria-label="New drawing" title="New drawing">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10.8-10.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/><path d="m14.8 6.2 3 3"/></svg>
+  </button>
+  <button class="fab fab-primary" id="newNoteButton" type="button" aria-label="New note" title="New note">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
 
 <section class="editor" id="editor" hidden>
   <div class="editor-bar">

@@ -96,7 +96,5 @@ class SaveNoteUseCase(private val repository: NoteRepository) {
         )
     }
 
-    suspend operator fun invoke(note: Note): Long {
-        return repository.insertOrUpdate(note)
-    }
+    suspend operator fun invoke(note: Note): Long = repository.insertOrUpdate(note)
 }

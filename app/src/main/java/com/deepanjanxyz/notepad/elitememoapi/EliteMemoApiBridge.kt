@@ -59,6 +59,15 @@ data class InstallProgress(
 private const val TAG = "EliteMemoApiBridge"
 private const val MSG_NOT_CONNECTED = "Not connected."
 private const val MSG_NO_SESSION = "No session."
+private const val MSG_REQUEST_TIMEOUT = "The request timed out."
+private const val MSG_DOWNLOAD_TIMEOUT = "The download timed out."
+private const val MSG_WRITE_FAILED = "The write failed."
+private const val MSG_NO_NOTE = "No note given."
+private const val MSG_UNKNOWN_ACTION = "Unknown action."
+private const val JSON_ERROR = "error"
+private const val JSON_ID = "id"
+private const val JSON_CONTENT = "content"
+private const val JSON_COLOR_INDEX = "colorIndex"
 
 class EliteMemoApiBridge(context: Context) {
     private val appContext = context.applicationContext
@@ -203,7 +212,7 @@ class EliteMemoApiBridge(context: Context) {
                 ByteArray(0)
             )
             withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
-                ?: BridgeResult.Failure(ERROR_TIMEOUT, "The request timed out.")
+                ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_REQUEST_TIMEOUT)
         } catch (exception: RemoteException) {
             BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
         } finally {
@@ -228,10 +237,10 @@ class EliteMemoApiBridge(context: Context) {
         try {
             bridge.installRelease(session, requestId, apkUrl, versionLabel)
             withTimeoutOrNull(INSTALL_TIMEOUT_MS) { deferred.await() }
-                ?: BridgeResult.Failure(ERROR_TIMEOUT, "The download timed out.")
+                ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_DOWNLOAD_TIMEOUT)
         } catch (exception: RemoteException) {
             BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
-        } catch (exception: SecurityException) {
+        } catch (exception: Exception) {
             BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
         } finally {
             pending.remove(requestId)
@@ -284,7 +293,7 @@ class EliteMemoApiBridge(context: Context) {
             try {
                 bridge.invoke(session, capability, requestId, payloadJson)
                 withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
-                    ?: BridgeResult.Failure(ERROR_TIMEOUT, "The request timed out.")
+                    ?: BridgeResult.Failure(ERROR_TIMEOUT, MSG_REQUEST_TIMEOUT)
             } catch (exception: RemoteException) {
                 BridgeResult.Failure(ERROR_UNAVAILABLE, exception.message.orEmpty())
             } finally {
@@ -321,7 +330,7 @@ class EliteMemoApiBridge(context: Context) {
             // a catch clause broad enough to hide what actually went wrong.
             val reply = runCatching { applyWriteNow(JSONObject(payloadJson.orEmpty())) }
                 .getOrElse { exception ->
-                    JSONObject().put("error", exception.message ?: "The write failed.")
+                    JSONObject().put(JSON_ERROR, exception.message ?: MSG_WRITE_FAILED)
                 }
             val bridge = service
             val session = sessionId
@@ -341,15 +350,15 @@ class EliteMemoApiBridge(context: Context) {
 
     private suspend fun applyWriteNow(payload: JSONObject): JSONObject {
         val action = payload.optString("action")
-        val id = payload.optString("id").toLongOrNull() ?: 0L
+        val id = payload.optString(JSON_ID).toLongOrNull() ?: 0L
         return when (action) {
             "save" -> saveNote(id, payload)
             "pin", "trash", "archive", "unarchive", "restore" -> if (id == 0L) {
-                JSONObject().put("error", "No note given.")
+                JSONObject().put(JSON_ERROR, MSG_NO_NOTE)
             } else {
                 applyIdAction(action, id, payload)
             }
-            else -> JSONObject().put("error", "Unknown action.")
+            else -> JSONObject().put(JSON_ERROR, MSG_UNKNOWN_ACTION)
         }
     }
 
@@ -365,13 +374,13 @@ class EliteMemoApiBridge(context: Context) {
         val saved = useCases().saveNote(
             id = id,
             title = payload.optString("title"),
-            content = payload.optString("content"),
-            colorIndex = payload.optInt("colorIndex", 0),
+            content = payload.optString(JSON_CONTENT),
+            colorIndex = payload.optInt(JSON_COLOR_INDEX, 0),
             tags = tags,
             isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
             clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
         )
-        return JSONObject().put("id", saved.id.toString())
+        return JSONObject().put(JSON_ID, saved.id.toString())
     }
 
     private suspend fun applyIdAction(action: String, id: Long, payload: JSONObject): JSONObject {
@@ -383,7 +392,7 @@ class EliteMemoApiBridge(context: Context) {
             "unarchive" -> notes.archiveNote.restoreFromArchive(id)
             "restore" -> notes.restoreNote(id)
         }
-        return JSONObject().put("id", id.toString())
+        return JSONObject().put(JSON_ID, id.toString())
     }
 
     private fun complete(requestId: String?, result: BridgeResult) {

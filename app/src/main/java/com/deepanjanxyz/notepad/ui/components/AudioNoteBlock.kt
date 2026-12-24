@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,10 +21,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,9 +73,13 @@ fun AudioNoteBlock(
     onSeek: ((Float) -> Unit)? = null,
     onLongPressDragStart: (() -> Unit)? = null,
     onLongPressDrag: ((Float) -> Unit)? = null,
-    onLongPressDragEnd: (() -> Unit)? = null
+    onLongPressDragEnd: (() -> Unit)? = null,
+    onTrim: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null
 ) {
     var pendingDelete by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(pendingDelete) {
         if (!pendingDelete) return@LaunchedEffect
         delay(UNDO_WINDOW_MS)
@@ -121,6 +132,15 @@ fun AudioNoteBlock(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
+                .then(
+                    if (!recording && (onTrim != null || onMoveUp != null || onMoveDown != null)) {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures(onLongPress = { showMenu = true })
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -167,11 +187,65 @@ fun AudioNoteBlock(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                IconButton(onClick = { pendingDelete = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Delete recording"
-                    )
+                if (!recording && (onTrim != null || onMoveUp != null || onMoveDown != null)) {
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "Audio options"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            if (onTrim != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Trim audio") },
+                                    leadingIcon = { Icon(Icons.Default.ContentCut, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        onTrim()
+                                    }
+                                )
+                            }
+                            if (onMoveUp != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Move up") },
+                                    leadingIcon = { Icon(Icons.Default.ArrowUpward, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        onMoveUp()
+                                    }
+                                )
+                            }
+                            if (onMoveDown != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Move down") },
+                                    leadingIcon = { Icon(Icons.Default.ArrowDownward, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        onMoveDown()
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Delete") },
+                                leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    pendingDelete = true
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    IconButton(onClick = { pendingDelete = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Delete recording"
+                        )
+                    }
                 }
             }
         }

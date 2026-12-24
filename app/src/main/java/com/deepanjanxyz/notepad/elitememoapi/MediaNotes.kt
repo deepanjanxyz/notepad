@@ -44,9 +44,9 @@ class MediaNotes(private val context: Context) {
                 add(peaksArray.optInt(i, 0).coerceIn(0, 100))
             }
         }
-        runCatching {
+        try {
             File(folder, "$baseName.peaks").writeText(values.joinToString(","))
-        }
+        } catch (_: Exception) {}
     }
 
     /** Copies the companion's content URI into this app's files, keeping the original bytes. */

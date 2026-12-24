@@ -244,12 +244,18 @@ fun NoteEditorScreen(
     var cachedWaveforms by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     var draggingAudioRef by remember { mutableStateOf<String?>(null) }
     var dragAccumulatedY by remember { mutableStateOf(0f) }
+    var trimAudioRef by remember { mutableStateOf<String?>(null) }
+    var trimDurationMs by remember { mutableStateOf(0L) }
+    var trimRange by remember { mutableStateOf(0f..1f) }
+    var trimBusy by remember { mutableStateOf(false) }
+    var permissionRetryNonce by remember { mutableStateOf(0) }
     val voicePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         coroutineScope.launch {
+            val payload = result.data?.getStringExtra("payload")
             if (result.resultCode == android.app.Activity.RESULT_OK &&
-                apiViewModel?.permissionGranted(result.data?.getStringExtra("payload")) == true
+                apiViewModel?.permissionGranted(payload) == true
             ) {
                 val retry = apiViewModel.startAudio()
                 if (retry == null) {
@@ -259,8 +265,39 @@ fun NoteEditorScreen(
                 } else {
                     snackbarHostState.showSnackbar(retry)
                 }
+            } else if (apiViewModel?.permissionPermanentlyDenied(payload) == true) {
+                val action = snackbarHostState.showSnackbar(
+                    message = "Microphone permission is disabled. Open Settings to allow it.",
+                    actionLabel = "Settings",
+                    withDismissAction = true
+                )
+                if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    val intent = android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:com.deepanjanxyz.notepad.core")
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                    }
+                }
             } else {
-                snackbarHostState.showSnackbar("The microphone permission is needed to record.")
+                val action = snackbarHostState.showSnackbar(
+                    message = "The microphone permission is needed to record.",
+                    actionLabel = "Allow",
+                    withDismissAction = true
+                )
+                if (action == androidx.compose.material3.SnackbarResult.ActionPerformed && apiViewModel != null) {
+                    permissionRetryNonce++
+                }
+            }
+        }
+    }
+    LaunchedEffect(permissionRetryNonce) {
+        if (permissionRetryNonce > 0 && apiViewModel != null) {
+            try {
+                voicePermissionLauncher.launch(apiViewModel.microphonePermissionIntent())
+            } catch (_: Exception) {
             }
         }
     }
@@ -328,9 +365,13 @@ fun NoteEditorScreen(
                     voiceSeconds = 0
                     voiceRecording = true
                 }
-                problem == "permission" -> voicePermissionLauncher.launch(
-                    MediaNotes.captureIntent("permission")
-                )
+                problem == "permission" -> {
+                    try {
+                        voicePermissionLauncher.launch(api.microphonePermissionIntent())
+                    } catch (_: Exception) {
+                        snackbarHostState.showSnackbar("Open Elite Memo Pro API once to grant microphone permission.")
+                    }
+                }
                 else -> snackbarHostState.showSnackbar(problem)
             }
         }
@@ -1757,7 +1798,7 @@ fun NoteEditorScreen(
                         val dur = runCatching { player.duration }.getOrDefault(playbackDurationMs)
                         if (dur > 0) {
                             val targetMs = (initialSeekFraction.coerceIn(0f, 1f) * dur).toInt()
-                            runCatching { player.seekTo(targetMs) }
+                            try { player.seekTo(targetMs) } catch (_: Exception) {}
                             playbackDurationMs = dur
                             playbackProgress = initialSeekFraction.coerceIn(0f, 1f)
                             voiceSeconds = targetMs / MILLIS_PER_SECOND
@@ -1765,10 +1806,10 @@ fun NoteEditorScreen(
                         return
                     }
                     if (voicePlaying) {
-                        runCatching { player.pause() }
+                        try { player.pause() } catch (_: Exception) {}
                         voicePlaying = false
                     } else {
-                        runCatching { player.start() }
+                        try { player.start() } catch (_: Exception) {}
                         voicePlaying = true
                     }
                     return
@@ -1796,7 +1837,7 @@ fun NoteEditorScreen(
                         voicePlaying = false
                         playbackProgress = 0f
                         voiceSeconds = 0
-                        runCatching { player.seekTo(0) }
+                        try { player.seekTo(0) } catch (_: Exception) {}
                     }
                     player.start()
                 }.onSuccess {
@@ -1861,6 +1902,62 @@ fun NoteEditorScreen(
                         draggingAudioRef = null
                         dragAccumulatedY = 0f
                     },
+                    onTrim = {
+                        val file = MediaNotes.fileFor(context, ref)
+                        if (file != null) {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            val dur = try {
+                                retriever.setDataSource(file.absolutePath)
+                                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                    ?.toLongOrNull() ?: 0L
+                            } catch (_: Exception) {
+                                0L
+                            } finally {
+                                try { retriever.release() } catch (_: Exception) {}
+                            }
+                            if (dur > 300L) {
+                                trimDurationMs = dur
+                                trimRange = 0f..1f
+                                trimAudioRef = ref
+                            } else {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Recording is too short to trim.")
+                                }
+                            }
+                        }
+                    },
+                    onMoveUp = if (index > 0) {
+                        {
+                            val currentIndex = voiceAudioRefs.indexOf(ref)
+                            if (currentIndex > 0) {
+                                val mutable = voiceAudioRefs.toMutableList()
+                                val swapped = mutable[currentIndex - 1]
+                                mutable[currentIndex - 1] = ref
+                                mutable[currentIndex] = swapped
+                                voiceAudioRefs = mutable
+                                val lineA = voiceAudioLines[ref] ?: 0
+                                val lineB = voiceAudioLines[swapped] ?: 0
+                                voiceAudioLines = voiceAudioLines + (ref to minOf(lineA, lineB)) + (swapped to maxOf(lineA, lineB))
+                                launchSerializedSave(allowEmpty = true)
+                            }
+                        }
+                    } else null,
+                    onMoveDown = if (index < voiceAudioRefs.lastIndex) {
+                        {
+                            val currentIndex = voiceAudioRefs.indexOf(ref)
+                            if (currentIndex in 0 until voiceAudioRefs.lastIndex) {
+                                val mutable = voiceAudioRefs.toMutableList()
+                                val swapped = mutable[currentIndex + 1]
+                                mutable[currentIndex + 1] = ref
+                                mutable[currentIndex] = swapped
+                                voiceAudioRefs = mutable
+                                val lineA = voiceAudioLines[ref] ?: 0
+                                val lineB = voiceAudioLines[swapped] ?: 0
+                                voiceAudioLines = voiceAudioLines + (ref to maxOf(lineA, lineB)) + (swapped to minOf(lineA, lineB))
+                                launchSerializedSave(allowEmpty = true)
+                            }
+                        }
+                    } else null,
                     onDeleteConfirmed = {
                         if (activePlaybackRef == ref) {
                             voicePlayer?.release()
@@ -1873,6 +1970,79 @@ fun NoteEditorScreen(
                         voiceAudioRefs = voiceAudioRefs.filterNot { it == ref }
                         voiceAudioLines = voiceAudioLines - ref
                         launchSerializedSave(allowEmpty = true)
+                    }
+                )
+            }
+
+            trimAudioRef?.let { targetRef ->
+                val startMs = (trimRange.start * trimDurationMs).toLong().coerceIn(0L, trimDurationMs)
+                val endMs = (trimRange.endInclusive * trimDurationMs).toLong().coerceIn(startMs, trimDurationMs)
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { if (!trimBusy) trimAudioRef = null },
+                    title = { Text("Trim audio") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Selected: ${formatTrimMs(startMs)} – ${formatTrimMs(endMs)} (${formatTrimMs((endMs - startMs).coerceAtLeast(0L))})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            @Suppress("DEPRECATION")
+                            androidx.compose.material3.RangeSlider(
+                                value = trimRange,
+                                onValueChange = { updated ->
+                                    if (!trimBusy) trimRange = updated
+                                },
+                                valueRange = 0f..1f,
+                                enabled = !trimBusy
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(
+                            enabled = !trimBusy && endMs > startMs + 250L,
+                            onClick = {
+                                val file = MediaNotes.fileFor(context, targetRef) ?: return@TextButton
+                                trimBusy = true
+                                coroutineScope.launch {
+                                    if (activePlaybackRef == targetRef) {
+                                        voicePlayer?.release()
+                                        voicePlayer = null
+                                        voicePlaying = false
+                                        activePlaybackRef = null
+                                        playbackProgress = 0f
+                                        voiceSeconds = 0
+                                    }
+                                    val ok = com.deepanjanxyz.notepad.ui.components.AudioTrimmer.trimInPlace(
+                                        source = file,
+                                        startMs = startMs,
+                                        endMs = endMs,
+                                        totalDurationMs = trimDurationMs
+                                    )
+                                    trimBusy = false
+                                    trimAudioRef = null
+                                    if (ok) {
+                                        val updatedPeaks = MediaNotes.loadPeaks(context, targetRef)
+                                        if (updatedPeaks.isNotEmpty()) {
+                                            cachedWaveforms = cachedWaveforms + (targetRef to updatedPeaks)
+                                        }
+                                        snackbarHostState.showSnackbar("Audio trimmed.")
+                                    } else {
+                                        snackbarHostState.showSnackbar("Could not trim this audio.")
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (trimBusy) "Trimming…" else "Save")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(
+                            enabled = !trimBusy,
+                            onClick = { trimAudioRef = null }
+                        ) {
+                            Text("Cancel")
+                        }
                     }
                 )
             }
@@ -2506,4 +2676,12 @@ private fun decodeBody(rawBody: String, textPart: String): RichTextDocument {
             (span.lineIndex - skippedLines).takeIf { it >= 0 }?.let { span.copy(lineIndex = it) }
         }
     )
+}
+
+
+private fun formatTrimMs(ms: Long): String {
+    val totalSeconds = (ms / 1_000L).toInt()
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%d:%02d".format(minutes, seconds)
 }

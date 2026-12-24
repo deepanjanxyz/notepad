@@ -31,6 +31,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -1140,13 +1141,41 @@ fun SettingsScreen(
                         testTag = "github_issue_row",
                         url = "https://github.com/deepanjanxyz/notepad/issues"
                     )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Advanced",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     if (companionInstalled) {
-                        Spacer(modifier = Modifier.height(4.dp))
                         SettingsActionRow(
                             label = stringResource(R.string.elite_memo_api_title),
                             testTag = "elite_memo_api_row",
                             onClick = onOpenEliteMemoApi
                         )
+                    } else {
+                        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                        Surface(
+                            onClick = { uriHandler.openUri("https://github.com/deepanjanxyz/EliteMemoProAPI/releases") },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(0.55f)
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.elite_memo_api_title),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "Install the Elite Memo Pro API companion app to enable",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }

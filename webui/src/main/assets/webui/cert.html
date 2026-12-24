@@ -49,8 +49,13 @@
   features like the microphone — even when your phone's Wi-Fi IP changes.</p>
 
   <div class="downloads">
-    <a class="btn btn-primary" href="/cert" download="elite-memo-ca.crt">Download CA (.crt — Android / Windows / macOS)</a>
+    <a class="btn btn-primary" id="dlCrtBtn" href="/cert" download="elite-memo-ca.crt">Download CA (.crt — Android / Windows / macOS)</a>
     <a class="btn" href="/cert.pem" download="elite-memo-ca.pem">Download CA (.pem — Linux / curl / NSS)</a>
+    <button type="button" class="btn" id="renewCertBtn">Renew certificate</button>
+  </div>
+  <div class="panel" style="border-left:4px solid #c27803">
+    <strong>Why Android says &ldquo;Can&rsquo;t install CA certificates&rdquo;</strong>
+    <p style="margin:6px 0 0">On Android 11 and newer, the system blocks installing CA certificates directly from a browser download or file manager. Open <strong>Settings &rarr; Security &amp; privacy &rarr; More security settings &rarr; Encryption &amp; credentials &rarr; Install a certificate &rarr; CA certificate</strong>, tap <strong>Install anyway</strong>, enter your screen lock password/PIN, and pick <code>elite-memo-ca.crt</code> from Downloads. You only need to do this once until the certificate expires or you choose to renew it.</p>
   </div>
 
   <section class="panel" id="certStatusPanel" aria-live="polite">
@@ -146,6 +151,35 @@
     set('stHttps', 'Could not query /api/cert/status');
   }
 })();
+
+  // Auto-download the CA certificate once on first open so Android users get it immediately.
+  try {
+    if (!localStorage.getItem('elite_ca_auto_dl_v1')) {
+      localStorage.setItem('elite_ca_auto_dl_v1', '1');
+      const a = document.getElementById('dlCrtBtn');
+      if (a) setTimeout(() => a.click(), 350);
+    }
+  } catch (_) {}
+
+  // Manual renewal button (reuses the same CA until expired unless explicitly renewed).
+  const renewBtn = document.getElementById('renewCertBtn');
+  if (renewBtn) {
+    renewBtn.addEventListener('click', async () => {
+      if (!confirm('Generate a new Root CA certificate? You will need to reinstall it on your devices.')) return;
+      renewBtn.disabled = true;
+      renewBtn.textContent = 'Renewing…';
+      try {
+        const res = await fetch('/api/cert/renew', { method: 'POST' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        try { localStorage.removeItem('elite_ca_auto_dl_v1'); } catch (_) {}
+        location.reload();
+      } catch (e) {
+        alert('Could not renew certificate: ' + e.message);
+        renewBtn.disabled = false;
+        renewBtn.textContent = 'Renew certificate';
+      }
+    });
+  }
 </script>
 </body>
 </html>

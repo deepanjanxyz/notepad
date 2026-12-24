@@ -249,6 +249,7 @@
     <string name="elite_memo_api_channel_beta">Beta</string>
     <string name="elite_memo_api_channel_alpha">Alpha</string>
     <string name="elite_memo_api_no_release">No release yet</string>
+    <string name="elite_memo_api_up_to_date">You are on the latest version. No newer update is available.</string>
     <string name="elite_memo_api_install">Install</string>
     <string name="elite_memo_api_open_release">Open release page</string>
     <string name="elite_memo_api_refresh">Refresh</string>

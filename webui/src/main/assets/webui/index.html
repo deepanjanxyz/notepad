@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
 <title>Elite Memo Pro</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/layout.css">
@@ -35,26 +35,255 @@
 
 <section class="editor" id="editor" hidden>
   <div class="editor-bar">
-    <button id="closeEditor" type="button">Close</button>
-    <button id="pinNote" type="button">Pin</button>
-    <button id="archiveNote" type="button">Archive</button>
-    <label class="colour-control">Card colour <select id="noteColour" aria-label="Card colour">
-      <option value="0">Default</option><option value="1">Rose</option><option value="2">Terracotta</option>
-      <option value="3">Amber</option><option value="4">Sage</option><option value="5">Teal</option>
-      <option value="6">Umber</option><option value="7">Blue</option><option value="8">Plum</option>
-      <option value="9">Indigo</option><option value="10">Berry</option><option value="11">Slate</option>
-    </select></label>
-    <button id="deleteNote" type="button" class="danger-button">Delete</button>
-    <button id="saveNote" type="button">Save</button>
+    <button id="closeEditor" type="button" class="editor-icon-btn" aria-label="Back to notes" title="Back (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span class="editor-btn-label">Back</span>
+    </button>
+    <span class="editor-breadcrumb" id="editorBreadcrumb">Notes</span>
+    <span class="editor-bar-spacer"></span>
     <span id="saved" class="saved"></span>
+    <button id="pinNote" type="button" class="editor-icon-btn" aria-label="Pin or unpin note" title="Pin note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+    </button>
+    <button id="saveNote" type="button" class="editor-save-btn" title="Save (Ctrl+S)">Save</button>
+    <div class="editor-menu-wrap">
+      <button id="editorMoreBtn" type="button" class="editor-icon-btn" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+      </button>
+      <div class="editor-popover" id="editorPopover" hidden role="menu">
+        <div class="popover-label">Note color</div>
+        <div class="color-swatches" id="colorSwatches" role="group" aria-label="Note color">
+          <button type="button" class="swatch" data-color="0" title="Default"></button>
+          <button type="button" class="swatch" data-color="1" title="Rose"></button>
+          <button type="button" class="swatch" data-color="2" title="Amber"></button>
+          <button type="button" class="swatch" data-color="3" title="Sand"></button>
+          <button type="button" class="swatch" data-color="4" title="Sage"></button>
+          <button type="button" class="swatch" data-color="5" title="Teal"></button>
+          <button type="button" class="swatch" data-color="6" title="Plum"></button>
+          <button type="button" class="swatch" data-color="7" title="Blue"></button>
+          <button type="button" class="swatch" data-color="8" title="Lavender"></button>
+          <button type="button" class="swatch" data-color="9" title="Indigo"></button>
+          <button type="button" class="swatch" data-color="10" title="Berry"></button>
+          <button type="button" class="swatch" data-color="11" title="Slate"></button>
+        </div>
+        <select id="noteColour" aria-label="Card colour" hidden>
+          <option value="0">Default</option><option value="1">Rose</option><option value="2">Terracotta</option>
+          <option value="3">Amber</option><option value="4">Sage</option><option value="5">Teal</option>
+          <option value="6">Umber</option><option value="7">Blue</option><option value="8">Plum</option>
+          <option value="9">Indigo</option><option value="10">Berry</option><option value="11">Slate</option>
+        </select>
+        <div class="popover-sep"></div>
+        <button id="archiveNote" type="button" class="popover-item" role="menuitem">Archive note</button>
+        <button id="deleteNote" type="button" class="popover-item danger-button" role="menuitem">Delete note</button>
+      </div>
+    </div>
   </div>
-  <input id="title" class="title" placeholder="Title">
-  <textarea id="body" class="body" placeholder="Start writing…"></textarea>
+
+  <div class="format-bar" role="toolbar" aria-label="Formatting">
+    <button type="button" class="fmt-btn" data-fmt="h" title="Heading"><b>H</b></button>
+    <button type="button" class="fmt-btn" data-fmt="b" title="Bold (Ctrl+B)"><b>B</b></button>
+    <button type="button" class="fmt-btn" data-fmt="i" title="Italic (Ctrl+I)"><i>I</i></button>
+    <button type="button" class="fmt-btn" data-fmt="s" title="Strikethrough"><s>S</s></button>
+    <span class="fmt-sep"></span>
+    <button type="button" class="fmt-btn" data-fmt="quote" title="Quote">&ldquo;</button>
+    <button type="button" class="fmt-btn fmt-mono" data-fmt="code" title="Inline code (Ctrl+E)">&lt;/&gt;</button>
+    <span class="fmt-sep"></span>
+    <button type="button" class="fmt-btn" data-fmt="ul" title="Bullet list">&bull;</button>
+    <button type="button" class="fmt-btn" data-fmt="ol" title="Numbered list">1.</button>
+    <button type="button" class="fmt-btn fmt-check" id="checklistToggle" data-fmt="check" title="Checklist">&#9745;</button>
+    <span class="fmt-sep"></span>
+    <button type="button" class="fmt-btn" data-fmt="link" title="Link">&#128279;</button>
+    <button type="button" class="fmt-btn fmt-mono" data-fmt="dup" title="Duplicate line (Ctrl+D)">+D</button>
+  </div>
+
+  <div class="editor-scroll" id="editorScroll">
+    <input id="title" class="title" placeholder="Title" autocomplete="off">
+    <textarea id="body" class="body" placeholder="Start writing…"></textarea>
+  </div>
+
+  <div class="editor-statusbar" id="editorStatusbar">
+    <span id="wordStats">0 words &middot; 0 chars</span>
+    <span class="editor-bar-spacer"></span>
+    <span class="shortcut-hint">Ctrl+S Save &middot; Ctrl+D Dup</span>
+  </div>
 </section>
 
 <script src="js/notes.js"></script>
 <script src="js/mic.js"></script>
 <script src="js/live.js"></script>
 <script src="js/enhance.js"></script>
+<script>
+(() => {
+  const editor = document.getElementById('editor');
+  const titleEl = document.getElementById('title');
+  const body = document.getElementById('body');
+  const breadcrumb = document.getElementById('editorBreadcrumb');
+  const wordStats = document.getElementById('wordStats');
+  const moreBtn = document.getElementById('editorMoreBtn');
+  const popover = document.getElementById('editorPopover');
+  const select = document.getElementById('noteColour');
+  const swatches = document.querySelectorAll('#colorSwatches .swatch');
+
+  // Keep layout pinned to the visible viewport height when the soft keyboard opens/closes.
+  function syncViewport() {
+    const vv = window.visualViewport;
+    const h = vv ? vv.height : window.innerHeight;
+    document.documentElement.style.setProperty('--vvh', h + 'px');
+    if (vv && vv.offsetTop !== 0) {
+      window.scrollTo(0, 0);
+    }
+  }
+  syncViewport();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewport);
+    window.visualViewport.addEventListener('scroll', syncViewport);
+  }
+  window.addEventListener('resize', syncViewport);
+
+  // Snap back to top/1x scale whenever exiting or blurring inputs.
+  const closeBtn = document.getElementById('closeEditor');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      setTimeout(() => { window.scrollTo(0, 0); syncViewport(); }, 60);
+    });
+  }
+
+  function updateStats() {
+    const text = (body ? body.value : '').trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    const chars = body ? body.value.length : 0;
+    if (wordStats) wordStats.textContent = words + (words === 1 ? ' word' : ' words') + ' · ' + chars + ' chars';
+    if (breadcrumb) {
+      const t = (titleEl && titleEl.value.trim()) ? titleEl.value.trim() : 'Untitled';
+      breadcrumb.textContent = 'Notes / ' + t;
+    }
+  }
+  if (body) body.addEventListener('input', updateStats);
+  if (titleEl) titleEl.addEventListener('input', updateStats);
+  if (editor) {
+    const mo = new MutationObserver(() => {
+      if (!editor.hidden) { updateStats(); syncSwatches(); syncViewport(); }
+    });
+    mo.observe(editor, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // Color swatch popover
+  function syncSwatches() {
+    if (!select) return;
+    swatches.forEach((b) => b.classList.toggle('is-selected', b.dataset.color === select.value));
+  }
+  if (moreBtn && popover) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = popover.hidden;
+      popover.hidden = !willOpen;
+      moreBtn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) syncSwatches();
+    });
+    document.addEventListener('click', (e) => {
+      if (!popover.hidden && !popover.contains(e.target) && e.target !== moreBtn) {
+        popover.hidden = true;
+        moreBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  swatches.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!select) return;
+      select.value = btn.dataset.color;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      syncSwatches();
+    });
+  });
+  if (select) select.addEventListener('change', syncSwatches);
+
+  // Markdown formatting actions
+  function wrapSelection(before, after, placeholder) {
+    if (!body) return;
+    const s = body.selectionStart ?? 0;
+    const e = body.selectionEnd ?? 0;
+    const val = body.value;
+    const sel = val.slice(s, e) || placeholder;
+    body.value = val.slice(0, s) + before + sel + after + val.slice(e);
+    body.selectionStart = s + before.length;
+    body.selectionEnd = s + before.length + sel.length;
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+    body.focus();
+  }
+  function toggleLinePrefix(prefixRegex, prefix) {
+    if (!body) return;
+    const s = body.selectionStart ?? body.value.length;
+    const e = body.selectionEnd ?? body.value.length;
+    const val = body.value;
+    const ls = val.lastIndexOf('\n', s - 1) + 1;
+    const nl = val.indexOf('\n', e);
+    const le = nl === -1 ? val.length : nl;
+    const lines = val.slice(ls, le).split('\n');
+    const allMatch = lines.every((l) => prefixRegex.test(l));
+    const updated = lines.map((l) => allMatch ? l.replace(prefixRegex, '') : (prefixRegex.test(l) ? l : prefix + l)).join('\n');
+    body.value = val.slice(0, ls) + updated + val.slice(le);
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+    body.focus();
+  }
+  function duplicateLine() {
+    if (!body) return;
+    const s = body.selectionStart ?? body.value.length;
+    const val = body.value;
+    const ls = val.lastIndexOf('\n', s - 1) + 1;
+    const nl = val.indexOf('\n', s);
+    const le = nl === -1 ? val.length : nl;
+    const line = val.slice(ls, le);
+    body.value = val.slice(0, le) + '\n' + line + val.slice(le);
+    body.selectionStart = body.selectionEnd = le + 1 + line.length;
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+    body.focus();
+  }
+  function applyFormat(fmt) {
+    switch (fmt) {
+      case 'h': toggleLinePrefix(/^\s*##?\s+/, '## '); break;
+      case 'b': wrapSelection('**', '**', 'bold'); break;
+      case 'i': wrapSelection('*', '*', 'italic'); break;
+      case 's': wrapSelection('~~', '~~', 'text'); break;
+      case 'quote': toggleLinePrefix(/^\s*>\s+/, '> '); break;
+      case 'code': wrapSelection('`', '`', 'code'); break;
+      case 'ul': toggleLinePrefix(/^\s*-\s+(?!\[)/, '- '); break;
+      case 'ol': toggleLinePrefix(/^\s*\d+\.\s+/, '1. '); break;
+      case 'check': toggleLinePrefix(/^\s*-\s*\[[ xX]\]\s+/, '- [ ] '); break;
+      case 'link': wrapSelection('[', '](https://)', 'link text'); break;
+      case 'dup': duplicateLine(); break;
+    }
+  }
+  document.querySelectorAll('.fmt-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      applyFormat(btn.dataset.fmt);
+    });
+  });
+
+  // Keyboard shortcuts (Ctrl+D duplicate, Ctrl+B bold, Ctrl+I italic, Ctrl+E code, Ctrl+S save, Esc close)
+  document.addEventListener('keydown', (e) => {
+    if (!editor || editor.hidden) return;
+    if (e.key === 'Escape') {
+      if (popover && !popover.hidden) { popover.hidden = true; return; }
+      if (closeBtn) closeBtn.click();
+      return;
+    }
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 's') { e.preventDefault(); document.getElementById('saveNote')?.click(); }
+    else if (k === 'b' && document.activeElement === body) { e.preventDefault(); applyFormat('b'); }
+    else if (k === 'i' && document.activeElement === body) { e.preventDefault(); applyFormat('i'); }
+    else if (k === 'e' && document.activeElement === body) { e.preventDefault(); applyFormat('code'); }
+    else if (k === 'd' && document.activeElement === body) { e.preventDefault(); applyFormat('dup'); }
+  });
+
+  // Block pinch-zoom gestures
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+})();
+</script>
 </body>
 </html>

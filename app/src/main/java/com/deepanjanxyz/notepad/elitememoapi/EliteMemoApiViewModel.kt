@@ -3,6 +3,7 @@ package com.deepanjanxyz.notepad.elitememoapi
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -53,6 +54,7 @@ data class EliteMemoApiUiState(
     val installs: Map<ReleaseChannel, InstallState> = emptyMap(),
     val permissionPrompt: Boolean = false,
     val installedVersion: String = "",
+    val installedVersionCode: Long = 0L,
     val webUrl: String? = null,
     val certFingerprint: String? = null,
     val certValid: Boolean? = null,
@@ -76,7 +78,10 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     val uiState: StateFlow<EliteMemoApiUiState> = _uiState.asStateFlow()
 
     init {
-        _uiState.value = EliteMemoApiUiState(installedVersion = installedVersion())
+        _uiState.value = EliteMemoApiUiState(
+            installedVersion = installedVersion(),
+            installedVersionCode = installedVersionCode()
+        )
         bridge.onNotesChanged = { republish() }
         refresh()
     }
@@ -128,7 +133,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                     _uiState.value = _uiState.value.copy(
                         connected = true,
                         loading = false,
-                        releases = ReleaseCatalog.latestPerChannel(releases),
+                        releases = ReleaseCatalog.latestPerChannel(releases, _uiState.value.installedVersionCode),
                         error = if (result.statusCode in HTTP_OK_FIRST..HTTP_OK_LAST) {
                             null
                         } else {
@@ -332,6 +337,8 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     fun install(entry: ReleaseEntry) {
         val apkUrl = entry.apkUrl ?: return
+        val incomingCode = entry.versionCode?.toLong() ?: return
+        if (incomingCode <= _uiState.value.installedVersionCode) return
         val channel = entry.channel
         // Another tap while the APK is still coming down would start a second download of
         // the same file, and both of them write to the same cache path.
@@ -443,6 +450,11 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         JSONObject(payloadJson.orEmpty()).optBoolean("granted", false)
     }.getOrDefault(false)
 
+    /** Reads whether the user hit the system permission prompt limit ("Don't ask again"). */
+    fun permissionPermanentlyDenied(payloadJson: String?): Boolean = runCatching {
+        JSONObject(payloadJson.orEmpty()).optBoolean("permanentlyDenied", false)
+    }.getOrDefault(false)
+
     /** Makes sure a session exists before a media call, returning a reason on failure. */
     private suspend fun ensureConnected(): String? {
         if (bridge.isConnected()) return null
@@ -475,6 +487,17 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             .getPackageInfo(getApplication<Application>().packageName, 0)
             .versionName
     }.getOrNull().orEmpty()
+
+    @Suppress("DEPRECATION")
+    private fun installedVersionCode(): Long = runCatching {
+        val info = getApplication<Application>().packageManager
+            .getPackageInfo(getApplication<Application>().packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+    }.getOrDefault(0L)
 }
 
 private const val WEB_CAPABILITY = "web.ui"

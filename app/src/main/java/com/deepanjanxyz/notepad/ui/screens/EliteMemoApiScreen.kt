@@ -183,17 +183,47 @@ fun EliteMemoApiScreen(
                 return@Column
             }
 
-            ReleaseChannel.entries.forEach { channel ->
-                ChannelCard(
-                    channel = channel,
-                    entry = state.releases[channel],
-                    install = state.installs[channel] ?: InstallState(),
-                    enabled = !state.loading,
-                    onInstall = viewModel::install,
-                    onOpen = { entry -> openUrl(context, entry.htmlUrl) },
-                    onAllowInstalls = { openInstallSettings(context) }
-                )
+            val availableChannels = ReleaseChannel.entries.filter { state.releases[it] != null }
+            if (availableChannels.isEmpty() && !state.loading && state.error == null) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.elite_memo_api_up_to_date),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
+            } else {
+                availableChannels.forEach { channel ->
+                    val entry = state.releases[channel] ?: return@forEach
+                    ChannelCard(
+                        channel = channel,
+                        entry = entry,
+                        install = state.installs[channel] ?: InstallState(),
+                        enabled = !state.loading,
+                        onInstall = viewModel::install,
+                        onOpen = { selected -> openUrl(context, selected.htmlUrl) },
+                        onAllowInstalls = { openInstallSettings(context) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
             }
 
             WebShareCard(

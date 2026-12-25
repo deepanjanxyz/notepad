@@ -365,8 +365,12 @@
     <string name="elite_memo_api_refresh">Actualizar</string>
     <string name="elite_memo_api_web_title">Windows y navegador</string>
     <string name="elite_memo_api_web_body">Muestra estas notas en un navegador de la misma red Wi-Fi. Elite Memo Pro sigue sin conexión; la aplicación complementaria sirve la página.</string>
-    <string name="elite_memo_api_web_share">Compartir con el navegador</string>
-    <string name="elite_memo_api_web_stop">Dejar de compartir</string>
+    <string name="elite_memo_api_web_share">Iniciar servidor web</string>
+    <string name="elite_memo_api_web_stop">Detener servidor web</string>
+    <string name="elite_memo_api_web_starting">Iniciando servidor web…</string>
+    <string name="elite_memo_api_web_running">Servidor web activo</string>
+    <string name="elite_memo_api_web_stopping">Deteniendo…</string>
+    <string name="elite_memo_api_password_saved_hint">Contraseña guardada — déjela en blanco para mantenerla.</string>
     <string name="elite_memo_api_web_url">Abre %1$s en tu ordenador</string>
     <string name="elite_memo_api_web_hint">Mantén Elite Memo Pro abierta mientras usas el navegador.</string>
     <string name="elite_memo_api_https_active">El servidor HTTPS está activo</string>

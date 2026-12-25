@@ -385,7 +385,7 @@ fun SettingsScreen(
     }
 
     fun restoreFromText(text: String) {
-        when (val parsed = parseBackupJson(text)) {
+        when (val parsed = parseBackupJson(text, context)) {
             is BackupParseResult.Success -> onImportBackup(parsed.notes, parsed.labels)
             is BackupParseResult.Failure -> {
                 scope.launch { snackbarHostState.showSnackbar(parsed.reason) }
@@ -1336,7 +1336,7 @@ fun SettingsScreen(
                             is EncryptedBackup.ReadResult.Success -> {
                                 encryptedBackup.clearPendingImport()
                                 val parsed = withContext(Dispatchers.IO) {
-                                    parseBackupJson(result.json)
+                                    parseBackupJson(result.json, context)
                                 }
                                 when (parsed) {
                                     is BackupParseResult.Success ->

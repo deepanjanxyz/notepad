@@ -279,8 +279,12 @@
     <string name="elite_memo_api_refresh">रीफ़्रेश करें</string>
     <string name="elite_memo_api_web_title">विंडोज़ और ब्राउज़र</string>
     <string name="elite_memo_api_web_body">इसी वाई-फ़ाई के ब्राउज़र में ये नोट्स देखें। एलीट मेमो प्रो ऑफ़लाइन ही रहता है; साथी ऐप पेज परोसता है।</string>
-    <string name="elite_memo_api_web_share">ब्राउज़र के साथ साझा करें</string>
-    <string name="elite_memo_api_web_stop">साझा करना बंद करें</string>
+    <string name="elite_memo_api_web_share">वेब सर्वर चालू करें</string>
+    <string name="elite_memo_api_web_stop">वेब सर्वर बंद करें</string>
+    <string name="elite_memo_api_web_starting">वेब सर्वर चालू हो रहा है…</string>
+    <string name="elite_memo_api_web_running">वेब सर्वर चालू है</string>
+    <string name="elite_memo_api_web_stopping">बंद हो रहा है…</string>
+    <string name="elite_memo_api_password_saved_hint">पासवर्ड सहेजा गया है — वही रखने के लिए खाली छोड़ दें।</string>
     <string name="elite_memo_api_web_url">अपने कंप्यूटर पर %1$s खोलें</string>
     <string name="elite_memo_api_web_hint">ब्राउज़र इस्तेमाल करते समय एलीट मेमो प्रो खुला रखें।</string>
     <string name="elite_memo_api_https_active">HTTPS सर्वर चल रहा है</string>

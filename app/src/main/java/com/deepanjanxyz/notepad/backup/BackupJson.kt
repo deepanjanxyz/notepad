@@ -1,6 +1,10 @@
 package com.deepanjanxyz.notepad.backup
 
+import android.content.Context
+import android.util.Base64
 import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+import java.io.File
 import com.deepanjanxyz.notepad.domain.model.Note
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +31,7 @@ private const val KEY_NAME = "name"
 private const val KEY_COLOR = "color"
 private const val KEY_DESCRIPTION = "description"
 
-const val BACKUP_VERSION = 3
+const val BACKUP_VERSION = 4
 private const val LABELS_BACKUP_VERSION = 3
 private const val MAX_BACKUP_TAG_LENGTH = 30
 
@@ -64,7 +68,11 @@ sealed interface BackupParseResult {
  * never padded with empty entries, and an empty document is returned when there
  * is nothing to store at all, which the writer treats as "write nothing".
  */
-fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): String {
+fun buildBackupJson(
+    notes: List<Note>,
+    labels: List<Label> = emptyList(),
+    context: Context? = null
+): String {
     val worthBackingUp = notes.filter { it.isBackupWorthy() }
     if (worthBackingUp.isEmpty() && labels.isEmpty()) return ""
     val array = JSONArray()
@@ -98,6 +106,35 @@ fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): Strin
         )
     }
     root.put("labels", labelArray)
+    if (context != null) {
+        val audioMap = JSONObject()
+        val seenRefs = mutableSetOf<String>()
+        worthBackingUp.forEach { note ->
+            MediaNotes.extractAllAudioRefs(note.content).forEach { ref ->
+                if (seenRefs.add(ref)) {
+                    val file = MediaNotes.fileFor(context, ref)
+                    if (file != null && file.isFile && file.length() > 0L) {
+                        val encoded = runCatching {
+                            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                        }.getOrNull()
+                        if (!encoded.isNullOrEmpty()) {
+                            val entry = JSONObject().put("base64", encoded)
+                            val sidecar = File(file.parentFile, file.nameWithoutExtension + ".peaks")
+                            if (sidecar.isFile) {
+                                runCatching { sidecar.readText() }.getOrNull()
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { entry.put("peaks", it) }
+                            }
+                            audioMap.put(ref, entry)
+                        }
+                    }
+                }
+            }
+        }
+        if (audioMap.length() > 0) {
+            root.put("audio", audioMap)
+        }
+    }
     return root.toString(2)
 }
 
@@ -115,7 +152,7 @@ fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): Strin
  * expression would lose which of them failed.
  */
 @Suppress("ReturnCount")
-fun parseBackupJson(text: String): BackupParseResult {
+fun parseBackupJson(text: String, context: Context? = null): BackupParseResult {
     if (text.isBlank()) return BackupParseResult.Failure("That file is empty")
 
     val root = runCatching { JSONObject(text) }.getOrElse {
@@ -141,6 +178,10 @@ fun parseBackupJson(text: String): BackupParseResult {
     val labels = when (val parsed = parseBackupLabels(root, version)) {
         is LabelsParseResult.Success -> parsed.labels
         is LabelsParseResult.Failure -> return BackupParseResult.Failure(parsed.reason)
+    }
+
+    if (context != null) {
+        restoreBackupAudio(root.optJSONObject("audio"), context)
     }
 
     val result = parseBackupNotes(array)
@@ -223,4 +264,32 @@ private fun parseBackupTags(obj: JSONObject): List<String> {
         .map { index -> tagArray.optString(index) }
         .map { it.replace("#", "").trim().take(MAX_BACKUP_TAG_LENGTH).trim() }
         .filter { it.isNotBlank() }
+}
+
+private fun restoreBackupAudio(audioObj: JSONObject?, context: Context) {
+    if (audioObj == null || audioObj.length() == 0) return
+    val voiceFolder = File(context.filesDir, "voice").apply { mkdirs() }
+    val keys = audioObj.keys()
+    while (keys.hasNext()) {
+        val ref = keys.next()
+        if (!ref.startsWith(MediaNotes.PREFIX)) continue
+        val relative = ref.removePrefix(MediaNotes.PREFIX).trim()
+        val fileName = File(relative).name
+        if (!fileName.matches(Regex("voice-[0-9]+[.](m4a|webm|ogg|wav)"))) continue
+        val entry = audioObj.optJSONObject(ref) ?: continue
+        val base64 = entry.optString("base64")
+        if (base64.isBlank()) continue
+        try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            if (bytes.isNotEmpty()) {
+                val target = File(voiceFolder, fileName)
+                target.writeBytes(bytes)
+                val peaks = entry.optString("peaks")
+                if (peaks.isNotBlank()) {
+                    File(voiceFolder, target.nameWithoutExtension + ".peaks").writeText(peaks)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
 }

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark light">
 <title>Elite Memo Pro</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/editor.css">
-<link rel="stylesheet" href="css/enhance.css">
+<link rel="stylesheet" href="css/enhance.css?v=5">
 </head>
 <body>
 <header class="titlebar">
@@ -28,9 +28,20 @@
   <button class="fab fab-secondary" id="newDrawingButton" type="button" aria-label="New drawing" title="New drawing">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10.8-10.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/><path d="m14.8 6.2 3 3"/></svg>
   </button>
+  <button class="fab fab-secondary fab-mic" id="newAudioButton" type="button" aria-label="New voice note" title="New voice note">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+  </button>
   <button class="fab fab-primary" id="newNoteButton" type="button" aria-label="New note" title="New note">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
   </button>
+</div>
+
+<div class="em-voice-bar" id="voiceBar" hidden role="status" aria-live="polite">
+  <span class="em-voice-dot" aria-hidden="true"></span>
+  <span class="em-voice-label" id="voiceStatus">Recording…</span>
+  <span class="em-voice-timer" id="voiceTimer">00:00</span>
+  <button type="button" class="em-voice-btn em-voice-cancel" id="voiceCancelBtn">Cancel</button>
+  <button type="button" class="em-voice-btn em-voice-save" id="voiceSaveBtn">Save</button>
 </div>
 
 <section class="editor" id="editor" hidden>
@@ -44,6 +55,9 @@
     <span id="saved" class="saved"></span>
     <button id="pinNote" type="button" class="editor-icon-btn" aria-label="Pin or unpin note" title="Pin note">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+    </button>
+    <button id="editorColorBtn" type="button" class="editor-icon-btn em-editor-color-btn" aria-label="Note color" title="Note color">
+      <span class="em-color-dot" id="editorColorDot" data-color="0"></span>
     </button>
     <button id="saveNote" type="button" class="editor-save-btn" title="Save (Ctrl+S)">Save</button>
     <div class="editor-menu-wrap">
@@ -80,13 +94,13 @@
   </div>
 
   <div class="format-bar" role="toolbar" aria-label="Formatting">
-    <button type="button" class="fmt-btn" data-fmt="h" title="Heading"><b>H</b></button>
+    <button type="button" class="fmt-btn" data-fmt="h1" title="Heading 1"><b>H1</b></button>
+    <button type="button" class="fmt-btn" data-fmt="h2" title="Heading 2"><b>H2</b></button>
+    <span class="fmt-sep"></span>
     <button type="button" class="fmt-btn" data-fmt="b" title="Bold (Ctrl+B)"><b>B</b></button>
     <button type="button" class="fmt-btn" data-fmt="i" title="Italic (Ctrl+I)"><i>I</i></button>
+    <button type="button" class="fmt-btn" data-fmt="u" title="Underline (Ctrl+U)"><u>U</u></button>
     <button type="button" class="fmt-btn" data-fmt="s" title="Strikethrough"><s>S</s></button>
-    <span class="fmt-sep"></span>
-    <button type="button" class="fmt-btn" data-fmt="quote" title="Quote">&ldquo;</button>
-    <button type="button" class="fmt-btn fmt-mono" data-fmt="code" title="Inline code (Ctrl+E)">&lt;/&gt;</button>
     <span class="fmt-sep"></span>
     <button type="button" class="fmt-btn" data-fmt="ul" title="Bullet list">&bull;</button>
     <button type="button" class="fmt-btn" data-fmt="ol" title="Numbered list">1.</button>
@@ -94,11 +108,14 @@
     <span class="fmt-sep"></span>
     <button type="button" class="fmt-btn" data-fmt="link" title="Link">&#128279;</button>
     <button type="button" class="fmt-btn fmt-mono" data-fmt="dup" title="Duplicate line (Ctrl+D)">+D</button>
+    <button type="button" class="fmt-btn" id="editorMicBtn" title="Record voice note" aria-label="Record voice note">&#127908;</button>
   </div>
 
   <div class="editor-scroll" id="editorScroll">
     <input id="title" class="title" placeholder="Title" autocomplete="off">
-    <textarea id="body" class="body" placeholder="Start writing…"></textarea>
+    <div id="blockEditor" class="em-block-editor"></div>
+    <div id="editorExtras" class="em-editor-extras" hidden></div>
+    <textarea id="body" class="body" placeholder="Start writing…" hidden></textarea>
   </div>
 
   <div class="editor-statusbar" id="editorStatusbar">
@@ -108,7 +125,8 @@
   </div>
 </section>
 
-<script src="js/notes.js"></script>
+<script src="js/notes.js?v=5"></script>
+<script src="js/block-editor.js?v=5"></script>
 <script src="js/mic.js"></script>
 <script src="js/live.js"></script>
 <script src="js/enhance.js"></script>
@@ -159,19 +177,106 @@
       breadcrumb.textContent = 'Notes / ' + t;
     }
   }
-  if (body) body.addEventListener('input', updateStats);
+  const richPreview = document.getElementById('richPreview');
+  function updateRichPreview() {
+    if (!richPreview || !body || !window.EliteMemoFormat) return;
+    const fmt = window.EliteMemoFormat;
+    const raw = body.value || '';
+    const { body: richBody, footer } = fmt.splitRichStyles(raw);
+    const cleanBody = fmt.stripAudioLines(richBody);
+    const lines = cleanBody.split('\n');
+    const frag = document.createDocumentFragment();
+    let hasContent = false;
+
+    const remText = (typeof current !== 'undefined' && current) ? fmt.formatReminder(current.reminderTime) : '';
+    if (remText) {
+      const pill = document.createElement('div');
+      pill.className = 'em-reminder-pill';
+      pill.textContent = '\u23F0 ' + remText;
+      frag.appendChild(pill);
+      hasContent = true;
+    }
+
+    const checkLines = [];
+    const rawBodyLines = richBody.split('\n');
+    rawBodyLines.forEach((line, rawIdx) => {
+      const m = line.match(fmt.CHECKLIST_RE);
+      if (m) checkLines.push({ rawIdx, indent: m[1], checked: m[2].toLowerCase() === 'x', text: m[3] });
+    });
+    if (checkLines.length) {
+      const checkWrap = document.createElement('div');
+      checkWrap.className = 'em-preview-checks';
+      const hdr = document.createElement('div');
+      hdr.className = 'em-preview-label';
+      hdr.textContent = 'Checklist';
+      checkWrap.appendChild(hdr);
+      checkLines.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'em-check-row' + (item.checked ? ' is-checked' : '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'em-check-btn' + (item.checked ? ' is-checked' : '');
+        btn.setAttribute('aria-label', item.checked ? 'Mark unchecked' : 'Mark checked');
+        btn.setAttribute('aria-pressed', String(item.checked));
+        if (item.checked) btn.appendChild(fmt.makeTickSvg());
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          body.value = fmt.toggleChecklistLineInRaw(body.value, item.rawIdx);
+          body.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const label = document.createElement('span');
+        label.className = 'em-check-text';
+        label.textContent = item.text;
+        row.append(btn, label);
+        checkWrap.appendChild(row);
+      });
+      frag.appendChild(checkWrap);
+      hasContent = true;
+    }
+
+    const links = fmt.extractLinksFromText(cleanBody, footer);
+    if (links.length) {
+      const linkWrap = document.createElement('div');
+      linkWrap.className = 'em-link-list';
+      const hdr = document.createElement('div');
+      hdr.className = 'em-preview-label';
+      hdr.textContent = 'Links';
+      linkWrap.appendChild(hdr);
+      links.forEach((lnk) => linkWrap.appendChild(fmt.buildLinkCard(lnk)));
+      frag.appendChild(linkWrap);
+      hasContent = true;
+    }
+
+    richPreview.replaceChildren(frag);
+    richPreview.hidden = !hasContent;
+  }
+  if (body) body.addEventListener('input', () => { updateStats(); updateRichPreview(); });
   if (titleEl) titleEl.addEventListener('input', updateStats);
   if (editor) {
     const mo = new MutationObserver(() => {
-      if (!editor.hidden) { updateStats(); syncSwatches(); syncViewport(); }
+      if (!editor.hidden) { updateStats(); if (window._emLoadBlocksFromBody) window._emLoadBlocksFromBody(); syncSwatches(); syncViewport(); }
     });
     mo.observe(editor, { attributes: true, attributeFilter: ['hidden'] });
   }
 
   // Color swatch popover
+  const editorColorBtn = document.getElementById('editorColorBtn');
+  const editorColorDot = document.getElementById('editorColorDot');
   function syncSwatches() {
     if (!select) return;
-    swatches.forEach((b) => b.classList.toggle('is-selected', b.dataset.color === select.value));
+    const val = select.value || '0';
+    swatches.forEach((b) => b.classList.toggle('is-selected', b.dataset.color === val));
+    if (editorColorDot) editorColorDot.dataset.color = val;
+    if (editor) editor.dataset.colorIndex = val;
+  }
+  if (editorColorBtn && popover) {
+    editorColorBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = popover.hidden;
+      popover.hidden = !willOpen;
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) syncSwatches();
+    });
   }
   if (moreBtn && popover) {
     moreBtn.addEventListener('click', (e) => {
@@ -240,6 +345,7 @@
     body.focus();
   }
   function applyFormat(fmt) {
+    if (window._emApplyBlockFormat) { window._emApplyBlockFormat(fmt); return; }
     switch (fmt) {
       case 'h': toggleLinePrefix(/^\s*##?\s+/, '## '); break;
       case 'b': wrapSelection('**', '**', 'bold'); break;
@@ -249,7 +355,7 @@
       case 'code': wrapSelection('`', '`', 'code'); break;
       case 'ul': toggleLinePrefix(/^\s*-\s+(?!\[)/, '- '); break;
       case 'ol': toggleLinePrefix(/^\s*\d+\.\s+/, '1. '); break;
-      case 'check': toggleLinePrefix(/^\s*-\s*\[[ xX]\]\s+/, '- [ ] '); break;
+      case 'check': toggleLinePrefix(/^\s*(?:-\s*)?\[[ xX]\]\s+/, '[ ] '); break;
       case 'link': wrapSelection('[', '](https://)', 'link text'); break;
       case 'dup': duplicateLine(); break;
     }
@@ -278,11 +384,7 @@
     else if (k === 'd' && document.activeElement === body) { e.preventDefault(); applyFormat('dup'); }
   });
 
-  // Block pinch-zoom gestures
-  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
-  document.addEventListener('touchmove', (e) => {
-    if (e.touches && e.touches.length > 1) e.preventDefault();
-  }, { passive: false });
+  // Flexible pinch-zoom enabled (input font-size >= 16px prevents accidental auto-zoom).
 })();
 </script>
 </body>

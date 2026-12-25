@@ -59,7 +59,7 @@ class EncryptedBackupWriter(
                     }
 
                     // Same JSON payload as the normal backup, including label metadata.
-                    val plaintext = buildBackupJson(notes, labels)
+                    val plaintext = buildBackupJson(notes, labels, context)
                     if (plaintext.isBlank()) return@runCatching EncryptedBackupStatus.NoNotes
 
                     val bytes = EncryptedBackup.encrypt(plaintext, password)

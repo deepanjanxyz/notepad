@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -75,6 +76,7 @@ fun AudioNoteBlock(
     onLongPressDrag: ((Float) -> Unit)? = null,
     onLongPressDragEnd: (() -> Unit)? = null,
     onTrim: (() -> Unit)? = null,
+    onSave: (() -> Unit)? = null,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null
 ) {
@@ -133,7 +135,7 @@ fun AudioNoteBlock(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .then(
-                    if (!recording && (onTrim != null || onMoveUp != null || onMoveDown != null)) {
+                    if (!recording && (onSave != null || onTrim != null || onMoveUp != null || onMoveDown != null)) {
                         Modifier.pointerInput(Unit) {
                             detectTapGestures(onLongPress = { showMenu = true })
                         }
@@ -187,7 +189,7 @@ fun AudioNoteBlock(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (!recording && (onTrim != null || onMoveUp != null || onMoveDown != null)) {
+                if (!recording && (onSave != null || onTrim != null || onMoveUp != null || onMoveDown != null)) {
                     Box {
                         IconButton(onClick = { showMenu = true }) {
                             Icon(
@@ -199,6 +201,16 @@ fun AudioNoteBlock(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
+                            if (onSave != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Save audio") },
+                                    leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        onSave()
+                                    }
+                                )
+                            }
                             if (onTrim != null) {
                                 DropdownMenuItem(
                                     text = { Text("Trim audio") },

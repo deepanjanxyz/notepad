@@ -77,6 +77,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deepanjanxyz.notepad.R
@@ -84,6 +88,32 @@ import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiBridge
 import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiUiState
 import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import com.deepanjanxyz.notepad.elitememoapi.WebAction
 import com.deepanjanxyz.notepad.elitememoapi.InstallStage
 import com.deepanjanxyz.notepad.elitememoapi.InstallState
 import com.deepanjanxyz.notepad.elitememoapi.ReleaseChannel
@@ -108,9 +138,25 @@ fun EliteMemoApiScreen(
     var portText by remember { mutableStateOf(DEFAULT_PORT.toString()) }
     var passwordText by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshWebStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var portTouched by remember { mutableStateOf(false) }
+    LaunchedEffect(state.savedPort, state.statusChecked) {
+        if (state.statusChecked && !portTouched && state.savedPort in MIN_PORT..MAX_PORT) {
+            portText = state.savedPort.toString()
+        }
+    }
     val portValue = portText.toIntOrNull()
     val portValid = portValue != null && portValue in MIN_PORT..MAX_PORT
-    val passwordValid = passwordText.length >= MIN_PASSWORD_LENGTH
+    val passwordValid = passwordText.length >= MIN_PASSWORD_LENGTH || (passwordText.isEmpty() && state.hasSavedPassword)
 
     BackHandler(onBack = onNavigateBack)
 
@@ -166,6 +212,7 @@ fun EliteMemoApiScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
@@ -173,7 +220,7 @@ fun EliteMemoApiScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (!state.connected) {
+            if (!state.connected && !state.companionBound) {
                 CompanionCard(
                     state = state,
                     onConnect = viewModel::refresh,
@@ -233,7 +280,7 @@ fun EliteMemoApiScreen(
                 passwordVisible = passwordVisible,
                 portValid = portValid,
                 passwordValid = passwordValid,
-                onPortChange = { portText = it.filter(Char::isDigit).take(5) },
+                onPortChange = { portTouched = true; portText = it.filter(Char::isDigit).take(5) },
                 onPasswordChange = { passwordText = it },
                 onTogglePassword = { passwordVisible = !passwordVisible },
                 onShare = { viewModel.shareWithBrowser(notes, portText, passwordText) },
@@ -722,8 +769,63 @@ private fun WebShareCard(
                 Text(
                     text = stringResource(R.string.elite_memo_api_web_title),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
+                if (state.serverRunning && !state.webUrl.isNullOrBlank()) {
+                    val pulseTransition = rememberInfiniteTransition(label = "server_running_pulse")
+                    val pulseScale by pulseTransition.animateFloat(
+                        initialValue = 0.85f,
+                        targetValue = 1.65f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "pulse_scale"
+                    )
+                    val pulseAlpha by pulseTransition.animateFloat(
+                        initialValue = 0.65f,
+                        targetValue = 0f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "pulse_alpha"
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(16.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .graphicsLayer {
+                                        scaleX = pulseScale
+                                        scaleY = pulseScale
+                                        alpha = pulseAlpha
+                                    }
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.elite_memo_api_web_running),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -737,7 +839,7 @@ private fun WebShareCard(
             )
             Spacer(modifier = Modifier.height(12.dp))
             val webUrl = state.webUrl
-            if (webUrl == null) {
+            if (!state.serverRunning || webUrl == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = portText,
@@ -779,21 +881,62 @@ private fun WebShareCard(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (portText.isNotEmpty() && !portValid) {
-                        stringResource(R.string.elite_memo_api_port_invalid)
-                    } else {
-                        stringResource(R.string.elite_memo_api_password_hint)
+                    text = when {
+                        portText.isNotEmpty() && !portValid -> stringResource(R.string.elite_memo_api_port_invalid)
+                        state.hasSavedPassword && passwordText.isEmpty() -> stringResource(R.string.elite_memo_api_password_saved_hint)
+                        else -> stringResource(R.string.elite_memo_api_password_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onShare,
-                    enabled = state.connected && !state.loading && portValid && passwordValid,
-                    modifier = Modifier.fillMaxWidth()
+                val isStarting = state.webAction == WebAction.STARTING
+                val orbitPrimary = MaterialTheme.colorScheme.primary
+                val orbitTertiary = MaterialTheme.colorScheme.tertiary
+                val orbitTransition = rememberInfiniteTransition(label = "start_orbit")
+                val startProgress by orbitTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1600, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "start_snake_progress"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            if (isStarting) {
+                                drawPerimeterSnake(
+                                    progress = startProgress,
+                                    headColor = orbitPrimary,
+                                    tailColor = orbitTertiary,
+                                    strokeWidthPx = 2.5.dp.toPx(),
+                                    padPx = 2.dp.toPx(),
+                                    snakeFraction = 0.28f
+                                )
+                            }
+                        }
+                        .padding(if (isStarting) 2.dp else 0.dp)
                 ) {
-                    Text(stringResource(R.string.elite_memo_api_web_share))
+                    Button(
+                        onClick = onShare,
+                        enabled = (state.connected || state.companionBound) && !state.webBusy && portValid && passwordValid,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isStarting) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.elite_memo_api_web_starting))
+                        } else {
+                            Text(stringResource(R.string.elite_memo_api_web_share))
+                        }
+                    }
                 }
             } else {
                 ConnectionSecurityStatus(
@@ -811,8 +954,44 @@ private fun WebShareCard(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onStop, enabled = !state.loading) {
-                        Text(stringResource(R.string.elite_memo_api_web_stop))
+                    val isStopping = state.webAction == WebAction.STOPPING
+                    val liveColor = MaterialTheme.colorScheme.primary
+                    val liveTransition = rememberInfiniteTransition(label = "stop_live_orbit")
+                    val liveProgress by liveTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 2800, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "live_snake_progress"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .drawBehind {
+                                drawPerimeterSnake(
+                                    progress = liveProgress,
+                                    headColor = liveColor,
+                                    tailColor = liveColor.copy(alpha = 0.15f),
+                                    strokeWidthPx = 2.dp.toPx(),
+                                    padPx = 1.5.dp.toPx(),
+                                    snakeFraction = 0.24f
+                                )
+                            }
+                            .padding(2.dp)
+                    ) {
+                        OutlinedButton(onClick = onStop, enabled = !state.webBusy) {
+                            if (isStopping) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.elite_memo_api_web_stopping))
+                            } else {
+                                Text(stringResource(R.string.elite_memo_api_web_stop))
+                            }
+                        }
                     }
                     OutlinedButton(onClick = { onCopyUrl(webUrl) }) {
                         Icon(
@@ -895,3 +1074,65 @@ private const val MIN_PASSWORD_LENGTH = 8
 private const val ISO_DATE_LENGTH = 10
 private const val BYTES_PER_KIB = 1024.0
 private const val BYTES_PER_MIB = BYTES_PER_KIB * 1024.0
+
+
+/** Draws a smooth glowing snake tracing strictly along the stationary rounded border. */
+private fun DrawScope.drawPerimeterSnake(
+    progress: Float,
+    headColor: Color,
+    tailColor: Color,
+    strokeWidthPx: Float,
+    padPx: Float,
+    snakeFraction: Float
+) {
+    val rect = Rect(
+        left = -padPx,
+        top = -padPx,
+        right = size.width + padPx,
+        bottom = size.height + padPx
+    )
+    val radius = (rect.height / 2f).coerceAtLeast(0f)
+    val fullPath = Path().apply {
+        addRoundRect(RoundRect(rect, CornerRadius(radius, radius)))
+    }
+    // Subtle static track around the stationary rounded button.
+    drawPath(
+        path = fullPath,
+        color = headColor.copy(alpha = 0.14f),
+        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+    )
+    val measure = PathMeasure().apply { setPath(fullPath, forceClosed = true) }
+    val totalLength = measure.length
+    if (totalLength <= 0f) return
+    val snakeLength = totalLength * snakeFraction
+    val segments = 12
+    val segmentLength = snakeLength / segments
+    val headPos = (progress % 1f) * totalLength
+    for (i in 0 until segments) {
+        val t = (i + 1).toFloat() / segments.toFloat() // 0 = tail tip, 1 = bright head
+        val segStart = (headPos - snakeLength + i * segmentLength + totalLength * 2f) % totalLength
+        val segEnd = (segStart + segmentLength * 1.15f)
+        val alpha = 0.12f + 0.88f * (t * t)
+        val color = Color(
+            red = tailColor.red + (headColor.red - tailColor.red) * t,
+            green = tailColor.green + (headColor.green - tailColor.green) * t,
+            blue = tailColor.blue + (headColor.blue - tailColor.blue) * t,
+            alpha = alpha
+        )
+        val segPath = Path()
+        if (segEnd <= totalLength) {
+            measure.getSegment(segStart, segEnd, segPath, startWithMoveTo = true)
+        } else {
+            measure.getSegment(segStart, totalLength, segPath, startWithMoveTo = true)
+            measure.getSegment(0f, segEnd - totalLength, segPath, startWithMoveTo = true)
+        }
+        drawPath(
+            path = segPath,
+            color = color,
+            style = Stroke(
+                width = strokeWidthPx * (0.65f + 0.45f * t),
+                cap = StrokeCap.Round
+            )
+        )
+    }
+}

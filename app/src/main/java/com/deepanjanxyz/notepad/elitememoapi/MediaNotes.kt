@@ -71,6 +71,124 @@ class MediaNotes(private val context: Context) {
         }.getOrNull()
     }
 
+    /** Stores browser-recorded audio handed off via a companion FileProvider content URI. */
+    fun storeUploadedAudioFromUri(
+        uriString: String,
+        mimeHint: String = "",
+        peaksArray: JSONArray? = null
+    ): String? {
+        if (uriString.isBlank()) return null
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use { it.readBytes() }
+        }.getOrNull() ?: return null
+        if (bytes.isEmpty()) return null
+        val ext = detectAudioExtension(bytes, mimeHint)
+        val folder = File(context.filesDir, VOICE_FOLDER).apply { mkdirs() }
+        val baseName = "voice-${System.currentTimeMillis()}"
+        val target = File(folder, "$baseName.$ext")
+        return runCatching {
+            target.writeBytes(bytes)
+            if (target.length() > 0L) {
+                savePeaksSidecar(folder, baseName, peaksArray)
+                reference(target)
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    /** Stores browser-recorded audio bytes using the file's real container extension (.m4a/.webm/.ogg/.wav). */
+    fun storeUploadedAudio(
+        base64: String,
+        mimeHint: String = "",
+        peaksArray: JSONArray? = null
+    ): String? {
+        if (base64.isBlank()) return null
+        val bytes = runCatching {
+            android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+        }.getOrNull() ?: return null
+        if (bytes.isEmpty()) return null
+        val ext = detectAudioExtension(bytes, mimeHint)
+        val folder = File(context.filesDir, VOICE_FOLDER).apply { mkdirs() }
+        val baseName = "voice-${System.currentTimeMillis()}"
+        val target = File(folder, "$baseName.$ext")
+        return runCatching {
+            target.writeBytes(bytes)
+            if (target.length() > 0L) {
+                savePeaksSidecar(folder, baseName, peaksArray)
+                reference(target)
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    /** Returns the proper MIME type for a stored [AUDIO_V1] reference. */
+    fun mimeTypeFor(audioRef: String): String = when {
+        audioRef.endsWith(".wav", ignoreCase = true) -> "audio/wav"
+        audioRef.endsWith(".webm", ignoreCase = true) -> "audio/webm"
+        audioRef.endsWith(".ogg", ignoreCase = true) -> "audio/ogg"
+        else -> "audio/mp4"
+    }
+
+    private fun detectAudioExtension(bytes: ByteArray, mimeHint: String): String {
+        // RIFF / WAVE header: "RIFF....WAVE"
+        if (bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() &&
+            bytes[9] == 'A'.code.toByte() &&
+            bytes[10] == 'V'.code.toByte() &&
+            bytes[11] == 'E'.code.toByte()
+        ) {
+            return "wav"
+        }
+        // EBML / WebM header: 0x1A 0x45 0xDF 0xA3
+        if (bytes.size >= 4 &&
+            bytes[0] == 0x1A.toByte() &&
+            bytes[1] == 0x45.toByte() &&
+            bytes[2] == 0xDF.toByte() &&
+            bytes[3] == 0xA3.toByte()
+        ) {
+            return "webm"
+        }
+        // Ogg header: "OggS"
+        if (bytes.size >= 4 &&
+            bytes[0] == 'O'.code.toByte() &&
+            bytes[1] == 'g'.code.toByte() &&
+            bytes[2] == 'g'.code.toByte() &&
+            bytes[3] == 'S'.code.toByte()
+        ) {
+            return "ogg"
+        }
+        // ISO BMFF / MP4 / M4A: "ftyp" at offset 4
+        if (bytes.size >= 8 &&
+            bytes[4] == 'f'.code.toByte() &&
+            bytes[5] == 't'.code.toByte() &&
+            bytes[6] == 'y'.code.toByte() &&
+            bytes[7] == 'p'.code.toByte()
+        ) {
+            return "m4a"
+        }
+        return when {
+            mimeHint.contains("wav", ignoreCase = true) -> "wav"
+            mimeHint.contains("webm", ignoreCase = true) -> "webm"
+            mimeHint.contains("ogg", ignoreCase = true) -> "ogg"
+            else -> "m4a"
+        }
+    }
+
+    /** Reads a stored voice note as base64 for browser playback (capped below Binder limits). */
+    fun readAudioBase64(audioRef: String, maxBytes: Int = 700_000): String? {
+        val file = fileFor(context, audioRef) ?: return null
+        if (!file.isFile || file.length() <= 0L || file.length() > maxBytes) return null
+        return runCatching {
+            android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
     private fun reference(file: File): String = "$PREFIX$VOICE_FOLDER/${file.name}"
 
     companion object {
@@ -88,13 +206,22 @@ class MediaNotes(private val context: Context) {
         const val PREFIX = "[AUDIO_V1]"
         private const val VOICE_FOLDER = "voice"
 
-        private val referencePattern = Regex(Regex.escape(PREFIX) + "$VOICE_FOLDER/voice-[0-9]+[.]m4a")
+        private val referencePattern = Regex(Regex.escape(PREFIX) + "$VOICE_FOLDER/voice-[0-9]+[.](m4a|webm|ogg|wav)")
 
         /** Splits a legacy leading audio reference from the note text, preserving non-audio bodies. */
         internal fun splitBody(content: String): Pair<String?, String> {
             val firstLine = content.substringBefore('\n')
             if (!referencePattern.matches(firstLine)) return null to content
             return firstLine to content.substringAfter('\n', "").removePrefix("\n")
+        }
+
+        /** Removes every inline audio reference line from a note body for clean preview rendering. */
+        fun stripAudioMarkers(content: String): String {
+            if (!content.contains(PREFIX)) return content
+            val filtered = content
+                .split('\n')
+                .filterNot { referencePattern.matches(it.trim()) }
+            return filtered.joinToString("\n").trimStart('\n')
         }
 
         /** Parses a note body into ordered text and inline audio blocks without losing text. */

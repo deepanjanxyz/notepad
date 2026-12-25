@@ -275,6 +275,19 @@ class EliteMemoApiBridge(context: Context) {
             .putExtra(MEDIA_EXTRA_PERMISSION, permission)
             .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
 
+    /**
+     * Launches the companion's translucent activity from the foreground to start the
+     * microphone foreground service. Android 14+ blocks microphone capture when a
+     * foreground service is started from a background bound service with no visible activity.
+     */
+    fun startAudioIntent(): Intent =
+        Intent()
+            .setComponent(ComponentName(COMPANION_PACKAGE, MEDIA_PROMPT_ACTIVITY))
+            .putExtra(MEDIA_EXTRA_REQUEST_ID, UUID.randomUUID().toString())
+            .putExtra(MEDIA_EXTRA_KIND, MEDIA_KIND_START_AUDIO)
+            .putExtra(MEDIA_EXTRA_PERMISSION, android.Manifest.permission.RECORD_AUDIO)
+            .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+
     /** The capabilities this companion build offers, as a JSON array. */
     suspend fun capabilities(): String? = withContext(Dispatchers.IO) {
         val bridge = service ?: return@withContext null
@@ -336,14 +349,22 @@ class EliteMemoApiBridge(context: Context) {
             val bridge = service
             val session = sessionId
             if (bridge != null && session != null) {
+                val envelope = JSONObject()
+                    .put("requestId", requestId)
+                    .put("body", reply.toString())
+                if (reply.has(JSON_ERROR)) {
+                    envelope.put(JSON_ERROR, reply.optString(JSON_ERROR))
+                }
                 runCatching {
-                    bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, reply.toString())
+                    bridge.invoke(session, WRITE_RESULT_CAPABILITY, requestId, envelope.toString())
                 }.onFailure { exception ->
                     // The session ended before the reply could be sent.
                     Log.d(TAG, "The browser session closed before the write result was sent.", exception)
                 }
             }
-            onNotesChanged?.invoke()
+            if (!payloadJson.orEmpty().contains("\"get_audio\"")) {
+                onNotesChanged?.invoke()
+            }
         }
     }
 
@@ -354,6 +375,8 @@ class EliteMemoApiBridge(context: Context) {
         val id = payload.optString(JSON_ID).toLongOrNull() ?: 0L
         return when (action) {
             "save" -> saveNote(id, payload)
+            "save_audio" -> saveAudioNote(id, payload)
+            "get_audio" -> readAudioNote(payload)
             "pin", "trash", "archive", "unarchive", "restore" -> if (id == 0L) {
                 JSONObject().put(JSON_ERROR, MSG_NO_NOTE)
             } else {
@@ -382,6 +405,56 @@ class EliteMemoApiBridge(context: Context) {
             clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
         )
         return JSONObject().put(JSON_ID, saved.id.toString())
+    }
+
+    private suspend fun saveAudioNote(id: Long, payload: JSONObject): JSONObject {
+        val audioUri = payload.optString("audioUri")
+        val base64 = payload.optString("audioBase64")
+        val mimeHint = payload.optString("audioMime")
+        val peaks = payload.optJSONArray("peaks")
+        val media = MediaNotes(appContext)
+        val ref = if (audioUri.isNotBlank()) {
+            media.storeUploadedAudioFromUri(audioUri, mimeHint, peaks)
+        } else {
+            media.storeUploadedAudio(base64, mimeHint, peaks)
+        }
+            ?: return JSONObject().put(JSON_ERROR, "Could not save audio recording.")
+        val existingTitle = payload.optString("title").trim()
+        val existingContent = payload.optString(JSON_CONTENT)
+        val mergedContent = if (existingContent.isBlank()) ref else "$ref\n$existingContent"
+        val tags = mutableListOf<String>()
+        val array = payload.optJSONArray("tags")
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val tag = array.optString(index).trim()
+                if (tag.isNotEmpty()) tags.add(tag)
+            }
+        }
+        val saved = useCases().saveNote(
+            id = id,
+            title = existingTitle.ifBlank { "Voice note" },
+            content = mergedContent,
+            colorIndex = payload.optInt(JSON_COLOR_INDEX, 0),
+            tags = tags,
+            isPinned = if (payload.has("pinned")) payload.optBoolean("pinned") else null,
+            clientId = payload.optString("clientId").takeIf { it.isNotBlank() && it.length <= 64 }
+        )
+        return JSONObject()
+            .put(JSON_ID, saved.id.toString())
+            .put("audioRef", ref)
+            .put(JSON_CONTENT, mergedContent)
+    }
+
+    private fun readAudioNote(payload: JSONObject): JSONObject {
+        val ref = payload.optString("ref").trim()
+        if (ref.isBlank()) return JSONObject().put(JSON_ERROR, "Missing audio reference.")
+        val media = MediaNotes(appContext)
+        val base64 = media.readAudioBase64(ref)
+            ?: return JSONObject().put(JSON_ERROR, "Audio file unavailable or too large for preview.")
+        return JSONObject()
+            .put("ref", ref)
+            .put("base64", base64)
+            .put("mime", media.mimeTypeFor(ref))
     }
 
     private suspend fun applyIdAction(action: String, id: Long, payload: JSONObject): JSONObject {
@@ -416,6 +489,7 @@ class EliteMemoApiBridge(context: Context) {
         const val MEDIA_EXTRA_KIND = "kind"
         const val MEDIA_EXTRA_PERMISSION = "permission"
         const val MEDIA_KIND_PERMISSION = "permission"
+        const val MEDIA_KIND_START_AUDIO = "start_audio"
         const val MEDIA_PROMPT_ACTIVITY =
             "com.deepanjanxyz.notepad.core.media.MediaPromptActivity"
 

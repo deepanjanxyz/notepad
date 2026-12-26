@@ -302,4 +302,19 @@
     <string name="companion_missing_title">এলিট মেমো প্রো এপিআই সংযুক্ত নেই</string>
     <string name="companion_missing_body">ভয়েস নোট রেকর্ড করে এলিট মেমো প্রো এপিআই। ব্যবহার করতে এটি ইনস্টল বা সংযুক্ত করুন।</string>
     <string name="companion_download">ডাউনলোড</string>
+
+    <string name="audio_options">অডিও অপশন</string>
+    <string name="audio_save">অডিও সেভ করুন</string>
+    <string name="audio_trim">অডিও ট্রিম করুন</string>
+    <string name="audio_move_up">উপরে সরান</string>
+    <string name="audio_move_down">নিচে সরান</string>
+    <string name="audio_delete_recording">রেকর্ডিং মুছে ফেলুন</string>
+    <string name="audio_recording_deleted">রেকর্ডিং মুছে ফেলা হয়েছে</string>
+    <string name="audio_reorder_cd">ভয়েস নোটের ক্রম বদলাতে চেপে ধরুন</string>
+    <string name="audio_trim_selected">নির্বাচিত: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">প্রিভিউ থামান</string>
+    <string name="audio_trim_play_selected">নির্বাচিত অংশ চালান</string>
+    <string name="audio_trimming">ট্রিম হচ্ছে…</string>
+    <string name="audio_trimmed">অডিও ট্রিম করা হয়েছে।</string>
+    <string name="audio_trim_failed">এই অডিওটি ট্রিম করা যায়নি।</string>
 </resources>

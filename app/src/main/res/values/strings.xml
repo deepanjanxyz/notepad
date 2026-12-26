@@ -299,4 +299,19 @@
     <string name="companion_missing_title">Elite Memo Pro API is not connected</string>
     <string name="companion_missing_body">Voice notes are recorded by Elite Memo Pro API. Install or connect it to use them.</string>
     <string name="companion_download">Download</string>
+
+    <string name="audio_options">Audio options</string>
+    <string name="audio_save">Save audio</string>
+    <string name="audio_trim">Trim audio</string>
+    <string name="audio_move_up">Move up</string>
+    <string name="audio_move_down">Move down</string>
+    <string name="audio_delete_recording">Delete recording</string>
+    <string name="audio_recording_deleted">Recording deleted</string>
+    <string name="audio_reorder_cd">Long press to reorder voice note</string>
+    <string name="audio_trim_selected">Selected: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">Pause preview</string>
+    <string name="audio_trim_play_selected">Play selected range</string>
+    <string name="audio_trimming">Trimming…</string>
+    <string name="audio_trimmed">Audio trimmed.</string>
+    <string name="audio_trim_failed">Could not trim this audio.</string>
 </resources>

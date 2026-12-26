@@ -2092,7 +2092,7 @@ fun NoteEditorScreen(
                             trimAudioRef = null
                         }
                     },
-                    title = { Text("Trim audio") },
+                    title = { Text(stringResource(R.string.audio_trim)) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
@@ -2101,7 +2101,7 @@ fun NoteEditorScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Selected: ${formatTrimMs(startMs)} – ${formatTrimMs(endMs)} (${formatTrimMs((endMs - startMs).coerceAtLeast(0L))})",
+                                    text = stringResource(R.string.audio_trim_selected, formatTrimMs(startMs), formatTrimMs(endMs), formatTrimMs((endMs - startMs).coerceAtLeast(0L))),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
@@ -2136,7 +2136,7 @@ fun NoteEditorScreen(
                                         } else {
                                             androidx.compose.material.icons.Icons.Filled.PlayArrow
                                         },
-                                        contentDescription = if (previewPlaying) "Pause preview" else "Play selected range"
+                                        contentDescription = stringResource(if (previewPlaying) R.string.audio_trim_pause_preview else R.string.audio_trim_play_selected)
                                     )
                                 }
                             }
@@ -2183,14 +2183,14 @@ fun NoteEditorScreen(
                                         if (updatedPeaks.isNotEmpty()) {
                                             cachedWaveforms = cachedWaveforms + (targetRef to updatedPeaks)
                                         }
-                                        snackbarHostState.showSnackbar("Audio trimmed.")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.audio_trimmed))
                                     } else {
-                                        snackbarHostState.showSnackbar("Could not trim this audio.")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.audio_trim_failed))
                                     }
                                 }
                             }
                         ) {
-                            Text(if (trimBusy) "Trimming…" else "Save")
+                            Text(stringResource(if (trimBusy) R.string.audio_trimming else R.string.action_save))
                         }
                     },
                     dismissButton = {
@@ -2198,7 +2198,7 @@ fun NoteEditorScreen(
                             enabled = !trimBusy,
                             onClick = { trimAudioRef = null }
                         ) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.labels_cancel))
                         }
                     }
                 )

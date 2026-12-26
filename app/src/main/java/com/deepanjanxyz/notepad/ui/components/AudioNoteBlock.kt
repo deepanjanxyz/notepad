@@ -50,7 +50,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.deepanjanxyz.notepad.R
 import kotlinx.coroutines.delay
 
 /**
@@ -151,7 +153,7 @@ fun AudioNoteBlock(
                 if (onLongPressDrag != null) {
                     Icon(
                         imageVector = Icons.Default.DragIndicator,
-                        contentDescription = "Long press to reorder voice note",
+                        contentDescription = stringResource(R.string.audio_reorder_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = dragModifier
                             .size(28.dp)
@@ -194,7 +196,7 @@ fun AudioNoteBlock(
                         IconButton(onClick = { showMenu = true }) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Audio options"
+                                contentDescription = stringResource(R.string.audio_options)
                             )
                         }
                         DropdownMenu(
@@ -203,7 +205,7 @@ fun AudioNoteBlock(
                         ) {
                             if (onSave != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Save audio") },
+                                    text = { Text(stringResource(R.string.audio_save)) },
                                     leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
                                     onClick = {
                                         showMenu = false
@@ -213,7 +215,7 @@ fun AudioNoteBlock(
                             }
                             if (onTrim != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Trim audio") },
+                                    text = { Text(stringResource(R.string.audio_trim)) },
                                     leadingIcon = { Icon(Icons.Default.ContentCut, contentDescription = null) },
                                     onClick = {
                                         showMenu = false
@@ -223,7 +225,7 @@ fun AudioNoteBlock(
                             }
                             if (onMoveUp != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Move up") },
+                                    text = { Text(stringResource(R.string.audio_move_up)) },
                                     leadingIcon = { Icon(Icons.Default.ArrowUpward, contentDescription = null) },
                                     onClick = {
                                         showMenu = false
@@ -233,7 +235,7 @@ fun AudioNoteBlock(
                             }
                             if (onMoveDown != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Move down") },
+                                    text = { Text(stringResource(R.string.audio_move_down)) },
                                     leadingIcon = { Icon(Icons.Default.ArrowDownward, contentDescription = null) },
                                     onClick = {
                                         showMenu = false
@@ -242,7 +244,7 @@ fun AudioNoteBlock(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Delete") },
+                                text = { Text(stringResource(R.string.editor_delete)) },
                                 leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -255,7 +257,7 @@ fun AudioNoteBlock(
                     IconButton(onClick = { pendingDelete = true }) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Delete recording"
+                            contentDescription = stringResource(R.string.audio_delete_recording)
                         )
                     }
                 }
@@ -279,12 +281,12 @@ private fun UndoBar(onUndo: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(start = 16.dp, end = 8.dp)
         ) {
             Text(
-                text = "Recording deleted",
+                text = stringResource(R.string.audio_recording_deleted),
                 color = MaterialTheme.colorScheme.inverseOnSurface,
                 style = MaterialTheme.typography.bodyMedium
             )
             TextButton(onClick = onUndo) {
-                Text("Undo", color = MaterialTheme.colorScheme.inversePrimary)
+                Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.inversePrimary)
             }
         }
     }

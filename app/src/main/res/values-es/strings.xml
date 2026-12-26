@@ -388,4 +388,19 @@
     <string name="companion_missing_title">Elite Memo Pro API no está conectada</string>
     <string name="companion_missing_body">Las notas de voz las graba Elite Memo Pro API. Instálala o conéctala para usarlas.</string>
     <string name="companion_download">Descargar</string>
+
+    <string name="audio_options">Opciones de audio</string>
+    <string name="audio_save">Guardar audio</string>
+    <string name="audio_trim">Recortar audio</string>
+    <string name="audio_move_up">Mover arriba</string>
+    <string name="audio_move_down">Mover abajo</string>
+    <string name="audio_delete_recording">Eliminar grabación</string>
+    <string name="audio_recording_deleted">Grabación eliminada</string>
+    <string name="audio_reorder_cd">Mantén presionado para reordenar la nota de voz</string>
+    <string name="audio_trim_selected">Seleccionado: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">Pausar vista previa</string>
+    <string name="audio_trim_play_selected">Reproducir rango seleccionado</string>
+    <string name="audio_trimming">Recortando…</string>
+    <string name="audio_trimmed">Audio recortado.</string>
+    <string name="audio_trim_failed">No se pudo recortar este audio.</string>
 </resources>

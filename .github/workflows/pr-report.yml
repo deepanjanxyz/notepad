@@ -44,11 +44,11 @@ jobs:
           if [ -z "$number" ]; then
             # A run from a fork does not always carry its pull request, so fall back
             # to the open pull request whose head commit is this run's commit.
-            number=$(gh api "repos/${REPO}/pulls?state=open&per_page=100" \
-              --jq "[.[] | select(.head.sha == \"${HEAD_SHA}\")][0].number // empty" 2>/dev/null || true)
+            number=$(gh api "repos/${REPO}/pulls?state=open&per_page=100" --paginate --slurp \
+              | jq -r --arg sha "$HEAD_SHA" '[.[][] | select(.head.sha == $sha)] | if length == 1 then .[0].number else empty end')
           fi
           if [ -z "$number" ]; then
-            echo "::notice::No open pull request matches this run, so there is nothing to comment on."
+            echo "::notice::No unique open pull request matches this run, so there is nothing to comment on."
             echo "found=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi

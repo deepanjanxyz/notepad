@@ -2,6 +2,8 @@ package com.deepanjanxyz.notepad.elitememoapi
 
 import android.content.Context
 import android.net.Uri
+import com.deepanjanxyz.notepad.domain.model.RichTextCodec
+import com.deepanjanxyz.notepad.domain.model.RichTextDocument
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -304,15 +306,96 @@ class MediaNotes(private val context: Context) {
 
         /** The audio file a reference points at, or null when missing. */
         fun fileFor(context: Context, content: String): File? {
-            val trimmed = content.trim()
-            val ref = when {
-                referencePattern.matches(trimmed) -> trimmed
-                trimmed.startsWith(PREFIX) -> trimmed.substringBefore('\n').trim()
-                else -> extractAllAudioRefs(trimmed).firstOrNull().orEmpty()
-            }
-            val relative = if (ref.startsWith(PREFIX)) ref.removePrefix(PREFIX).trim() else ""
-            if (relative.isEmpty()) return null
+            val ref = content.trim()
+            if (!referencePattern.matches(ref)) return null
+            val relative = ref.removePrefix(PREFIX)
             return File(context.filesDir, relative).takeIf { it.isFile }
         }
+    }
+}
+
+/**
+ * Decodes a note body, keeping formatting that older audio notes stored against the whole body.
+ *
+ * Those notes measured their spans from the start of the audio reference, so decoding the text
+ * part on its own drops them. When the text part carries no spans but the full body does, the
+ * full document is decoded and the spans are moved back over the header.
+ */
+internal fun decodeAudioBody(rawBody: String): RichTextDocument {
+    val textPart = MediaNotes.stripAudioMarkers(rawBody)
+    val plain = RichTextCodec.decode(textPart)
+    if (rawBody == textPart || plain.text != textPart) return plain
+    val full = RichTextCodec.decode(rawBody)
+    if (full.text == rawBody) return plain
+    val text = MediaNotes.stripAudioMarkers(full.text)
+    val shift = full.text.length - text.length
+    val skippedLines = rawBody.take(shift).count { it == '\n' }
+    fun moved(start: Int, end: Int): Pair<Int, Int>? {
+        val from = start - shift
+        val to = end - shift
+        if (to <= 0 || from >= text.length) return null
+        return from.coerceAtLeast(0) to to.coerceAtMost(text.length)
+    }
+    return full.copy(
+        text = text,
+        inlineSpans = full.inlineSpans.mapNotNull { span ->
+            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
+        },
+        linkSpans = full.linkSpans.mapNotNull { span ->
+            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
+        },
+        blockSpans = full.blockSpans.mapNotNull { span ->
+            (span.lineIndex - skippedLines).takeIf { it >= 0 }?.let { span.copy(lineIndex = it) }
+        }
+    )
+}
+
+internal fun adjustAudioLines(
+    positions: Map<String, Int>,
+    before: String,
+    after: String,
+    cursor: Int = -1
+): Map<String, Int> {
+    if (positions.isEmpty() || before == after) return positions
+    val diff = RichTextCodec.computeTextDiff(before, after, cursor)
+    val start = before.take(diff.editStart).count { it == '\n' }
+    val removed = before.substring(diff.editStart, diff.oldEditEnd).count { it == '\n' }
+    val added = after.substring(diff.editStart, diff.newEditEnd).count { it == '\n' }
+    return positions.mapValues { (_, line) ->
+        if (line <= start) line else maxOf(start, line - removed) + added
+    }
+}
+
+/** Reserve destinations before copying so cleanup only removes files we own. */
+internal fun cloneRecordings(context: Context, content: String, refs: List<String>): String? {
+    val created = mutableListOf<File>()
+    fun copy(source: File, target: File) {
+        created.add(target)
+        source.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+    }
+    return try {
+        var updated = content
+        for (ref in refs.distinct()) {
+            val src = MediaNotes.fileFor(context, ref) ?: throw java.io.IOException()
+            var stamp = System.currentTimeMillis()
+            var dst: File
+            do {
+                dst = File(src.parentFile, "voice-$stamp.${src.extension}")
+                stamp++
+            } while (!dst.createNewFile())
+            copy(src, dst)
+            val peaks = File(src.parentFile, "${src.nameWithoutExtension}.peaks")
+            if (peaks.isFile) {
+                val sidecar = File(src.parentFile, "${dst.nameWithoutExtension}.peaks")
+                if (!sidecar.createNewFile()) throw java.io.IOException()
+                copy(peaks, sidecar)
+            }
+            updated = updated.replace(ref, "${MediaNotes.PREFIX}voice/${dst.name}")
+        }
+        updated
+    } catch (error: Exception) {
+        created.forEach { it.delete() }
+        if (error !is java.io.IOException && error !is SecurityException) throw error
+        null
     }
 }

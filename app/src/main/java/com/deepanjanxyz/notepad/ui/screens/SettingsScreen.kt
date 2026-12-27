@@ -154,10 +154,12 @@ fun SettingsScreen(
     val versionName = getAppVersionName(context)
     // The companion row only exists when the companion app is actually installed; without it
     // the settings screen stays exactly as it was.
-    val companionInstalled = remember {
-        runCatching {
+    var companionInstalled by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        companionInstalled = runCatching {
             context.packageManager.getPackageInfo(COMPANION_PACKAGE, 0)
         }.isSuccess
+        onPauseOrDispose { }
     }
 
     var showLanguageDialog by remember { mutableStateOf(false) }

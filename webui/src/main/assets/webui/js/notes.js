@@ -107,8 +107,7 @@ function extractRichLinks(footer, plainBody) {
     const bounds = parts[0].split(',');
     const start = parseInt(bounds[0], 10);
     const end = parseInt(bounds[1], 10);
-    let url = parts.slice(1).join(':').trim();
-    try { url = decodeURIComponent(url); } catch (_) {}
+    const url = parts.slice(1).join(':').trim();
     if (!/^https?:\/\//i.test(url)) continue;
     const label = (!Number.isNaN(start) && !Number.isNaN(end) && end > start && end <= plainBody.length)
       ? plainBody.slice(start, end).trim()
@@ -226,31 +225,39 @@ async function ensureFullContent(note) {
   return note.content;
 }
 
+// Keep saves ordered even when the browser does not support Web Locks.
+let saveTail = Promise.resolve();
+function serializeSave(work) {
+  const task = saveTail.then(() => window.withQueueLock ? window.withQueueLock(work) : work());
+  saveTail = task.catch(() => {});
+  return task;
+}
+
 async function saveNoteDirect(note, newContent, patch) {
   if (typeof newContent === 'string') note.content = newContent;
-  if (patch && typeof patch.colorIndex === 'number') note.colorIndex = patch.colorIndex;
-  // Optimistic instant render for card actions (checklists / color changes)
+  if (patch) Object.assign(note, patch);
   if (!el('editor') || el('editor').hidden) render();
   try {
-    const id = String(note.id ?? '0');
-    const contentToSave = typeof note.content === 'string' ? note.content : await ensureFullContent(note);
-    const res = await fetch('api/note', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'save',
-        id,
-        title: note.title || '',
-        content: contentToSave,
+    await serializeSave(async () => {
+      const content = await ensureFullContent(note);
+      if (patch) Object.assign(note, patch);
+      const id = String(note.id);
+      const payload = {
+        action: 'save', id, title: note.title || '', content,
         colorIndex: Number.isInteger(note.colorIndex) ? note.colorIndex : 0,
-        tags: normalizeTags(note.tags),
-        pinned: !!note.pinned
-      })
+        tags: normalizeTags(note.tags), pinned: !!note.pinned
+      };
+      const seq = window.nextSaveSeq ? window.nextSaveSeq() : ++saveSeq;
+      try {
+        await postSave({ payload });
+      } catch (error) {
+        if (!window.queueEditLocked?.(payload, { noteKey: id, seq })) throw error;
+        return;
+      }
+      window.retireQueuedEdits?.(id, seq, id, window.revisionTab);
     });
-    if (!res.ok) throw new Error('save failed');
   } catch (_) {
-    if (!el('editor') || el('editor').hidden) render();
+    window.alert('Could not save the note. Please try again.');
   }
 }
 
@@ -742,8 +749,7 @@ function save() {
 
     // One lock covers sequence allocation, the POST and the retirement or queueing,
     // so a queue replay or another tab cannot slip in between them.
-    const withLock = window.withQueueLock || ((work) => work());
-    return withLock(async () => {
+    return serializeSave(async () => {
       snapshot.seq = window.nextSaveSeq ? window.nextSaveSeq() : ++saveSeq;
       try {
         // A newer snapshot carries the whole note, so sending this one only adds delay.
@@ -1076,6 +1082,7 @@ window.addEventListener('focus', () => {
 
 /* ---------- Browser Voice Note Recorder ---------- */
 (function () {
+  let pendingStart = null;
   let mediaRecorder = null;
   let audioStream = null;
   let chunks = [];
@@ -1130,30 +1137,42 @@ window.addEventListener('focus', () => {
   }
 
   async function startRecording(targetNote) {
-    if (mediaRecorder && mediaRecorder.state === 'recording') return;
+    if (pendingStart || mediaRecorder) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       window.alert('Browser microphone recording requires HTTPS and a supported browser.');
       return;
     }
+    const request = pendingStart = {};
     try {
-      audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      window.alert('Microphone permission was denied.');
-      return;
-    }
-    recordingTargetNote = targetNote || null;
-    chunks = [];
-    const mime = pickMimeType();
-    const opts = mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 };
-    try {
-      mediaRecorder = new MediaRecorder(audioStream, opts);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (pendingStart !== request) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      audioStream = stream;
+      recordingTargetNote = targetNote || null;
+      chunks = [];
+      const mime = pickMimeType();
+      const opts = mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 };
+      try {
+        mediaRecorder = new MediaRecorder(stream, opts);
+      } catch (_) {
+        mediaRecorder = new MediaRecorder(stream);
+      }
+      const recorder = mediaRecorder;
+      recorder.ondataavailable = (ev) => {
+        if (mediaRecorder === recorder && ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.start();
     } catch (_) {
-      mediaRecorder = new MediaRecorder(audioStream);
+      if (pendingStart === request) {
+        cleanupStream();
+        window.alert('Could not start microphone recording.');
+      }
+      return;
+    } finally {
+      if (pendingStart === request) pendingStart = null;
     }
-    mediaRecorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-    };
-    mediaRecorder.start();
     startedAt = Date.now();
     if (statusEl()) statusEl().textContent = 'Recording…';
     if (timerEl()) timerEl().textContent = '00:00';
@@ -1164,7 +1183,7 @@ window.addEventListener('focus', () => {
   }
 
   async function finishAndSave() {
-    if (!mediaRecorder) return;
+    if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
     const rec = mediaRecorder;
     const target = recordingTargetNote;
     if (saveBtn()) saveBtn().disabled = true;
@@ -1175,6 +1194,7 @@ window.addEventListener('focus', () => {
       try { rec.stop(); } catch (_) { resolve(); }
     });
 
+    if (mediaRecorder !== rec) return;
     const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' });
     cleanupStream();
     if (!blob.size) return;
@@ -1191,7 +1211,9 @@ window.addEventListener('focus', () => {
         const maxBytes = 440000;
         const maxSamples = Math.floor((maxBytes - 44) / 2);
         const targetRate = duration <= 13 ? 16000 : (duration <= 19 ? 11025 : 8000);
-        const outLen = Math.max(1, Math.min(maxSamples, Math.floor(duration * targetRate)));
+        const outLen = Math.max(1, Math.floor(duration * targetRate));
+        // Keep the complete compressed recording if PCM would exceed the preview limit.
+        if (outLen > maxSamples) return { blob: inputBlob, peaks: null };
         const ch0 = decoded.getChannelData(0);
         const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : null;
         const srcRate = decoded.sampleRate;
@@ -1256,42 +1278,42 @@ window.addEventListener('focus', () => {
       const converted = await encodeBlobToUniversalWav(blob);
       const uploadBlob = converted.blob;
       const base64 = await blobToBase64(uploadBlob);
-      const isEditingTarget = target && current === target;
-      const bodyNow = isEditingTarget ? (el('body').value || '') : (target && typeof target.content === 'string' ? target.content : '');
-      const audioLines = isEditingTarget && Array.isArray(window._emCurrentAudioLines) ? window._emCurrentAudioLines : [];
-      const footer = isEditingTarget ? (window._emCurrentFooter || '') : '';
-      const audioPrefix = audioLines.length ? (audioLines.join('\n') + (bodyNow ? '\n' : '')) : '';
-      const shiftedFooter = audioLines.length ? shiftFooterOffsets(footer, audioLines.length, audioPrefix.length) : footer;
-      const existingContent = audioPrefix + bodyNow + shiftedFooter;
-      const titleNow = isEditingTarget ? (el('title').value || '') : (target ? (target.title || '') : '');
-
-      const res = await fetch('api/note', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_audio',
-          id: target && target.id ? String(target.id) : '0',
-          title: titleNow.trim() || 'Voice note',
-          content: existingContent,
-          colorIndex: target && Number.isInteger(target.colorIndex) ? target.colorIndex : 0,
-          tags: target ? normalizeTags(target.tags) : [],
-          pinned: target ? Boolean(target.pinned) : false,
-          audioBase64: base64,
-          audioMime: uploadBlob.type || 'audio/wav',
+      const upload = serializeSave(async () => {
+        const snapshot = target && current === target ? buildSaveSnapshot() : null;
+        const payload = snapshot?.payload || {
+          id: String(target?.id || '0'), title: target?.title || '', content: target?.content || '',
+          colorIndex: target?.colorIndex || 0, tags: normalizeTags(target?.tags), pinned: !!target?.pinned
+        };
+        const seq = window.nextSaveSeq ? window.nextSaveSeq() : ++saveSeq;
+        const reply = await postSave({ payload: {
+          ...payload, action: 'save_audio', title: payload.title.trim() || 'Voice note',
+          audioBase64: base64, audioMime: uploadBlob.type || 'audio/wav',
           peaks: converted.peaks || undefined
-        })
+        } });
+        if (!reply.id || !reply.audioRef) throw new Error('Incomplete upload response');
+        if (!target) return;
+        const id = String(reply.id);
+        const prepend = content => reply.audioRef + (content ? '\n' + content : '');
+        target.id = id;
+        target.content = reply.content || prepend(payload.content);
+        // A save waiting behind this upload already captured its text. Merge the
+        // reference before it can POST or queue that snapshot, even after close.
+        const waiting = latestSnapshots.get(target);
+        if (waiting && !waiting.seq) {
+          waiting.payload.id = id;
+          waiting.payload.content = prepend(waiting.payload.content);
+        }
+        window.retireQueuedEdits?.(snapshot?.noteKey || id, seq, id, window.revisionTab);
+        if (current === target) {
+          currentClientKey = id;
+          window._emCurrentAudioLines = [reply.audioRef, ...(window._emCurrentAudioLines || [])];
+          window._emCurrentAudioPositions = [0, ...(window._emCurrentAudioPositions || [])];
+          if (window._emLoadBlocksFromBody) window._emLoadBlocksFromBody();
+          if (el('saved') && !isDirty && !pendingSaves) el('saved').textContent = 'Saved';
+        }
       });
-      const reply = await res.json().catch(() => ({}));
-      if (!res.ok || reply.error) throw new Error(reply.error || ('HTTP ' + res.status));
-      const stillEditingTarget = Boolean(target && current === target);
-      if (stillEditingTarget && reply.audioRef) {
-        current.id = String(reply.id || current.id || '0');
-        current.content = reply.content || (reply.audioRef + (existingContent ? '\n' + existingContent : ''));
-        window._emCurrentAudioLines = [...audioLines, reply.audioRef];
-        if (window._emLoadBlocksFromBody) window._emLoadBlocksFromBody();
-        if (el('saved')) el('saved').textContent = 'Saved';
-      }
+      if (target) trackSaveTask(String(target.id || currentClientKey), upload.catch(() => null));
+      await upload;
       await loadNotes();
     } catch (err) {
       window.alert('Could not save voice note: ' + (err.message || 'Unknown error'));
@@ -1301,6 +1323,7 @@ window.addEventListener('focus', () => {
   document.getElementById('newAudioButton')?.addEventListener('click', () => startRecording(null));
   document.getElementById('editorMicBtn')?.addEventListener('click', () => startRecording(current));
   document.getElementById('voiceCancelBtn')?.addEventListener('click', () => {
+    pendingStart = null;
     if (mediaRecorder && mediaRecorder.state === 'recording') {
       try { mediaRecorder.stop(); } catch (_) {}
     }

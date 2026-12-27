@@ -72,10 +72,10 @@ fi
 # 3. Release notes: what changed since the previous tag.
 PREVIOUS_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
 if [ -n "$PREVIOUS_TAG" ]; then
-  COMMITS=$(git log "${PREVIOUS_TAG}..HEAD" --no-merges --pretty='- %s' | head -40)
+  COMMITS=$(git log -40 "${PREVIOUS_TAG}..HEAD" --no-merges --pretty='- %s')
   STATS=$(git diff --shortstat "${PREVIOUS_TAG}..HEAD" 2>/dev/null || echo "")
 else
-  COMMITS=$(git log --no-merges --pretty='- %s' | head -40)
+  COMMITS=$(git log -40 --no-merges --pretty='- %s')
   STATS=$(git diff --shortstat HEAD~10..HEAD 2>/dev/null || echo "")
 fi
 
@@ -115,14 +115,22 @@ if [[ -n "$DRY_RUN" ]]; then
 fi
 
 # 4. Tag and publish.
-if git rev-parse "$TAG" >/dev/null 2>&1; then
-  echo "Tag $TAG already exists; publishing the release for it."
+if git show-ref --verify --quiet "refs/tags/$TAG"; then
+  if [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+    echo "Tag $TAG points to a different commit." >&2
+    exit 1
+  fi
 else
   git tag -a "$TAG" -m "Release $TAG"
-  git push origin "$TAG"
+fi
+git push origin "refs/tags/$TAG"
+
+flags=(--verify-tag)
+if echo "${VERSION_NAME%%+*}" | grep -qiE '(^|[.-])(alpha|beta|rc)[0-9]*([.-]|$)'; then
+  flags+=(--prerelease)
 fi
 
-gh release create "$TAG" "$OUT_DIR"/*.apk \
+gh release create "$TAG" "$OUT_DIR"/*.apk "${flags[@]}" \
   --title "$TAG" \
   --notes-file "$NOTES_FILE"
 

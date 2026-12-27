@@ -126,6 +126,7 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
         startWithVoice = screen.startWithVoice,
+        onAudioTrimmed = routes.viewModel.backupWriter::audioChanged,
         apiViewModel = viewModel(),
         availableTags = routes.allTags,
         labelDetails = routes.displayLabelDetails,

@@ -48,7 +48,7 @@ class SaveNoteUseCase(private val repository: NoteRepository) {
             inArchive = inArchive,
             reminderTime = finalReminderTime
         )
-        val savedId = if (resolvedId == 0L && clientKey != null) {
+        val savedId = if (id == 0L && clientKey != null) {
             repository.insertWithClientId(noteToSave, clientKey)
         } else {
             repository.insertOrUpdate(noteToSave)

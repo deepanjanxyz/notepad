@@ -177,6 +177,7 @@ private const val MILLIS_PER_SECOND = 1000
 
 // How often the playback clock refreshes while a recording plays, in milliseconds.
 private const val PLAYBACK_TICK_MS = 80L
+private const val AUDIO_SAVE_ERROR = "Could not save audio."
 
 internal data class EditorLinkDialogState(
     val initialText: String,
@@ -1126,11 +1127,11 @@ fun NoteEditorScreen(
                             )
                             null
                         } catch (e: java.io.IOException) {
-                            e.message ?: "Could not save audio."
+                            e.message ?: AUDIO_SAVE_ERROR
                         } catch (e: SecurityException) {
-                            e.message ?: "Could not save audio."
+                            e.message ?: AUDIO_SAVE_ERROR
                         } catch (e: IllegalStateException) {
-                            e.message ?: "Could not save audio."
+                            e.message ?: AUDIO_SAVE_ERROR
                         }
                     }
                     snackbarHostState.showSnackbar(err ?: "Saved ${file.name} to EliteMemoPro folder.")
@@ -2041,11 +2042,11 @@ fun NoteEditorScreen(
                                         )
                                         null
                                     } catch (e: java.io.IOException) {
-                                        e.message ?: "Could not save audio."
+                                        e.message ?: AUDIO_SAVE_ERROR
                                     } catch (e: SecurityException) {
-                                        e.message ?: "Could not save audio."
+                                        e.message ?: AUDIO_SAVE_ERROR
                                     } catch (e: IllegalStateException) {
-                                        e.message ?: "Could not save audio."
+                                        e.message ?: AUDIO_SAVE_ERROR
                                     }
                                 }
                                 if (error == null) {

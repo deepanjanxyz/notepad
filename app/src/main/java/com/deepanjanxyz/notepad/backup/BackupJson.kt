@@ -286,54 +286,74 @@ private sealed interface AudioRestoreResult {
     data class Failure(val reason: String) : AudioRestoreResult
 }
 
-@Suppress("CyclomaticComplexMethod", "ReturnCount")
+private val BACKUP_VOICE_NAME_REGEX = Regex("voice-[0-9]+[.](m4a|webm|ogg|wav)")
+
+private fun allocateUniqueVoiceFile(voiceFolder: File, existing: File): File {
+    val ext = existing.extension.ifBlank { "m4a" }
+    var stamp = System.currentTimeMillis()
+    var candidate = File(voiceFolder, "voice-$stamp.$ext")
+    while (candidate.exists()) {
+        stamp++
+        candidate = File(voiceFolder, "voice-$stamp.$ext")
+    }
+    return candidate
+}
+
+@Suppress("ReturnCount")
+private fun restoreSingleAudioEntry(
+    ref: String,
+    entry: JSONObject,
+    voiceFolder: File,
+    refMap: MutableMap<String, String>
+): String? {
+    val relative = ref.removePrefix(MediaNotes.PREFIX).trim()
+    val fileName = File(relative).name
+    if (!fileName.matches(BACKUP_VOICE_NAME_REGEX)) return null
+    val base64 = entry.optString("base64")
+    if (base64.isBlank()) return null
+
+    val bytes = try {
+        Base64.decode(base64, Base64.DEFAULT)
+    } catch (_: IllegalArgumentException) {
+        return "Failed to decode backup audio: $fileName"
+    }
+    if (bytes.isEmpty()) return null
+
+    val existing = File(voiceFolder, fileName)
+    if (existing.isFile && runCatching { existing.readBytes().contentEquals(bytes) }.getOrDefault(false)) {
+        return null
+    }
+    val target = if (!existing.exists()) {
+        existing
+    } else {
+        allocateUniqueVoiceFile(voiceFolder, existing).also {
+            refMap[ref] = "${MediaNotes.PREFIX}voice/${it.name}"
+        }
+    }
+    return try {
+        target.writeBytes(bytes)
+        val peaks = entry.optString("peaks")
+        if (peaks.isNotBlank()) {
+            File(voiceFolder, target.nameWithoutExtension + ".peaks").writeText(peaks)
+        }
+        null
+    } catch (_: IOException) {
+        target.delete()
+        "Failed to restore backup audio: $fileName"
+    }
+}
+
 private fun restoreBackupAudio(audioObj: JSONObject?, context: Context): AudioRestoreResult {
     if (audioObj == null || audioObj.length() == 0) return AudioRestoreResult.Success(emptyMap())
     val voiceFolder = File(context.filesDir, "voice").apply { mkdirs() }
     val refMap = mutableMapOf<String, String>()
+    var failure: String? = null
     val keys = audioObj.keys()
-    while (keys.hasNext()) {
+    while (keys.hasNext() && failure == null) {
         val ref = keys.next()
         if (!ref.startsWith(MediaNotes.PREFIX)) continue
-        val relative = ref.removePrefix(MediaNotes.PREFIX).trim()
-        val fileName = File(relative).name
-        if (!fileName.matches(Regex("voice-[0-9]+[.](m4a|webm|ogg|wav)"))) continue
         val entry = audioObj.optJSONObject(ref) ?: continue
-        val base64 = entry.optString("base64")
-        if (base64.isBlank()) continue
-        val bytes = try {
-            Base64.decode(base64, Base64.DEFAULT)
-        } catch (_: IllegalArgumentException) {
-            return AudioRestoreResult.Failure("Failed to decode backup audio: $fileName")
-        }
-        if (bytes.isEmpty()) continue
-        val existing = File(voiceFolder, fileName)
-        if (existing.isFile && runCatching { existing.readBytes().contentEquals(bytes) }.getOrDefault(false)) {
-            continue
-        }
-        val target = if (!existing.exists()) {
-            existing
-        } else {
-            val ext = existing.extension.ifBlank { "m4a" }
-            var stamp = System.currentTimeMillis()
-            var candidate = File(voiceFolder, "voice-$stamp.$ext")
-            while (candidate.exists()) {
-                stamp++
-                candidate = File(voiceFolder, "voice-$stamp.$ext")
-            }
-            refMap[ref] = "${MediaNotes.PREFIX}voice/${candidate.name}"
-            candidate
-        }
-        try {
-            target.writeBytes(bytes)
-            val peaks = entry.optString("peaks")
-            if (peaks.isNotBlank()) {
-                File(voiceFolder, target.nameWithoutExtension + ".peaks").writeText(peaks)
-            }
-        } catch (_: IOException) {
-            target.delete()
-            return AudioRestoreResult.Failure("Failed to restore backup audio: $fileName")
-        }
+        failure = restoreSingleAudioEntry(ref, entry, voiceFolder, refMap)
     }
-    return AudioRestoreResult.Success(refMap)
+    return failure?.let { AudioRestoreResult.Failure(it) } ?: AudioRestoreResult.Success(refMap)
 }

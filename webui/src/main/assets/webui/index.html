@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+if (/Chrome\/|Edg\//.test(navigator.userAgent)) {
+  var vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.content += ', interactive-widget=resizes-content';
+}
+</script>
 <meta name="color-scheme" content="dark light">
 <title>Elite Memo Pro</title>
 <link rel="stylesheet" href="css/tokens.css">

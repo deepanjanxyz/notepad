@@ -324,30 +324,31 @@ class MediaNotes(private val context: Context) {
 internal fun decodeAudioBody(rawBody: String): RichTextDocument {
     val textPart = MediaNotes.stripAudioMarkers(rawBody)
     val plain = RichTextCodec.decode(textPart)
-    if (rawBody == textPart || plain.text != textPart) return plain
-    val full = RichTextCodec.decode(rawBody)
-    if (full.text == rawBody) return plain
-    val text = MediaNotes.stripAudioMarkers(full.text)
-    val shift = full.text.length - text.length
-    val skippedLines = rawBody.take(shift).count { it == '\n' }
-    fun moved(start: Int, end: Int): Pair<Int, Int>? {
-        val from = start - shift
-        val to = end - shift
-        if (to <= 0 || from >= text.length) return null
-        return from.coerceAtLeast(0) to to.coerceAtMost(text.length)
-    }
-    return full.copy(
-        text = text,
-        inlineSpans = full.inlineSpans.mapNotNull { span ->
-            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
-        },
-        linkSpans = full.linkSpans.mapNotNull { span ->
-            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
-        },
-        blockSpans = full.blockSpans.mapNotNull { span ->
-            (span.lineIndex - skippedLines).takeIf { it >= 0 }?.let { span.copy(lineIndex = it) }
+    val full = if (rawBody == textPart || plain.text != textPart) null else RichTextCodec.decode(rawBody)
+    return if (full == null || full.text == rawBody) {
+        plain
+    } else {
+        val text = MediaNotes.stripAudioMarkers(full.text)
+        val shift = full.text.length - text.length
+        val skippedLines = rawBody.take(shift).count { it == '\n' }
+        fun moved(start: Int, end: Int): Pair<Int, Int>? {
+            val from = start - shift
+            val to = end - shift
+            return if (to <= 0 || from >= text.length) null else from.coerceAtLeast(0) to to.coerceAtMost(text.length)
         }
-    )
+        full.copy(
+            text = text,
+            inlineSpans = full.inlineSpans.mapNotNull { span ->
+                moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
+            },
+            linkSpans = full.linkSpans.mapNotNull { span ->
+                moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
+            },
+            blockSpans = full.blockSpans.mapNotNull { span ->
+                (span.lineIndex - skippedLines).takeIf { it >= 0 }?.let { span.copy(lineIndex = it) }
+            }
+        )
+    }
 }
 
 internal fun adjustAudioLines(
@@ -367,35 +368,47 @@ internal fun adjustAudioLines(
 }
 
 /** Reserve destinations before copying so cleanup only removes files we own. */
+private fun copyFileTracking(source: File, target: File, created: MutableList<File>) {
+    created.add(target)
+    source.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+}
+
+private fun cloneSingleRecording(context: Context, ref: String, created: MutableList<File>): String? {
+    val src = MediaNotes.fileFor(context, ref) ?: return null
+    var stamp = System.currentTimeMillis()
+    var dst: File
+    do {
+        dst = File(src.parentFile, "voice-$stamp.${src.extension}")
+        stamp++
+    } while (!dst.createNewFile())
+    copyFileTracking(src, dst, created)
+    val peaks = File(src.parentFile, "${src.nameWithoutExtension}.peaks")
+    val sidecarOk = !peaks.isFile || File(src.parentFile, "${dst.nameWithoutExtension}.peaks").let { sidecar ->
+        sidecar.createNewFile().also { ok -> if (ok) copyFileTracking(peaks, sidecar, created) }
+    }
+    return if (sidecarOk) "${MediaNotes.PREFIX}voice/${dst.name}" else null
+}
+
 internal fun cloneRecordings(context: Context, content: String, refs: List<String>): String? {
     val created = mutableListOf<File>()
-    fun copy(source: File, target: File) {
-        created.add(target)
-        source.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
-    }
+    var succeeded = false
     return try {
-        var updated = content
-        for (ref in refs.distinct()) {
-            val src = MediaNotes.fileFor(context, ref) ?: throw java.io.IOException()
-            var stamp = System.currentTimeMillis()
-            var dst: File
-            do {
-                dst = File(src.parentFile, "voice-$stamp.${src.extension}")
-                stamp++
-            } while (!dst.createNewFile())
-            copy(src, dst)
-            val peaks = File(src.parentFile, "${src.nameWithoutExtension}.peaks")
-            if (peaks.isFile) {
-                val sidecar = File(src.parentFile, "${dst.nameWithoutExtension}.peaks")
-                if (!sidecar.createNewFile()) throw java.io.IOException()
-                copy(peaks, sidecar)
-            }
-            updated = updated.replace(ref, "${MediaNotes.PREFIX}voice/${dst.name}")
+        var updated: String? = content
+        val iter = refs.distinct().iterator()
+        while (iter.hasNext() && updated != null) {
+            val ref = iter.next()
+            val nextRef = cloneSingleRecording(context, ref, created)
+            updated = nextRef?.let { updated?.replace(ref, it) }
         }
+        succeeded = updated != null
         updated
-    } catch (error: Exception) {
-        created.forEach { it.delete() }
-        if (error !is java.io.IOException && error !is SecurityException) throw error
+    } catch (_: java.io.IOException) {
         null
+    } catch (_: SecurityException) {
+        null
+    } finally {
+        if (!succeeded) {
+            created.forEach { it.delete() }
+        }
     }
 }

@@ -317,4 +317,10 @@
     <string name="audio_trimming">ট্রিম হচ্ছে…</string>
     <string name="audio_trimmed">অডিও ট্রিম করা হয়েছে।</string>
     <string name="audio_trim_failed">এই অডিওটি ট্রিম করা যায়নি।</string>
+
+    <string name="badge_beta">বিটা</string>
+    <string name="companion_beta_dialog_title">পরীক্ষামূলক ফিচার</string>
+    <string name="companion_beta_dialog_body">এই কম্প্যানিয়ন ফিচারটি বর্তমানে বিটা এবং পরীক্ষামূলক পর্যায়ে রয়েছে। বেশিরভাগ কাজ ঠিকঠাক চলে, তবে মাঝে মাঝে ছোটখাটো সমস্যা বা ভবিষ্যতের আপডেটে পরিবর্তনের দেখা মিলতে পারে।</string>
+    <string name="companion_beta_dialog_continue">এগিয়ে যান</string>
+    <string name="companion_beta_dialog_dont_show_again">আর দেখাবেন না</string>
 </resources>

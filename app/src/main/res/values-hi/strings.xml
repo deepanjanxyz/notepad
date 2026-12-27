@@ -317,4 +317,10 @@
     <string name="audio_trimming">ट्रिम हो रहा है…</string>
     <string name="audio_trimmed">ऑडियो ट्रिम हो गया।</string>
     <string name="audio_trim_failed">यह ऑडियो ट्रिम नहीं हो सका।</string>
+
+    <string name="badge_beta">बीटा</string>
+    <string name="companion_beta_dialog_title">प्रयोगात्मक फ़ीचर</string>
+    <string name="companion_beta_dialog_body">यह कंपैनियन फ़ीचर वर्तमान में बीटा और प्रयोगात्मक चरण में है। अधिकांश सुविधाएँ सामान्य रूप से काम करती हैं, लेकिन कभी-कभी छोटी-मोटी समस्याएँ या आगे के अपडेट में बदलाव देखने को मिल सकते हैं।</string>
+    <string name="companion_beta_dialog_continue">आगे बढ़ें</string>
+    <string name="companion_beta_dialog_dont_show_again">दोबारा न दिखाएँ</string>
 </resources>

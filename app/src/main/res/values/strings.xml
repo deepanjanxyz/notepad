@@ -314,4 +314,10 @@
     <string name="audio_trimming">Trimming…</string>
     <string name="audio_trimmed">Audio trimmed.</string>
     <string name="audio_trim_failed">Could not trim this audio.</string>
+
+    <string name="badge_beta">Beta</string>
+    <string name="companion_beta_dialog_title">Experimental feature</string>
+    <string name="companion_beta_dialog_body">This companion feature is currently in beta and experimental. Most features work as expected, though you may occasionally encounter minor issues or UI changes in future updates.</string>
+    <string name="companion_beta_dialog_continue">Continue</string>
+    <string name="companion_beta_dialog_dont_show_again">Don\'t show again</string>
 </resources>

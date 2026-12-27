@@ -84,6 +84,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deepanjanxyz.notepad.R
+import com.deepanjanxyz.notepad.ui.components.BetaAndNewBadges
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiBridge
 import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiUiState
@@ -766,12 +767,17 @@ private fun WebShareCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.elite_memo_api_web_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.elite_memo_api_web_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    BetaAndNewBadges()
+                }
                 if (state.serverRunning && !state.webUrl.isNullOrBlank()) {
                     val pulseTransition = rememberInfiniteTransition(label = "server_running_pulse")
                     val pulseScale by pulseTransition.animateFloat(

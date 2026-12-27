@@ -409,4 +409,5 @@
     <string name="companion_beta_dialog_body">Esta función complementaria está actualmente en beta y es experimental. La mayoría de las funciones trabajan según lo previsto, aunque es posible que encuentres pequeños fallos o cambios en futuras actualizaciones.</string>
     <string name="companion_beta_dialog_continue">Continuar</string>
     <string name="companion_beta_dialog_dont_show_again">No volver a mostrar</string>
+    <string name="elite_memo_api_up_to_date">Estás usando la última versión. No hay actualizaciones disponibles.</string>
 </resources>

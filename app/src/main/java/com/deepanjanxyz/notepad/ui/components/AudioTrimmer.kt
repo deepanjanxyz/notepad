@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -102,13 +103,25 @@ object AudioTrimmer {
                 trimPeaksSidecar(source, startMs, endMs, totalDurationMs)
             }
             replaced
-        } catch (exception: Exception) {
+        } catch (exception: IOException) {
+            Log.w(TAG, "Failed trimming audio file ${source.name}.", exception)
+            temp.delete()
+            false
+        } catch (exception: IllegalStateException) {
+            Log.w(TAG, "Failed trimming audio file ${source.name}.", exception)
+            temp.delete()
+            false
+        } catch (exception: IllegalArgumentException) {
+            Log.w(TAG, "Failed trimming audio file ${source.name}.", exception)
+            temp.delete()
+            false
+        } catch (exception: SecurityException) {
             Log.w(TAG, "Failed trimming audio file ${source.name}.", exception)
             temp.delete()
             false
         } finally {
-            try { extractor.release() } catch (_: Exception) {}
-            try { muxer?.release() } catch (_: Exception) {}
+            try { extractor.release() } catch (_: IllegalStateException) {}
+            try { muxer?.release() } catch (_: IllegalStateException) {}
         }
     }
 

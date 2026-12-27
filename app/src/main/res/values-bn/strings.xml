@@ -323,4 +323,5 @@
     <string name="companion_beta_dialog_body">এই কম্প্যানিয়ন ফিচারটি বর্তমানে বিটা এবং পরীক্ষামূলক পর্যায়ে রয়েছে। বেশিরভাগ কাজ ঠিকঠাক চলে, তবে মাঝে মাঝে ছোটখাটো সমস্যা বা ভবিষ্যতের আপডেটে পরিবর্তনের দেখা মিলতে পারে।</string>
     <string name="companion_beta_dialog_continue">এগিয়ে যান</string>
     <string name="companion_beta_dialog_dont_show_again">আর দেখাবেন না</string>
+    <string name="elite_memo_api_up_to_date">আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন। নতুন কোনো আপডেট নেই।</string>
 </resources>

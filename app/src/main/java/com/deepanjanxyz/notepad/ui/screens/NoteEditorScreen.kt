@@ -1965,7 +1965,11 @@ fun NoteEditorScreen(
                                             mimeType = "audio/mp4"
                                         )
                                         null
-                                    } catch (e: Exception) {
+                                    } catch (e: java.io.IOException) {
+                                        e.message ?: "Could not save audio."
+                                    } catch (e: SecurityException) {
+                                        e.message ?: "Could not save audio."
+                                    } catch (e: IllegalStateException) {
                                         e.message ?: "Could not save audio."
                                     }
                                 }
@@ -2085,6 +2089,8 @@ fun NoteEditorScreen(
                     }
                 }
 
+                val audioTrimmedMsg = stringResource(R.string.audio_trimmed)
+                val audioTrimFailedMsg = stringResource(R.string.audio_trim_failed)
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = {
                         if (!trimBusy) {
@@ -2183,9 +2189,9 @@ fun NoteEditorScreen(
                                         if (updatedPeaks.isNotEmpty()) {
                                             cachedWaveforms = cachedWaveforms + (targetRef to updatedPeaks)
                                         }
-                                        snackbarHostState.showSnackbar(context.getString(R.string.audio_trimmed))
+                                        snackbarHostState.showSnackbar(audioTrimmedMsg)
                                     } else {
-                                        snackbarHostState.showSnackbar(context.getString(R.string.audio_trim_failed))
+                                        snackbarHostState.showSnackbar(audioTrimFailedMsg)
                                     }
                                 }
                             }

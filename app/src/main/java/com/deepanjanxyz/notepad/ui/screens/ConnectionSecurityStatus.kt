@@ -44,7 +44,7 @@ internal fun ConnectionSecurityStatus(
             if (certValid != null) {
                 Text(
                     text = if (certValid) {
-                        "Local Root CA is valid" + (expiresAt?.takeIf { it.isNotBlank() }?.let { " (until $it)" } ?: "")
+                        "Local Root CA is valid" + expiresAt?.takeIf { it.isNotBlank() }?.let { " (until $it)" }.orEmpty()
                     } else {
                         "Local Root CA is expired or invalid — restart the server to regenerate it."
                     },
@@ -59,9 +59,9 @@ internal fun ConnectionSecurityStatus(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (!fingerprint.isNullOrBlank()) {
+            fingerprint?.takeIf { it.isNotBlank() }?.let { safeFingerprint ->
                 Text(
-                    text = "SHA-256: $fingerprint",
+                    text = "SHA-256: $safeFingerprint",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

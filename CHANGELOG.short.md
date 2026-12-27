@@ -1,5 +1,6 @@
-versionCode 57 · v1.3.0-alpha04
+versionCode 58 · v1.3.0-beta01
 
+58 · 1.3.0-beta01 · voice note waveforms & trimming, live web sync, WAV & rich-text parity, beta badges
 57 · 1.3.0-alpha04 · modern notes card grid, drawing overlay tools, HTTPS status, safe trash locking
 56 · 1.3.0-alpha03 · browser workspace microphone state, stylus drawing, offline queue, save fixes
 53 · 1.2.0.PoC · Windows/browser web UI, voice notes, companion permissions, signed updates

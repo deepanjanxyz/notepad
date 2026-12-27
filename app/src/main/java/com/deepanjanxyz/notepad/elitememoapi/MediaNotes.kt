@@ -398,7 +398,7 @@ internal fun cloneRecordings(context: Context, content: String, refs: List<Strin
         while (iter.hasNext() && updated != null) {
             val ref = iter.next()
             val nextRef = cloneSingleRecording(context, ref, created)
-            updated = nextRef?.let { updated?.replace(ref, it) }
+            updated = nextRef?.let { updated.replace(ref, it) }
         }
         succeeded = updated != null
         updated

@@ -18,7 +18,8 @@ data class ReleaseEntry(
     val apkSizeBytes: Long?,
     val apkName: String?,
     val apkAbi: String?,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val versionCode: Int? = null
 ) {
     val channel: ReleaseChannel
         get() {
@@ -66,19 +67,59 @@ object ReleaseCatalog {
                 apkSizeBytes = apk?.size,
                 apkName = apk?.name,
                 apkAbi = apk?.abi,
-                htmlUrl = item.optString("html_url")
+                htmlUrl = item.optString("html_url"),
+                versionCode = extractVersionCode(apk?.name, tag, item.optString("name"))
             )
         }
         return releases
     }
 
-    /** The newest release per channel, keeping the order the API returned. */
-    fun latestPerChannel(releases: List<ReleaseEntry>): Map<ReleaseChannel, ReleaseEntry> {
+    /**
+     * The newest release per channel whose versionCode is strictly greater than the installed
+     * app's versionCode. Channels without a strictly newer release are omitted so older or
+     * already-installed builds are never offered.
+     */
+    fun latestPerChannel(
+        releases: List<ReleaseEntry>,
+        installedVersionCode: Long
+    ): Map<ReleaseChannel, ReleaseEntry> {
         val latest = linkedMapOf<ReleaseChannel, ReleaseEntry>()
         releases.forEach { release ->
-            if (latest[release.channel] == null) latest[release.channel] = release
+            val code = release.versionCode?.toLong() ?: return@forEach
+            if (code <= installedVersionCode) return@forEach
+            val existing = latest[release.channel]
+            val existingCode = existing?.versionCode?.toLong() ?: Long.MIN_VALUE
+            if (existing == null || code > existingCode) {
+                latest[release.channel] = release
+            }
         }
         return latest
+    }
+
+    /**
+     * Extracts the build's versionCode from the APK asset name produced by CI
+     * (e.g. `EliteMemoPro-v1.2.0.PoC-53-arm64-v8a.apk` -> `53`), falling back to a
+     * trailing build number in the tag or release name.
+     */
+    private fun extractVersionCode(apkName: String?, tag: String, name: String): Int? {
+        if (!apkName.isNullOrBlank()) {
+            APK_VERSION_CODE_REGEX.find(apkName)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.let { return it }
+        }
+        for (candidate in listOf(tag, name)) {
+            if (candidate.isBlank()) continue
+            TAG_VERSION_CODE_REGEX.find(candidate)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -150,4 +191,9 @@ object ReleaseCatalog {
     )
 
     private const val UNIVERSAL = "universal"
+    private val APK_VERSION_CODE_REGEX = Regex(
+        """-(\d+)-(?:arm64-v8a|armeabi-v7a|x86_64|x86|universal)\.apk$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val TAG_VERSION_CODE_REGEX = Regex("""(?:\+|build[-_]?|code[-_]?)(\d+)$""", RegexOption.IGNORE_CASE)
 }

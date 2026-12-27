@@ -127,7 +127,7 @@ private val CARD_H2_SIZE = 16.sp
 private fun buildStyledCardContent(rawContent: String, linkColor: Color): AnnotatedString {
     // An audio note keeps its recording reference on the first line, and the spans are
     // measured from the text that follows it, so the header goes before decoding.
-    val doc = RichTextCodec.decode(MediaNotes.splitBody(rawContent).second)
+    val doc = RichTextCodec.decode(MediaNotes.stripAudioMarkers(rawContent))
     val lines = doc.text.split("\n")
     val displayBuilder = StringBuilder()
     val mappedInline = mutableListOf<RichInlineSpan>()

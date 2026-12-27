@@ -3,6 +3,7 @@ package com.deepanjanxyz.notepad.elitememoapi
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,11 +14,16 @@ import com.deepanjanxyz.notepad.data.NoteRepositoryProvider
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** The lifecycle of one channel's install, as reported by the companion. */
+enum class WebAction { NONE, STARTING, STOPPING }
+
 enum class InstallStage { IDLE, DOWNLOADING, VERIFYING, READY, PROMPTED, PERMISSION, FAILED }
 
 /** Everything the update cards need to draw a real, per-channel progress bar. */
@@ -40,7 +46,16 @@ data class InstallState(
 data class AudioStopResult(
     val stopped: Boolean,
     val audioRef: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val warning: String? = null
+)
+
+data class AudioLevelStatus(
+    val level: Int = 0,
+    val recording: Boolean = false,
+    val paused: Boolean = false,
+    val permissionGranted: Boolean = true,
+    val connected: Boolean = true
 )
 
 data class EliteMemoApiUiState(
@@ -53,7 +68,17 @@ data class EliteMemoApiUiState(
     val installs: Map<ReleaseChannel, InstallState> = emptyMap(),
     val permissionPrompt: Boolean = false,
     val installedVersion: String = "",
-    val webUrl: String? = null
+    val installedVersionCode: Long = 0L,
+    val webUrl: String? = null,
+    val serverRunning: Boolean = false,
+    val hasSavedPassword: Boolean = false,
+    val savedPort: Int = 8477,
+    val statusChecked: Boolean = false,
+    val webBusy: Boolean = false,
+    val webAction: WebAction = WebAction.NONE,
+    val certFingerprint: String? = null,
+    val certValid: Boolean? = null,
+    val certExpiresAt: String? = null
 )
 
 /**
@@ -71,22 +96,84 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     private val repository = NoteRepositoryProvider.create(application)
     private val _uiState = MutableStateFlow(EliteMemoApiUiState())
     val uiState: StateFlow<EliteMemoApiUiState> = _uiState.asStateFlow()
+    private var republishJob: Job? = null
+    @Volatile
+    private var cachedAssetsJson: String? = null
 
     init {
-        _uiState.value = EliteMemoApiUiState(installedVersion = installedVersion())
+        _uiState.value = EliteMemoApiUiState(
+            installedVersion = installedVersion(),
+            installedVersionCode = installedVersionCode()
+        )
         bridge.onNotesChanged = { republish() }
+        observeNotesForLiveSync()
         refresh()
     }
 
-    /** Sends the fresh snapshot after a write, so the browser shows what the app now holds. */
+    /** Watches the local database so edits/deletes made in the app sync to the browser in real time. */
+    private fun observeNotesForLiveSync() {
+        viewModelScope.launch(Dispatchers.IO) {
+            var first = true
+            repository.getAllNotes().collect { notes ->
+                if (first) {
+                    first = false
+                    return@collect
+                }
+                if (!_uiState.value.serverRunning && _uiState.value.webUrl.isNullOrBlank()) return@collect
+                if (!bridge.isConnected()) return@collect
+                pushNotesSnapshot(notes)
+            }
+        }
+    }
+
+    /** Sends only the fresh notes snapshot without restarting the server or re-sending assets. */
     private fun republish() {
-        viewModelScope.launch {
+        republishJob?.cancel()
+        republishJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(120L)
             val notes = repository.getAllNotes().first()
-            val payload = JSONObject()
-                .put(JSON_ACTION, ACTION_SHARE)
-                .put("notes", notesJson(notes))
-                .put(JSON_ASSETS, assetsJson())
-            bridge.invoke(WEB_CAPABILITY, payload.toString())
+            pushNotesSnapshot(notes)
+        }
+    }
+
+    private suspend fun pushNotesSnapshot(notes: List<Note>) {
+        val payload = JSONObject()
+            .put(JSON_ACTION, ACTION_UPDATE_NOTES)
+            .put("notes", notesJson(notes))
+        bridge.invoke(WEB_CAPABILITY, payload.toString())
+    }
+
+    /** Lightweight live status check called on resume and refresh, without waiting on GitHub. */
+    fun refreshWebStatus() {
+        viewModelScope.launch {
+            if (!bridge.isCompanionInstalled()) return@launch
+            if (!bridge.connect()) return@launch
+            _uiState.value = _uiState.value.copy(companionInstalled = true, companionBound = true, connected = true)
+            syncWebStatus()
+        }
+    }
+
+    /** Queries the companion so returning to the app shows the live running server state. */
+    private suspend fun syncWebStatus() {
+        val payload = JSONObject().put(JSON_ACTION, ACTION_STATUS).toString()
+        val result = bridge.invoke(WEB_CAPABILITY, payload)
+        if (result is BridgeResult.Capability) {
+            val body = runCatching { JSONObject(result.payloadJson) }.getOrNull()
+            val assetsLoaded = body?.optBoolean("assetsLoaded", true) ?: true
+            applyWebResult(result)
+            if (_uiState.value.serverRunning) {
+                if (!assetsLoaded) {
+                    val notes = repository.getAllNotes().first()
+                    val sharePayload = JSONObject()
+                        .put(JSON_ACTION, ACTION_SHARE)
+                        .put("notes", notesJson(notes))
+                        .put(JSON_ASSETS, assetsJson())
+                        .toString()
+                    applyWebResult(bridge.invoke(WEB_CAPABILITY, sharePayload))
+                } else {
+                    republish()
+                }
+            }
         }
     }
 
@@ -97,8 +184,9 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.value = _uiState.value.copy(
                     companionInstalled = false,
                     connected = false,
+                    companionBound = false,
                     loading = false,
-                error = MSG_COMPANION_NOT_INSTALLED
+                    error = MSG_COMPANION_NOT_INSTALLED
                 )
                 return@launch
             }
@@ -112,7 +200,14 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                 )
                 return@launch
             }
-            _uiState.value = _uiState.value.copy(companionBound = true)
+            // Mark bound & connected immediately so the server controls stay visible
+            // even while the GitHub releases check is still in flight or offline.
+            _uiState.value = _uiState.value.copy(
+                companionInstalled = true,
+                companionBound = true,
+                connected = true
+            )
+            syncWebStatus()
             when (
                 val result = bridge.request(
                     method = "GET",
@@ -125,7 +220,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                     _uiState.value = _uiState.value.copy(
                         connected = true,
                         loading = false,
-                        releases = ReleaseCatalog.latestPerChannel(releases),
+                        releases = ReleaseCatalog.latestPerChannel(releases, _uiState.value.installedVersionCode),
                         error = if (result.statusCode in HTTP_OK_FIRST..HTTP_OK_LAST) {
                             null
                         } else {
@@ -161,15 +256,20 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     fun shareWithBrowser(notes: List<Note>, port: String, password: String) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
-            val payload = JSONObject()
+            _uiState.value = _uiState.value.copy(webBusy = true, webAction = WebAction.STARTING, error = null)
+            ensureConnected()?.let { reason ->
+                _uiState.value = _uiState.value.copy(webBusy = false, error = reason)
+                return@launch
+            }
+            val payloadObj = JSONObject()
                 .put(JSON_ACTION, ACTION_SHARE)
                 .put("notes", notesJson(notes))
                 .put(JSON_ASSETS, assetsJson())
                 .put("port", port.toIntOrNull() ?: 0)
-                .put("password", password)
-                .toString()
-            val result = bridge.invoke(WEB_CAPABILITY, payload)
+            if (password.isNotEmpty()) {
+                payloadObj.put("password", password)
+            }
+            val result = bridge.invoke(WEB_CAPABILITY, payloadObj.toString())
             applyWebResult(result)
         }
     }
@@ -197,11 +297,25 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     suspend fun resumeAudio(): Boolean = sendAudioCommand("audio.resume", "resumed")
 
     /** Peak amplitude of the last buffer, for drawing the real waveform. */
-    suspend fun audioLevel(): Int {
+    suspend fun audioLevel(): Int = audioLevelStatus().level
+
+    /** Polls live recording level, active state, and mic permission status from the companion. */
+    suspend fun audioLevelStatus(): AudioLevelStatus {
         val payload = JSONObject().put("kind", "audio.level").toString()
         val result = bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload)
-        if (result !is BridgeResult.Capability) return 0
-        return runCatching { JSONObject(result.payloadJson).optInt("level", 0) }.getOrDefault(0)
+        if (result !is BridgeResult.Capability) {
+            return AudioLevelStatus(connected = false, recording = false)
+        }
+        return runCatching {
+            val obj = JSONObject(result.payloadJson)
+            AudioLevelStatus(
+                level = obj.optInt("level", 0),
+                recording = obj.optBoolean("recording", false),
+                paused = obj.optBoolean("paused", false),
+                permissionGranted = obj.optBoolean("permission", true),
+                connected = true
+            )
+        }.getOrDefault(AudioLevelStatus(connected = false, recording = false))
     }
 
     private suspend fun sendAudioCommand(kind: String, key: String): Boolean {
@@ -219,6 +333,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             ?.payloadJson
         val body = rawPayload?.let { runCatching { JSONObject(it) }.getOrNull() }
         val error = body?.optString("error")?.takeIf { it.isNotBlank() }
+        val warning = body?.optString("warning")?.takeIf { it.isNotBlank() }
         val audioRef = if (error == null) {
             rawPayload?.let { MediaNotes(getApplication()).storeRecording(it) }
         } else {
@@ -226,9 +341,9 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         }
         return when {
             rawPayload == null -> AudioStopResult(stopped = false, error = "The recording could not be stopped.")
-            error != null -> AudioStopResult(stopped = true, error = error)
-            audioRef != null -> AudioStopResult(stopped = true, audioRef = audioRef)
-            else -> AudioStopResult(stopped = true, error = "The recording could not be saved.")
+            error != null -> AudioStopResult(stopped = true, error = error, warning = warning)
+            audioRef != null -> AudioStopResult(stopped = true, audioRef = audioRef, warning = warning)
+            else -> AudioStopResult(stopped = true, error = "The recording could not be saved.", warning = warning)
         }
     }
 
@@ -248,8 +363,21 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun stopSharing() {
+        republishJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            webBusy = true,
+            webAction = WebAction.STOPPING,
+            error = null
+        )
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            ensureConnected()?.let { reason ->
+                _uiState.value = _uiState.value.copy(
+                    webBusy = false,
+                    webAction = WebAction.NONE,
+                    error = reason
+                )
+                return@launch
+            }
             val payload = JSONObject().put("action", "stop").toString()
             applyWebResult(bridge.invoke(WEB_CAPABILITY, payload))
         }
@@ -258,22 +386,54 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     private fun applyWebResult(result: BridgeResult) {
         when (result) {
             is BridgeResult.Capability -> {
+                if (result.status != 0) {
+                    val errBody = runCatching { JSONObject(result.payloadJson) }.getOrNull()
+                    val errMsg = errBody?.optString("error").orEmpty().ifBlank {
+                        "Update Elite Memo Pro API and Force Stop it to sync live server status."
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        webBusy = false,
+                        webAction = WebAction.NONE,
+                        error = errMsg
+                    )
+                    return
+                }
                 val body = runCatching { JSONObject(result.payloadJson) }.getOrNull()
                 val url = body?.optString("url").orEmpty()
+                val running = body?.optBoolean("running", url.isNotBlank()) ?: false
+                val isLive = running && url.isNotBlank()
+                val hasPassword = if (body != null && body.has("hasPassword")) {
+                    body.optBoolean("hasPassword")
+                } else {
+                    _uiState.value.hasSavedPassword
+                }
+                val savedPort = body?.optInt("port", 0)?.takeIf { it > 0 } ?: _uiState.value.savedPort
                 val problem = body?.optString("error").orEmpty()
+                val fingerprint = body?.optString("fingerprint").orEmpty()
+                val certValid = if (body != null && body.has("certValid")) body.optBoolean("certValid") else null
+                val certExpiresAt = body?.optString("certExpiresAt").orEmpty()
                 _uiState.value = _uiState.value.copy(
-                    loading = false,
-                    webUrl = if (url.isBlank()) null else url,
+                    webBusy = false,
+                    webAction = WebAction.NONE,
+                    statusChecked = true,
+                    serverRunning = isLive,
+                    hasSavedPassword = hasPassword,
+                    savedPort = savedPort,
+                    webUrl = if (isLive) url else null,
+                    certFingerprint = if (!isLive || fingerprint.isBlank()) null else fingerprint,
+                    certValid = if (!isLive) null else certValid,
+                    certExpiresAt = if (!isLive || certExpiresAt.isBlank()) null else certExpiresAt,
                     error = if (problem.isBlank()) null else problem
                 )
             }
 
             is BridgeResult.Failure -> _uiState.value = _uiState.value.copy(
-                loading = false,
+                webBusy = false,
+                webAction = WebAction.NONE,
                 error = result.message
             )
 
-            else -> _uiState.value = _uiState.value.copy(loading = false)
+            else -> _uiState.value = _uiState.value.copy(webBusy = false, webAction = WebAction.NONE)
         }
     }
 
@@ -282,6 +442,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
      * handed, so changing the page never requires updating the companion.
      */
     private fun assetsJson(): String {
+        cachedAssetsJson?.let { return it }
         val assets = getApplication<Application>().assets
         val bundle = JSONObject()
         WEB_ASSET_FILES.forEach { path ->
@@ -299,7 +460,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             }
             bundle.put(path, String(bytes, Charsets.UTF_8))
         }
-        return bundle.toString()
+        return bundle.toString().also { cachedAssetsJson = it }
     }
 
     private fun notesJson(notes: List<Note>): String {
@@ -323,6 +484,8 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     fun install(entry: ReleaseEntry) {
         val apkUrl = entry.apkUrl ?: return
+        val incomingCode = entry.versionCode?.toLong() ?: return
+        if (incomingCode <= _uiState.value.installedVersionCode) return
         val channel = entry.channel
         // Another tap while the APK is still coming down would start a second download of
         // the same file, and both of them write to the same cache path.
@@ -429,9 +592,27 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     fun microphonePermissionIntent(): Intent =
         bridge.permissionRequestIntent(Manifest.permission.RECORD_AUDIO)
 
+    /** Intent that opens the companion's translucent activity to start microphone recording. */
+    fun startAudioActivityIntent(): Intent = bridge.startAudioIntent()
+
+    /** Reads whether the companion's foreground start_audio trampoline actually began recording. */
+    fun startAudioRecordingSucceeded(payloadJson: String?): Boolean = runCatching {
+        JSONObject(payloadJson.orEmpty()).optBoolean("recording", false)
+    }.getOrDefault(false)
+
+    /** Reads any error string returned by the companion's foreground start_audio trampoline. */
+    fun startAudioError(payloadJson: String?): String? = runCatching {
+        JSONObject(payloadJson.orEmpty()).optString("error", "").takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     /** Reads the `granted` flag the companion's permission screen returns. */
     fun permissionGranted(payloadJson: String?): Boolean = runCatching {
         JSONObject(payloadJson.orEmpty()).optBoolean("granted", false)
+    }.getOrDefault(false)
+
+    /** Reads whether the user hit the system permission prompt limit ("Don't ask again"). */
+    fun permissionPermanentlyDenied(payloadJson: String?): Boolean = runCatching {
+        JSONObject(payloadJson.orEmpty()).optBoolean("permanentlyDenied", false)
     }.getOrDefault(false)
 
     /** Makes sure a session exists before a media call, returning a reason on failure. */
@@ -466,6 +647,17 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             .getPackageInfo(getApplication<Application>().packageName, 0)
             .versionName
     }.getOrNull().orEmpty()
+
+    @Suppress("DEPRECATION")
+    private fun installedVersionCode(): Long = runCatching {
+        val info = getApplication<Application>().packageManager
+            .getPackageInfo(getApplication<Application>().packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+    }.getOrDefault(0L)
 }
 
 private const val WEB_CAPABILITY = "web.ui"
@@ -473,6 +665,8 @@ private const val MEDIA_CAPTURE_CAPABILITY = "media.capture"
 private const val RECORDER_START_FAILURE = "The recorder did not start."
 private const val JSON_ACTION = "action"
 private const val ACTION_SHARE = "share"
+        const val ACTION_STATUS = "status"
+        const val ACTION_UPDATE_NOTES = "update_notes"
 private const val JSON_ASSETS = "assets"
 private const val JSON_KIND = "kind"
 private const val AUDIO_START_KIND = "audio.start"
@@ -517,6 +711,7 @@ private val WEB_ASSET_FILES = listOf(
     "css/editor.css",
     "css/enhance.css",
     "js/notes.js",
+    "js/block-editor.js",
     "js/mic.js",
     "js/live.js",
     "js/enhance.js"

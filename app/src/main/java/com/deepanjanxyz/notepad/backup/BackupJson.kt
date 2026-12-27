@@ -1,6 +1,11 @@
 package com.deepanjanxyz.notepad.backup
 
+import android.content.Context
+import android.util.Base64
 import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+import java.io.File
+import java.io.IOException
 import com.deepanjanxyz.notepad.domain.model.Note
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +32,7 @@ private const val KEY_NAME = "name"
 private const val KEY_COLOR = "color"
 private const val KEY_DESCRIPTION = "description"
 
-const val BACKUP_VERSION = 3
+const val BACKUP_VERSION = 4
 private const val LABELS_BACKUP_VERSION = 3
 private const val MAX_BACKUP_TAG_LENGTH = 30
 
@@ -64,7 +69,11 @@ sealed interface BackupParseResult {
  * never padded with empty entries, and an empty document is returned when there
  * is nothing to store at all, which the writer treats as "write nothing".
  */
-fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): String {
+fun buildBackupJson(
+    notes: List<Note>,
+    labels: List<Label> = emptyList(),
+    context: Context? = null
+): String {
     val worthBackingUp = notes.filter { it.isBackupWorthy() }
     if (worthBackingUp.isEmpty() && labels.isEmpty()) return ""
     val array = JSONArray()
@@ -98,6 +107,35 @@ fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): Strin
         )
     }
     root.put("labels", labelArray)
+    if (context != null) {
+        val audioMap = JSONObject()
+        val seenRefs = mutableSetOf<String>()
+        worthBackingUp.forEach { note ->
+            MediaNotes.extractAllAudioRefs(note.content).forEach { ref ->
+                if (seenRefs.add(ref)) {
+                    val file = MediaNotes.fileFor(context, ref)
+                    if (file != null && file.isFile && file.length() > 0L) {
+                        val encoded = runCatching {
+                            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                        }.getOrNull()
+                        if (!encoded.isNullOrEmpty()) {
+                            val entry = JSONObject().put("base64", encoded)
+                            val sidecar = File(file.parentFile, file.nameWithoutExtension + ".peaks")
+                            if (sidecar.isFile) {
+                                runCatching { sidecar.readText() }.getOrNull()
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { entry.put("peaks", it) }
+                            }
+                            audioMap.put(ref, entry)
+                        }
+                    }
+                }
+            }
+        }
+        if (audioMap.length() > 0) {
+            root.put("audio", audioMap)
+        }
+    }
     return root.toString(2)
 }
 
@@ -114,8 +152,8 @@ fun buildBackupJson(notes: List<Note>, labels: List<Label> = emptyList()): Strin
  * JSON, it is not an object, it carries no notes array - and folding them into one
  * expression would lose which of them failed.
  */
-@Suppress("ReturnCount")
-fun parseBackupJson(text: String): BackupParseResult {
+@Suppress("ReturnCount", "CyclomaticComplexMethod")
+fun parseBackupJson(text: String, context: Context? = null): BackupParseResult {
     if (text.isBlank()) return BackupParseResult.Failure("That file is empty")
 
     val root = runCatching { JSONObject(text) }.getOrElse {
@@ -143,7 +181,25 @@ fun parseBackupJson(text: String): BackupParseResult {
         is LabelsParseResult.Failure -> return BackupParseResult.Failure(parsed.reason)
     }
 
-    val result = parseBackupNotes(array)
+    val audioRefMap = if (context != null) {
+        when (val audioResult = restoreBackupAudio(root.optJSONObject("audio"), context)) {
+            is AudioRestoreResult.Success -> audioResult.refMap
+            is AudioRestoreResult.Failure -> return BackupParseResult.Failure(audioResult.reason)
+        }
+    } else {
+        emptyMap()
+    }
+
+    val parsedNotes = parseBackupNotes(array)
+    val result = if (audioRefMap.isEmpty()) {
+        parsedNotes
+    } else {
+        parsedNotes.map { note ->
+            var updated = note.content
+            audioRefMap.forEach { (oldRef, newRef) -> updated = updated.replace(oldRef, newRef) }
+            if (updated == note.content) note else note.copy(content = updated)
+        }
+    }
     if (result.isEmpty() && labels.isEmpty()) {
         return BackupParseResult.Failure("That backup contains no notes")
     }
@@ -223,4 +279,81 @@ private fun parseBackupTags(obj: JSONObject): List<String> {
         .map { index -> tagArray.optString(index) }
         .map { it.replace("#", "").trim().take(MAX_BACKUP_TAG_LENGTH).trim() }
         .filter { it.isNotBlank() }
+}
+
+private sealed interface AudioRestoreResult {
+    data class Success(val refMap: Map<String, String>) : AudioRestoreResult
+    data class Failure(val reason: String) : AudioRestoreResult
+}
+
+private val BACKUP_VOICE_NAME_REGEX = Regex("voice-[0-9]+[.](m4a|webm|ogg|wav)")
+
+private fun allocateUniqueVoiceFile(voiceFolder: File, existing: File): File {
+    val ext = existing.extension.ifBlank { "m4a" }
+    var stamp = System.currentTimeMillis()
+    var candidate = File(voiceFolder, "voice-$stamp.$ext")
+    while (candidate.exists()) {
+        stamp++
+        candidate = File(voiceFolder, "voice-$stamp.$ext")
+    }
+    return candidate
+}
+
+@Suppress("ReturnCount")
+private fun restoreSingleAudioEntry(
+    ref: String,
+    entry: JSONObject,
+    voiceFolder: File,
+    refMap: MutableMap<String, String>
+): String? {
+    val relative = ref.removePrefix(MediaNotes.PREFIX).trim()
+    val fileName = File(relative).name
+    if (!fileName.matches(BACKUP_VOICE_NAME_REGEX)) return null
+    val base64 = entry.optString("base64")
+    if (base64.isBlank()) return null
+
+    val bytes = try {
+        Base64.decode(base64, Base64.DEFAULT)
+    } catch (_: IllegalArgumentException) {
+        return "Failed to decode backup audio: $fileName"
+    }
+    if (bytes.isEmpty()) return null
+
+    val existing = File(voiceFolder, fileName)
+    if (existing.isFile && runCatching { existing.readBytes().contentEquals(bytes) }.getOrDefault(false)) {
+        return null
+    }
+    val target = if (!existing.exists()) {
+        existing
+    } else {
+        allocateUniqueVoiceFile(voiceFolder, existing).also {
+            refMap[ref] = "${MediaNotes.PREFIX}voice/${it.name}"
+        }
+    }
+    return try {
+        target.writeBytes(bytes)
+        val peaks = entry.optString("peaks")
+        if (peaks.isNotBlank()) {
+            File(voiceFolder, target.nameWithoutExtension + ".peaks").writeText(peaks)
+        }
+        null
+    } catch (_: IOException) {
+        target.delete()
+        "Failed to restore backup audio: $fileName"
+    }
+}
+
+private fun restoreBackupAudio(audioObj: JSONObject?, context: Context): AudioRestoreResult {
+    if (audioObj == null || audioObj.length() == 0) return AudioRestoreResult.Success(emptyMap())
+    val voiceFolder = File(context.filesDir, "voice").apply { mkdirs() }
+    val refMap = mutableMapOf<String, String>()
+    var failure: String? = null
+    val keys = audioObj.keys()
+    while (keys.hasNext() && failure == null) {
+        val ref = keys.next()
+        if (!ref.startsWith(MediaNotes.PREFIX)) continue
+        val entry = audioObj.optJSONObject(ref) ?: continue
+        failure = restoreSingleAudioEntry(ref, entry, voiceFolder, refMap)
+    }
+    return failure?.let { AudioRestoreResult.Failure(it) } ?: AudioRestoreResult.Success(refMap)
 }

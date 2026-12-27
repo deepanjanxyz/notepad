@@ -249,13 +249,18 @@
     <string name="elite_memo_api_channel_beta">Beta</string>
     <string name="elite_memo_api_channel_alpha">Alpha</string>
     <string name="elite_memo_api_no_release">No release yet</string>
+    <string name="elite_memo_api_up_to_date">You are on the latest version. No newer update is available.</string>
     <string name="elite_memo_api_install">Install</string>
     <string name="elite_memo_api_open_release">Open release page</string>
     <string name="elite_memo_api_refresh">Refresh</string>
     <string name="elite_memo_api_web_title">Windows and browser</string>
     <string name="elite_memo_api_web_body">Show these notes in a browser on the same Wi-Fi. Elite Memo Pro stays offline; the companion app serves the page.</string>
-    <string name="elite_memo_api_web_share">Share with browser</string>
-    <string name="elite_memo_api_web_stop">Stop sharing</string>
+    <string name="elite_memo_api_web_share">Start web server</string>
+    <string name="elite_memo_api_web_stop">Stop web server</string>
+    <string name="elite_memo_api_web_starting">Starting web server…</string>
+    <string name="elite_memo_api_web_running">Web server running</string>
+    <string name="elite_memo_api_web_stopping">Stopping…</string>
+    <string name="elite_memo_api_password_saved_hint">Password saved — leave blank to keep current password.</string>
     <string name="elite_memo_api_web_url">Open %1$s on your computer</string>
     <string name="elite_memo_api_web_hint">Keep Elite Memo Pro open while the browser is in use.</string>
     <string name="elite_memo_api_https_active">HTTPS server is running</string>
@@ -294,4 +299,25 @@
     <string name="companion_missing_title">Elite Memo Pro API is not connected</string>
     <string name="companion_missing_body">Voice notes are recorded by Elite Memo Pro API. Install or connect it to use them.</string>
     <string name="companion_download">Download</string>
+
+    <string name="audio_options">Audio options</string>
+    <string name="audio_save">Save audio</string>
+    <string name="audio_trim">Trim audio</string>
+    <string name="audio_move_up">Move up</string>
+    <string name="audio_move_down">Move down</string>
+    <string name="audio_delete_recording">Delete recording</string>
+    <string name="audio_recording_deleted">Recording deleted</string>
+    <string name="audio_reorder_cd">Long press to reorder voice note</string>
+    <string name="audio_trim_selected">Selected: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">Pause preview</string>
+    <string name="audio_trim_play_selected">Play selected range</string>
+    <string name="audio_trimming">Trimming…</string>
+    <string name="audio_trimmed">Audio trimmed.</string>
+    <string name="audio_trim_failed">Could not trim this audio.</string>
+
+    <string name="badge_beta">Beta</string>
+    <string name="companion_beta_dialog_title">Experimental feature</string>
+    <string name="companion_beta_dialog_body">This companion feature is currently in beta and experimental. Most features work as expected, though you may occasionally encounter minor issues or UI changes in future updates.</string>
+    <string name="companion_beta_dialog_continue">Continue</string>
+    <string name="companion_beta_dialog_dont_show_again">Don\'t show again</string>
 </resources>

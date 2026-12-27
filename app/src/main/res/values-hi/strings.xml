@@ -279,8 +279,12 @@
     <string name="elite_memo_api_refresh">रीफ़्रेश करें</string>
     <string name="elite_memo_api_web_title">विंडोज़ और ब्राउज़र</string>
     <string name="elite_memo_api_web_body">इसी वाई-फ़ाई के ब्राउज़र में ये नोट्स देखें। एलीट मेमो प्रो ऑफ़लाइन ही रहता है; साथी ऐप पेज परोसता है।</string>
-    <string name="elite_memo_api_web_share">ब्राउज़र के साथ साझा करें</string>
-    <string name="elite_memo_api_web_stop">साझा करना बंद करें</string>
+    <string name="elite_memo_api_web_share">वेब सर्वर चालू करें</string>
+    <string name="elite_memo_api_web_stop">वेब सर्वर बंद करें</string>
+    <string name="elite_memo_api_web_starting">वेब सर्वर चालू हो रहा है…</string>
+    <string name="elite_memo_api_web_running">वेब सर्वर चालू है</string>
+    <string name="elite_memo_api_web_stopping">बंद हो रहा है…</string>
+    <string name="elite_memo_api_password_saved_hint">पासवर्ड सहेजा गया है — वही रखने के लिए खाली छोड़ दें।</string>
     <string name="elite_memo_api_web_url">अपने कंप्यूटर पर %1$s खोलें</string>
     <string name="elite_memo_api_web_hint">ब्राउज़र इस्तेमाल करते समय एलीट मेमो प्रो खुला रखें।</string>
     <string name="elite_memo_api_https_active">HTTPS सर्वर चल रहा है</string>
@@ -298,4 +302,26 @@
     <string name="companion_missing_title">एलीट मेमो प्रो एपीआई जुड़ा नहीं है</string>
     <string name="companion_missing_body">वॉइस नोट एलीट मेमो प्रो एपीआई रिकॉर्ड करता है। उपयोग के लिए इसे इंस्टॉल या कनेक्ट करें।</string>
     <string name="companion_download">डाउनलोड</string>
+
+    <string name="audio_options">ऑडियो विकल्प</string>
+    <string name="audio_save">ऑडियो सेव करें</string>
+    <string name="audio_trim">ऑडियो ट्रिम करें</string>
+    <string name="audio_move_up">ऊपर ले जाएँ</string>
+    <string name="audio_move_down">नीचे ले जाएँ</string>
+    <string name="audio_delete_recording">रिकॉर्डिंग हटाएँ</string>
+    <string name="audio_recording_deleted">रिकॉर्डिंग हटा दी गई</string>
+    <string name="audio_reorder_cd">वॉयस नोट का क्रम बदलने के लिए दबाकर रखें</string>
+    <string name="audio_trim_selected">चयनित: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">प्रीव्यू रोकें</string>
+    <string name="audio_trim_play_selected">चयनित भाग चलाएँ</string>
+    <string name="audio_trimming">ट्रिम हो रहा है…</string>
+    <string name="audio_trimmed">ऑडियो ट्रिम हो गया।</string>
+    <string name="audio_trim_failed">यह ऑडियो ट्रिम नहीं हो सका।</string>
+
+    <string name="badge_beta">बीटा</string>
+    <string name="companion_beta_dialog_title">प्रयोगात्मक फ़ीचर</string>
+    <string name="companion_beta_dialog_body">यह कंपैनियन फ़ीचर वर्तमान में बीटा और प्रयोगात्मक चरण में है। अधिकांश सुविधाएँ सामान्य रूप से काम करती हैं, लेकिन कभी-कभी छोटी-मोटी समस्याएँ या आगे के अपडेट में बदलाव देखने को मिल सकते हैं।</string>
+    <string name="companion_beta_dialog_continue">आगे बढ़ें</string>
+    <string name="companion_beta_dialog_dont_show_again">दोबारा न दिखाएँ</string>
+    <string name="elite_memo_api_up_to_date">आप नवीनतम संस्करण का उपयोग कर रहे हैं। कोई नया अपडेट उपलब्ध नहीं है।</string>
 </resources>

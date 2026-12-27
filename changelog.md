@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.3.0-beta01 (versionCode 58)
+
+**Code:** [feature/ktor-server-redesign](https://github.com/deepanjanxyz/notepad/tree/feature/ktor-server-redesign)
+**Companion app:** [Elite Memo Pro API](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Voice notes & inline audio
+- **Real-time waveform & seeking**: live waveform visualization while recording, inline draggable voice note blocks, and interactive touch seeking.
+- **Audio trimming**: trim voice notes in place with range selection, live preview playback, and instant waveform refresh.
+- **Complete localization**: translated the audio three-dot options menu, undo bar, and trim dialog across English, Bengali, Spanish, and Hindi.
+
+### Browser workspace & live sync
+- **Live two-way sync**: observes note updates for real-time syncing between the phone and the browser workspace, with live server status refresh on resume.
+- **WAV & rich-text parity**: full WAV audio playback support and native rich-text style formatting parity (`---RICH_STYLES_V1---`) across phone and web.
+- **Compact desktop layout & certificate status**: redesigned browser workspace with live HTTPS/certificate status and improved keyboard zoom scaling.
+
+### Companion settings & beta experience
+- **Animated web server controls**: pulsing live green dot, rounded-border perimeter snake animation while running, keyboard-safe padding, and saved-password reuse.
+- **Beta & New badges**: added clear Beta and New badges under the companion settings entry and inside the web server card.
+- **Experimental warning dialog**: prompts users before opening the beta companion screen, with a persistent **Don't show again** checkbox.
+
+### Updater & stability
+- **Stricter updates**: enforces strict `SHA256SUMS` and `versionCode` checks in the updater, and surfaces non-zero web server errors clearly.
+
 ## v1.3.0-alpha04 (versionCode 57)
 
 **Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)

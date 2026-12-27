@@ -279,8 +279,12 @@
     <string name="elite_memo_api_refresh">রিফ্রেশ</string>
     <string name="elite_memo_api_web_title">উইন্ডোজ ও ব্রাউজার</string>
     <string name="elite_memo_api_web_body">একই ওয়াই-ফাইয়ের ব্রাউজারে এই নোটগুলো দেখুন। এলিট মেমো প্রো অফলাইনই থাকে; কম্প্যানিয়ন অ্যাপ পেজটি সার্ভ করে।</string>
-    <string name="elite_memo_api_web_share">ব্রাউজারে শেয়ার করুন</string>
-    <string name="elite_memo_api_web_stop">শেয়ারিং বন্ধ করুন</string>
+    <string name="elite_memo_api_web_share">ওয়েব সার্ভার চালু করুন</string>
+    <string name="elite_memo_api_web_stop">ওয়েব সার্ভার বন্ধ করুন</string>
+    <string name="elite_memo_api_web_starting">ওয়েব সার্ভার চালু হচ্ছে…</string>
+    <string name="elite_memo_api_web_running">ওয়েব সার্ভার চালু আছে</string>
+    <string name="elite_memo_api_web_stopping">বন্ধ হচ্ছে…</string>
+    <string name="elite_memo_api_password_saved_hint">পাসওয়ার্ড সেভ করা আছে — আগেরটা রাখতে খালি রাখুন।</string>
     <string name="elite_memo_api_web_url">আপনার কম্পিউটারে %1$s খুলুন</string>
     <string name="elite_memo_api_web_hint">ব্রাউজার ব্যবহারের সময় এলিট মেমো প্রো খোলা রাখুন।</string>
     <string name="elite_memo_api_https_active">HTTPS সার্ভার চালু আছে</string>
@@ -298,4 +302,26 @@
     <string name="companion_missing_title">এলিট মেমো প্রো এপিআই সংযুক্ত নেই</string>
     <string name="companion_missing_body">ভয়েস নোট রেকর্ড করে এলিট মেমো প্রো এপিআই। ব্যবহার করতে এটি ইনস্টল বা সংযুক্ত করুন।</string>
     <string name="companion_download">ডাউনলোড</string>
+
+    <string name="audio_options">অডিও অপশন</string>
+    <string name="audio_save">অডিও সেভ করুন</string>
+    <string name="audio_trim">অডিও ট্রিম করুন</string>
+    <string name="audio_move_up">উপরে সরান</string>
+    <string name="audio_move_down">নিচে সরান</string>
+    <string name="audio_delete_recording">রেকর্ডিং মুছে ফেলুন</string>
+    <string name="audio_recording_deleted">রেকর্ডিং মুছে ফেলা হয়েছে</string>
+    <string name="audio_reorder_cd">ভয়েস নোটের ক্রম বদলাতে চেপে ধরুন</string>
+    <string name="audio_trim_selected">নির্বাচিত: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">প্রিভিউ থামান</string>
+    <string name="audio_trim_play_selected">নির্বাচিত অংশ চালান</string>
+    <string name="audio_trimming">ট্রিম হচ্ছে…</string>
+    <string name="audio_trimmed">অডিও ট্রিম করা হয়েছে।</string>
+    <string name="audio_trim_failed">এই অডিওটি ট্রিম করা যায়নি।</string>
+
+    <string name="badge_beta">বিটা</string>
+    <string name="companion_beta_dialog_title">পরীক্ষামূলক ফিচার</string>
+    <string name="companion_beta_dialog_body">এই কম্প্যানিয়ন ফিচারটি বর্তমানে বিটা এবং পরীক্ষামূলক পর্যায়ে রয়েছে। বেশিরভাগ কাজ ঠিকঠাক চলে, তবে মাঝে মাঝে ছোটখাটো সমস্যা বা ভবিষ্যতের আপডেটে পরিবর্তনের দেখা মিলতে পারে।</string>
+    <string name="companion_beta_dialog_continue">এগিয়ে যান</string>
+    <string name="companion_beta_dialog_dont_show_again">আর দেখাবেন না</string>
+    <string name="elite_memo_api_up_to_date">আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন। নতুন কোনো আপডেট নেই।</string>
 </resources>

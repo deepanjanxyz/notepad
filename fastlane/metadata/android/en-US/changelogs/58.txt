@@ -1,0 +1,6 @@
+First v1.3.0 beta with voice note editing, live two-way web sync, and companion polish.
+
+- Inline voice notes with live waveform, seeking, drag reorder, and trimming.
+- Live two-way browser sync, WAV audio parity, and rich-text formatting parity.
+- Animated web server controls, live status sync, and saved-password reuse.
+- Beta & New badges, experimental dialog with Don't show again, and full audio menu localization.

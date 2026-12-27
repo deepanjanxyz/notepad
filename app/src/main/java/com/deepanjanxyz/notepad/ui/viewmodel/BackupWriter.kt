@@ -145,7 +145,7 @@ class BackupWriter(
         }
         runCatching {
             withContext(Dispatchers.IO) {
-                DownloadsBackup.write(context, buildBackupJson(notes, labels), name)
+                DownloadsBackup.write(context, buildBackupJson(notes, labels, context), name)
             }
         }.onSuccess {
             _status.value = AutoBackupStatus(
@@ -174,7 +174,7 @@ class BackupWriter(
             return true
         }
 
-        return when (val parsed = text?.let(::parseBackupJson)) {
+        return when (val parsed = text?.let { parseBackupJson(it, context) }) {
             null -> false
             is BackupParseResult.Success -> {
                 importBackup(parsed.notes, parsed.labels)

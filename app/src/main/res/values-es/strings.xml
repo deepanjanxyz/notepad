@@ -365,8 +365,12 @@
     <string name="elite_memo_api_refresh">Actualizar</string>
     <string name="elite_memo_api_web_title">Windows y navegador</string>
     <string name="elite_memo_api_web_body">Muestra estas notas en un navegador de la misma red Wi-Fi. Elite Memo Pro sigue sin conexión; la aplicación complementaria sirve la página.</string>
-    <string name="elite_memo_api_web_share">Compartir con el navegador</string>
-    <string name="elite_memo_api_web_stop">Dejar de compartir</string>
+    <string name="elite_memo_api_web_share">Iniciar servidor web</string>
+    <string name="elite_memo_api_web_stop">Detener servidor web</string>
+    <string name="elite_memo_api_web_starting">Iniciando servidor web…</string>
+    <string name="elite_memo_api_web_running">Servidor web activo</string>
+    <string name="elite_memo_api_web_stopping">Deteniendo…</string>
+    <string name="elite_memo_api_password_saved_hint">Contraseña guardada — déjela en blanco para mantenerla.</string>
     <string name="elite_memo_api_web_url">Abre %1$s en tu ordenador</string>
     <string name="elite_memo_api_web_hint">Mantén Elite Memo Pro abierta mientras usas el navegador.</string>
     <string name="elite_memo_api_https_active">El servidor HTTPS está activo</string>
@@ -384,4 +388,26 @@
     <string name="companion_missing_title">Elite Memo Pro API no está conectada</string>
     <string name="companion_missing_body">Las notas de voz las graba Elite Memo Pro API. Instálala o conéctala para usarlas.</string>
     <string name="companion_download">Descargar</string>
+
+    <string name="audio_options">Opciones de audio</string>
+    <string name="audio_save">Guardar audio</string>
+    <string name="audio_trim">Recortar audio</string>
+    <string name="audio_move_up">Mover arriba</string>
+    <string name="audio_move_down">Mover abajo</string>
+    <string name="audio_delete_recording">Eliminar grabación</string>
+    <string name="audio_recording_deleted">Grabación eliminada</string>
+    <string name="audio_reorder_cd">Mantén presionado para reordenar la nota de voz</string>
+    <string name="audio_trim_selected">Seleccionado: %1$s – %2$s (%3$s)</string>
+    <string name="audio_trim_pause_preview">Pausar vista previa</string>
+    <string name="audio_trim_play_selected">Reproducir rango seleccionado</string>
+    <string name="audio_trimming">Recortando…</string>
+    <string name="audio_trimmed">Audio recortado.</string>
+    <string name="audio_trim_failed">No se pudo recortar este audio.</string>
+
+    <string name="badge_beta">Beta</string>
+    <string name="companion_beta_dialog_title">Función experimental</string>
+    <string name="companion_beta_dialog_body">Esta función complementaria está actualmente en beta y es experimental. La mayoría de las funciones trabajan según lo previsto, aunque es posible que encuentres pequeños fallos o cambios en futuras actualizaciones.</string>
+    <string name="companion_beta_dialog_continue">Continuar</string>
+    <string name="companion_beta_dialog_dont_show_again">No volver a mostrar</string>
+    <string name="elite_memo_api_up_to_date">Estás usando la última versión. No hay actualizaciones disponibles.</string>
 </resources>

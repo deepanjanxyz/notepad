@@ -132,7 +132,13 @@
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const tag = node.tagName.toUpperCase();
-      if (tag === 'BR') return;
+      if (tag === 'BR') {
+        if (node.nextSibling) text += '\n';
+        return;
+      }
+      if ((tag === 'DIV' || tag === 'P') && text.length > 0 && !text.endsWith('\n')) {
+        text += '\n';
+      }
       const next = { B: active.B, I: active.I, U: active.U, S: active.S, L: active.L };
       if (tag === 'B' || tag === 'STRONG') next.B = true;
       if (tag === 'I' || tag === 'EM') next.I = true;
@@ -260,7 +266,11 @@
     window._emCurrentFooter = footer;
     body.value = text;
     body.dispatchEvent(new Event('input', { bubbles: true }));
-    renderInlineExtras();
+    const audioKey = JSON.stringify(Array.isArray(window._emCurrentAudioLines) ? window._emCurrentAudioLines : []);
+    if (window._emLastRenderedAudioKey !== audioKey) {
+      window._emLastRenderedAudioKey = audioKey;
+      renderInlineExtras();
+    }
   }
 
   function getSelectionOffsets(editEl) {
@@ -430,7 +440,7 @@
 
       const edit = document.createElement('div');
       edit.className = 'em-blk-text';
-      edit.contentEditable = 'true';
+      edit.contentEditable = (typeof window.noteEditable === 'boolean' && !window.noteEditable) ? 'false' : 'true';
       edit.spellcheck = true;
       populateEditable(edit, b);
       if (blocks.length === 1 && b.type === 'p' && !b.text) {
@@ -488,17 +498,18 @@
           b.linkSpans = extracted.linkSpans;
 
           const offsets = getSelectionOffsets(edit);
-          const splitPos = offsets ? offsets.start : b.text.length;
+          const splitStart = offsets ? offsets.start : b.text.length;
+          const splitEnd = offsets ? offsets.end : splitStart;
           if (!b.text.trim() && (b.type === 'check' || b.type === 'ul' || b.type === 'ol')) {
             b.type = 'p'; b.checked = false;
             renderBlocks(); focusBlock(idx, false); syncToTextarea(); return;
           }
-          const beforeText = b.text.slice(0, splitPos);
-          const afterText = b.text.slice(splitPos);
-          const beforeIn = b.inlineSpans.filter((s) => s.start < splitPos).map((s) => ({ start: s.start, end: Math.min(s.end, splitPos), kind: s.kind }));
-          const afterIn = b.inlineSpans.filter((s) => s.end > splitPos).map((s) => ({ start: Math.max(0, s.start - splitPos), end: s.end - splitPos, kind: s.kind }));
-          const beforeLk = b.linkSpans.filter((s) => s.start < splitPos).map((s) => ({ start: s.start, end: Math.min(s.end, splitPos), url: s.url }));
-          const afterLk = b.linkSpans.filter((s) => s.end > splitPos).map((s) => ({ start: Math.max(0, s.start - splitPos), end: s.end - splitPos, url: s.url }));
+          const beforeText = b.text.slice(0, splitStart);
+          const afterText = b.text.slice(splitEnd);
+          const beforeIn = b.inlineSpans.filter((s) => s.start < splitStart).map((s) => ({ start: s.start, end: Math.min(s.end, splitStart), kind: s.kind }));
+          const afterIn = b.inlineSpans.filter((s) => s.end > splitEnd).map((s) => ({ start: Math.max(0, s.start - splitEnd), end: s.end - splitEnd, kind: s.kind }));
+          const beforeLk = b.linkSpans.filter((s) => s.start < splitStart).map((s) => ({ start: s.start, end: Math.min(s.end, splitStart), url: s.url }));
+          const afterLk = b.linkSpans.filter((s) => s.end > splitEnd).map((s) => ({ start: Math.max(0, s.start - splitEnd), end: s.end - splitEnd, url: s.url }));
 
           b.text = beforeText;
           b.inlineSpans = normalizeSpans(beforeIn, beforeText.length);

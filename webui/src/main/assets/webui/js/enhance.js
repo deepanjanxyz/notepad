@@ -656,7 +656,7 @@
 
 // Keyboard shortcuts and checksummed JSON export.
 (function () {
-  const isTyping = (node) => node && /^(INPUT|TEXTAREA)$/.test(node.tagName);
+  const isTyping = (node) => node && (/^(INPUT|TEXTAREA)$/.test(node.tagName) || node.isContentEditable || (node.closest && Boolean(node.closest('[contenteditable="true"]'))));
 
   document.addEventListener('keydown', (event) => {
     if (isTyping(document.activeElement) || event.metaKey || event.ctrlKey) return;

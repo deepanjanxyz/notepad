@@ -300,17 +300,17 @@ input, textarea, #title, #body {
 }
 
 /* Editor background tinting matching Android card palette */
-:root[data-theme="dark"] .editor[data-color-index="1"], .editor[data-color-index="1"] { background: #362527; }
-:root[data-theme="dark"] .editor[data-color-index="2"], .editor[data-color-index="2"] { background: #362924; }
-:root[data-theme="dark"] .editor[data-color-index="3"], .editor[data-color-index="3"] { background: #342f22; }
-:root[data-theme="dark"] .editor[data-color-index="4"], .editor[data-color-index="4"] { background: #253027; }
-:root[data-theme="dark"] .editor[data-color-index="5"], .editor[data-color-index="5"] { background: #21312e; }
-:root[data-theme="dark"] .editor[data-color-index="6"], .editor[data-color-index="6"] { background: #2f2a26; }
-:root[data-theme="dark"] .editor[data-color-index="7"], .editor[data-color-index="7"] { background: #222d38; }
-:root[data-theme="dark"] .editor[data-color-index="8"], .editor[data-color-index="8"] { background: #2f2533; }
-:root[data-theme="dark"] .editor[data-color-index="9"], .editor[data-color-index="9"] { background: #25283a; }
-:root[data-theme="dark"] .editor[data-color-index="10"], .editor[data-color-index="10"] { background: #33242c; }
-:root[data-theme="dark"] .editor[data-color-index="11"], .editor[data-color-index="11"] { background: #2a2d32; }
+:root[data-theme="dark"] .editor[data-color-index="1"] { background: #362527; }
+:root[data-theme="dark"] .editor[data-color-index="2"] { background: #362924; }
+:root[data-theme="dark"] .editor[data-color-index="3"] { background: #342f22; }
+:root[data-theme="dark"] .editor[data-color-index="4"] { background: #253027; }
+:root[data-theme="dark"] .editor[data-color-index="5"] { background: #21312e; }
+:root[data-theme="dark"] .editor[data-color-index="6"] { background: #2f2a26; }
+:root[data-theme="dark"] .editor[data-color-index="7"] { background: #222d38; }
+:root[data-theme="dark"] .editor[data-color-index="8"] { background: #2f2533; }
+:root[data-theme="dark"] .editor[data-color-index="9"] { background: #25283a; }
+:root[data-theme="dark"] .editor[data-color-index="10"] { background: #33242c; }
+:root[data-theme="dark"] .editor[data-color-index="11"] { background: #2a2d32; }
 
 /* Browser voice note recording bar & inline audio player */
 .em-voice-bar {

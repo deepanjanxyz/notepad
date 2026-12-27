@@ -664,11 +664,18 @@ function buildSaveSnapshot() {
     content: (function () {
       const visible = el('body').value || '';
       const audio = Array.isArray(window._emCurrentAudioLines) ? window._emCurrentAudioLines : [];
+      const positions = Array.isArray(window._emCurrentAudioPositions) ? window._emCurrentAudioPositions : null;
       const baseFooter = window._emCurrentFooter || '';
-      const audioPrefix = audio.length ? (audio.join('\n') + (visible ? '\n' : '')) : '';
-      const shiftedFooter = audio.length ? shiftFooterOffsets(baseFooter, audio.length, audioPrefix.length) : baseFooter;
-      const mergedBody = audioPrefix + visible;
-      return mergedBody + shiftedFooter;
+      if (!audio.length) return visible + baseFooter;
+      if (positions && positions.length === audio.length) {
+        const lines = visible ? visible.split('\n') : [];
+        const pairs = audio.map((line, idx) => ({ line, pos: Math.max(0, Math.min(lines.length, positions[idx])) }));
+        pairs.sort((a, b) => b.pos - a.pos);
+        for (const pair of pairs) lines.splice(pair.pos, 0, pair.line);
+        return lines.join('\n') + baseFooter;
+      }
+      const audioPrefix = audio.join('\n') + (visible ? '\n' : '');
+      return audioPrefix + visible + baseFooter;
     })(),
     colorIndex: Number.isInteger(current.colorIndex) ? current.colorIndex : 0,
     tags: normalizeTags(current.tags),
@@ -862,10 +869,21 @@ function open(note) {
   const applyBodyToEditor = (rawText) => {
     const _split = splitRichStyles(rawText || '');
     const _audio = extractAudioLines(_split.body);
+    const _rawLines = (_split.body || '').split('\n');
+    const _audioSet = new Set(_audio);
+    const _positions = [];
+    let _textIdx = 0;
+    for (const _ln of _rawLines) {
+      if (_audioSet.has(_ln.trim())) {
+        _positions.push(_textIdx);
+      } else {
+        _textIdx++;
+      }
+    }
     const _cleanBody = stripAudioLines(_split.body);
-    const _audioPrefixLen = _audio.length ? (_audio.join('\n') + (_cleanBody ? '\n' : '')).length : 0;
     window._emCurrentAudioLines = _audio;
-    window._emCurrentFooter = _audio.length ? shiftFooterOffsets(_split.footer || '', -_audio.length, -_audioPrefixLen) : (_split.footer || '');
+    window._emCurrentAudioPositions = _positions;
+    window._emCurrentFooter = _split.footer || '';
     el('body').value = _cleanBody;
     if (window._emLoadBlocksFromBody) window._emLoadBlocksFromBody();
   };
@@ -1170,8 +1188,10 @@ window.addEventListener('focus', () => {
         const decoded = await ctx.decodeAudioData(ab.slice(0));
         const duration = decoded.duration || 1;
         // Pick crisp mono PCM sample rate that stays compact for Binder preview
-        const targetRate = duration <= 21 ? 16000 : (duration <= 31 ? 11025 : 8000);
-        const outLen = Math.max(1, Math.floor(duration * targetRate));
+        const maxBytes = 440000;
+        const maxSamples = Math.floor((maxBytes - 44) / 2);
+        const targetRate = duration <= 13 ? 16000 : (duration <= 19 ? 11025 : 8000);
+        const outLen = Math.max(1, Math.min(maxSamples, Math.floor(duration * targetRate)));
         const ch0 = decoded.getChannelData(0);
         const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : null;
         const srcRate = decoded.sampleRate;
@@ -1264,7 +1284,8 @@ window.addEventListener('focus', () => {
       });
       const reply = await res.json().catch(() => ({}));
       if (!res.ok || reply.error) throw new Error(reply.error || ('HTTP ' + res.status));
-      if (isEditingTarget && reply.audioRef) {
+      const stillEditingTarget = Boolean(target && current === target);
+      if (stillEditingTarget && reply.audioRef) {
         current.id = String(reply.id || current.id || '0');
         current.content = reply.content || (reply.audioRef + (existingContent ? '\n' + existingContent : ''));
         window._emCurrentAudioLines = [...audioLines, reply.audioRef];

@@ -423,7 +423,7 @@ fun NoteEditorScreen(
                 }
                 voiceAudioRefs = loadedRefs
                 voiceAudioLines = loadedLines
-                val contentText = textSegments.joinToString("\n\n")
+                val contentText = textSegments.joinToString("\n")
                 val decoded = decodeBody(rawTextPart, contentText)
                 richDoc = decoded
 
@@ -856,6 +856,7 @@ fun NoteEditorScreen(
     LaunchedEffect(voiceInterruptReason) {
         val reason = voiceInterruptReason ?: return@LaunchedEffect
         voiceInterruptReason = null
+        coroutineScope.launch {
         stopVoiceRecording()
         if (reason == "permission" || reason == "disconnected") {
             val action = snackbarHostState.showSnackbar(
@@ -877,6 +878,7 @@ fun NoteEditorScreen(
                 }
             }
         }
+            }
     }
 
 
@@ -1103,6 +1105,43 @@ fun NoteEditorScreen(
     }
 
     val markdownPermissionMessage = stringResource(R.string.storage_permission_export)
+
+    var pendingAudioExportRef by remember { mutableStateOf<String?>(null) }
+    val audioExportPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val refToExport = pendingAudioExportRef
+        pendingAudioExportRef = null
+        if (granted && refToExport != null) {
+            val file = MediaNotes.fileFor(context, refToExport)
+            if (file != null) {
+                coroutineScope.launch {
+                    val err = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        try {
+                            com.deepanjanxyz.notepad.backup.DownloadsBackup.writeBytes(
+                                context = context,
+                                bytes = file.readBytes(),
+                                name = file.name,
+                                mimeType = "audio/mp4"
+                            )
+                            null
+                        } catch (e: java.io.IOException) {
+                            e.message ?: "Could not save audio."
+                        } catch (e: SecurityException) {
+                            e.message ?: "Could not save audio."
+                        } catch (e: IllegalStateException) {
+                            e.message ?: "Could not save audio."
+                        }
+                    }
+                    snackbarHostState.showSnackbar(err ?: "Saved ${file.name} to EliteMemoPro folder.")
+                }
+            }
+        } else if (!granted) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(markdownPermissionMessage)
+            }
+        }
+    }
 
     val markdownPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1682,7 +1721,35 @@ fun NoteEditorScreen(
     fun makeCopy() {
         val combined = getCombinedContent(effectiveContent())
         coroutineScope.launch {
-            val copyId = onSaveNote(0L, title, combined, colorIndex, tags, false, false, null)
+            val clonedContent = withContext(Dispatchers.IO) {
+                var updated = combined
+                for (ref in voiceAudioRefs) {
+                    val src = MediaNotes.fileFor(context, ref)
+                    val voiceDir = src?.parentFile
+                    if (src != null && voiceDir != null) {
+                        val ext = src.extension.ifBlank { "m4a" }
+                        var stamp = System.currentTimeMillis()
+                        var dst = java.io.File(voiceDir, "voice-$stamp.$ext")
+                        while (dst.exists()) {
+                            stamp++
+                            dst = java.io.File(voiceDir, "voice-$stamp.$ext")
+                        }
+                        try {
+                            src.copyTo(dst, overwrite = false)
+                            val srcPeaks = java.io.File(voiceDir, "${src.nameWithoutExtension}.peaks")
+                            if (srcPeaks.isFile) {
+                                val dstPeaks = java.io.File(voiceDir, "${dst.nameWithoutExtension}.peaks")
+                                srcPeaks.copyTo(dstPeaks, overwrite = false)
+                            }
+                            updated = updated.replace(ref, "${MediaNotes.PREFIX}voice/${dst.name}")
+                        } catch (_: java.io.IOException) {
+                            dst.delete()
+                        }
+                    }
+                }
+                updated
+            }
+            val copyId = onSaveNote(0L, title, clonedContent, colorIndex, tags, false, false, null)
             if (copyId > 0L) snackbarHostState.showSnackbar(copiedMessage)
         }
     }
@@ -1904,6 +1971,7 @@ fun NoteEditorScreen(
             }
 
             voiceAudioRefs.forEachIndexed { index, ref ->
+                androidx.compose.runtime.key(ref) {
                 val isCurrent = activePlaybackRef == ref
                 AudioNoteBlock(
                     recording = false,
@@ -1949,11 +2017,18 @@ fun NoteEditorScreen(
                         dragAccumulatedY = 0f
                     },
                     onSave = {
+                        val needsPermission = DownloadsBackup.needsLegacyPermission &&
+                            !DownloadsBackup.hasFolderAccess(context) &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                            PackageManager.PERMISSION_GRANTED
                         val file = MediaNotes.fileFor(context, ref)
                         if (file == null) {
                             coroutineScope.launch {
                                 snackbarHostState.showSnackbar("Audio file not found.")
                             }
+                        } else if (needsPermission) {
+                            pendingAudioExportRef = ref
+                            audioExportPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                         } else {
                             coroutineScope.launch {
                                 val error = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -2051,6 +2126,7 @@ fun NoteEditorScreen(
                         launchSerializedSave(allowEmpty = true)
                     }
                 )
+                            }
             }
 
             trimAudioRef?.let { targetRef ->
@@ -2185,9 +2261,15 @@ fun NoteEditorScreen(
                                     trimBusy = false
                                     trimAudioRef = null
                                     if (ok) {
-                                        val updatedPeaks = MediaNotes.loadPeaks(context, targetRef)
+                                        val updatedPeaks = withContext(Dispatchers.IO) {
+                                            val sidecar = MediaNotes.loadPeaks(context, targetRef)
+                                            if (sidecar.isNotEmpty()) sidecar
+                                            else AudioWaveformExtractor.extractBars(file)
+                                        }
                                         if (updatedPeaks.isNotEmpty()) {
                                             cachedWaveforms = cachedWaveforms + (targetRef to updatedPeaks)
+                                        } else {
+                                            cachedWaveforms = cachedWaveforms - targetRef
                                         }
                                         snackbarHostState.showSnackbar(audioTrimmedMsg)
                                     } else {

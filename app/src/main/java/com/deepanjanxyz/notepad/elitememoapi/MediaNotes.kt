@@ -181,7 +181,7 @@ class MediaNotes(private val context: Context) {
     }
 
     /** Reads a stored voice note as base64 for browser playback (capped below Binder limits). */
-    fun readAudioBase64(audioRef: String, maxBytes: Int = 700_000): String? {
+    fun readAudioBase64(audioRef: String, maxBytes: Int = 450_000): String? {
         val file = fileFor(context, audioRef) ?: return null
         if (!file.isFile || file.length() <= 0L || file.length() > maxBytes) return null
         return runCatching {
@@ -221,7 +221,7 @@ class MediaNotes(private val context: Context) {
             val filtered = content
                 .split('\n')
                 .filterNot { referencePattern.matches(it.trim()) }
-            return filtered.joinToString("\n").trimStart('\n')
+            return filtered.joinToString("\n")
         }
 
         /** Parses a note body into ordered text and inline audio blocks without losing text. */

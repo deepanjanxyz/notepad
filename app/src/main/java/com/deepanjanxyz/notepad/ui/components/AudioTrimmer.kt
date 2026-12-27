@@ -8,6 +8,7 @@ import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,6 +20,18 @@ object AudioTrimmer {
     private const val TAG = "AudioTrimmer"
     private const val US_PER_MS = 1_000L
     private const val BUFFER_FALLBACK_BYTES = 256 * 1024
+    private const val WAV_HEADER_BYTES = 44
+    private const val WAV_RIFF_HEADER_TAIL = 36
+    private const val WAV_FIRST_CHUNK_OFFSET = 12
+    private const val WAV_CHUNK_HEADER_BYTES = 8
+    private const val WAV_MIN_FMT_SIZE = 16
+    private const val WAV_TAG_SIZE = 4
+    private const val WAV_WAVE_OFFSET = 8
+    private const val WAV_CHANNELS_OFFSET = 10
+    private const val WAV_SAMPLE_RATE_OFFSET = 12
+    private const val WAV_BLOCK_ALIGN_OFFSET = 20
+    private const val WAV_BITS_OFFSET = 22
+    private const val UNSIGNED_SHORT_MASK = 0xFFFF
 
     suspend fun trimInPlace(
         source: File,
@@ -28,6 +41,17 @@ object AudioTrimmer {
     ): Boolean = withContext(Dispatchers.IO) {
         if (!source.isFile || endMs <= startMs + 200L) return@withContext false
         val temp = File(source.parentFile, "${source.nameWithoutExtension}.trim.m4a")
+        if (source.extension.equals("wav", ignoreCase = true)) {
+            val trimmed = trimWavInPlace(source, temp, startMs, endMs)
+            val replaced = if (trimmed) replaceAtomically(temp, source) else {
+                temp.delete()
+                false
+            }
+            if (replaced) {
+                trimPeaksSidecar(source, startMs, endMs, totalDurationMs)
+            }
+            return@withContext replaced
+        }
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         try {
@@ -94,11 +118,7 @@ object AudioTrimmer {
                 return@withContext false
             }
 
-            val replaced = if (source.delete()) temp.renameTo(source) else {
-                temp.copyTo(source, overwrite = true)
-                temp.delete()
-                true
-            }
+            val replaced = replaceAtomically(temp, source)
             if (replaced) {
                 trimPeaksSidecar(source, startMs, endMs, totalDurationMs)
             }
@@ -122,6 +142,101 @@ object AudioTrimmer {
         } finally {
             try { extractor.release() } catch (_: IllegalStateException) {}
             try { muxer?.release() } catch (_: IllegalStateException) {}
+        }
+    }
+
+
+    private fun replaceAtomically(temp: File, source: File): Boolean {
+        val validTemp = temp.isFile && temp.length() > 0L
+        return if (!validTemp) {
+            temp.delete()
+            false
+        } else if (temp.renameTo(source)) {
+            true
+        } else {
+            val backup = File(source.parentFile, "${source.name}.bak").also { it.delete() }
+            if (!source.renameTo(backup)) {
+                temp.delete()
+                false
+            } else if (temp.renameTo(source)) {
+                backup.delete()
+                true
+            } else {
+                backup.renameTo(source)
+                temp.delete()
+                false
+            }
+        }
+    }
+
+    @Suppress("CyclomaticComplexMethod", "ComplexCondition", "ReturnCount")
+    private fun trimWavInPlace(source: File, temp: File, startMs: Long, endMs: Long): Boolean {
+        return try {
+            val bytes = source.readBytes()
+            if (bytes.size < WAV_HEADER_BYTES) return false
+            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val isRiff = String(bytes, 0, WAV_TAG_SIZE) == "RIFF"
+            val isWave = String(bytes, WAV_WAVE_OFFSET, WAV_TAG_SIZE) == "WAVE"
+            if (!isRiff || !isWave) return false
+
+            var pos = WAV_FIRST_CHUNK_OFFSET
+            var audioFormat = 0
+            var channels = 0
+            var sampleRate = 0
+            var bitsPerSample = 0
+            var blockAlign = 0
+            var dataOffset = -1
+            var dataSize = 0
+            while (pos + WAV_CHUNK_HEADER_BYTES <= bytes.size) {
+                val id = String(bytes, pos, WAV_TAG_SIZE)
+                val size = buf.getInt(pos + WAV_TAG_SIZE)
+                if (size < 0 || pos + WAV_CHUNK_HEADER_BYTES + size > bytes.size) break
+                if (id == "fmt " && size >= WAV_MIN_FMT_SIZE) {
+                    audioFormat = buf.getShort(pos + WAV_CHUNK_HEADER_BYTES).toInt() and UNSIGNED_SHORT_MASK
+                    channels = buf.getShort(pos + WAV_CHANNELS_OFFSET).toInt() and UNSIGNED_SHORT_MASK
+                    sampleRate = buf.getInt(pos + WAV_SAMPLE_RATE_OFFSET)
+                    blockAlign = buf.getShort(pos + WAV_BLOCK_ALIGN_OFFSET).toInt() and UNSIGNED_SHORT_MASK
+                    bitsPerSample = buf.getShort(pos + WAV_BITS_OFFSET).toInt() and UNSIGNED_SHORT_MASK
+                } else if (id == "data") {
+                    dataOffset = pos + WAV_CHUNK_HEADER_BYTES
+                    dataSize = size
+                }
+                pos += WAV_CHUNK_HEADER_BYTES + size + (size and 1)
+            }
+            if (audioFormat != 1 || channels <= 0 || sampleRate <= 0 || blockAlign <= 0 || dataOffset < 0) {
+                return false
+            }
+            val bytesPerSec = sampleRate.toLong() * blockAlign.toLong()
+            val rawStart = ((startMs.coerceAtLeast(0L) * bytesPerSec) / US_PER_MS).toInt()
+            val rawEnd = ((endMs.coerceAtLeast(0L) * bytesPerSec) / US_PER_MS).toInt()
+            val startByte = (rawStart / blockAlign) * blockAlign
+            val endByte = ((rawEnd.coerceAtMost(dataSize)) / blockAlign) * blockAlign
+            val sliceLen = endByte - startByte
+            if (sliceLen <= 0 || startByte < 0 || dataOffset + endByte > bytes.size) return false
+
+            val out = ByteBuffer.allocate(WAV_HEADER_BYTES + sliceLen).order(ByteOrder.LITTLE_ENDIAN)
+            out.put("RIFF".toByteArray())
+            out.putInt(WAV_RIFF_HEADER_TAIL + sliceLen)
+            out.put("WAVE".toByteArray())
+            out.put("fmt ".toByteArray())
+            out.putInt(WAV_MIN_FMT_SIZE)
+            out.putShort(1)
+            out.putShort(channels.toShort())
+            out.putInt(sampleRate)
+            out.putInt(sampleRate * blockAlign)
+            out.putShort(blockAlign.toShort())
+            out.putShort(bitsPerSample.toShort())
+            out.put("data".toByteArray())
+            out.putInt(sliceLen)
+            out.put(bytes, dataOffset + startByte, sliceLen)
+            temp.writeBytes(out.array())
+            true
+        } catch (exception: IOException) {
+            Log.w(TAG, "Failed trimming WAV file ${source.name}.", exception)
+            false
+        } catch (exception: IllegalArgumentException) {
+            Log.w(TAG, "Failed trimming WAV file ${source.name}.", exception)
+            false
         }
     }
 

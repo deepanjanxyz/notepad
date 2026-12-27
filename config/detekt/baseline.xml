@@ -136,5 +136,20 @@
     <ID>MaxLineLength:NoteDao.kt:NoteDao$@Query("SELECT * FROM notes_table WHERE IN_TRASH = 0 AND IN_ARCHIVE = 0 AND (TITLE LIKE '%' || :query || '%' OR CONTENT LIKE '%' || :query || '%' OR TAGS LIKE '%' || :query || '%') ORDER BY PINNED DESC, ID DESC")</ID>
     <ID>TooManyFunctions:NoteDao.kt:NoteDao</ID>
     <ID>TooManyFunctions:NoteRepositoryImpl.kt:NoteRepositoryImpl : NoteRepository</ID>
+    <ID>ComplexCondition:RichTextContent.kt:RichTextCodec$start != null &amp;&amp; end != null &amp;&amp; start &gt;= 0 &amp;&amp; end &gt; start &amp;&amp; end &lt;= text.length</ID>
+    <ID>CyclomaticComplexMethod:RichTextContent.kt:RichTextCodec$fun decode: RichTextDocument</ID>
+    <ID>CyclomaticComplexMethod:RichTextContent.kt:RichTextCodec$fun sanitizeLinkUrl: String?</ID>
+    <ID>LargeClass:RichTextContent.kt:RichTextCodec</ID>
+    <ID>MagicNumber:DrawingData.kt:DrawingSerializer$0xFFFFFFFFL</ID>
+    <ID>MagicNumber:DrawingData.kt:DrawingSerializer$16</ID>
+    <ID>MagicNumber:DrawingData.kt:DrawingSerializer$3</ID>
+    <ID>NestedBlockDepth:RichTextContent.kt:RichTextCodec$fun decode: RichTextDocument</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$fun applyLink: Pair&lt;RichTextDocument, Int&gt;</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$fun computeTextDiff: TextEditDiff</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$fun sanitizeLinkUrl: String?</ID>
+    <ID>ReturnCount:RichTextContent.kt:RichTextCodec$private fun lineStartOf: Int</ID>
+    <ID>ComplexCondition:NoteFilter.kt:NoteFilter$titleLower.contains(cleanQuery) || contentLower.contains(cleanQuery) || linkUrlsLower.contains(cleanQuery) || tagsLower.any { it.contains(cleanQuery) }</ID>
+    <ID>CyclomaticComplexMethod:NoteFilter.kt:NoteFilter$fun filterNotes: List&lt;Note&gt;</ID>
+    <ID>TooManyFunctions:NoteRepository.kt:NoteRepository</ID>
   </CurrentIssues>
 </SmellBaseline>

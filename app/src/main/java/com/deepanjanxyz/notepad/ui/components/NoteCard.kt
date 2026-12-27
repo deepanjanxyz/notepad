@@ -91,8 +91,7 @@ import com.deepanjanxyz.notepad.domain.model.RichBlockKind
 import com.deepanjanxyz.notepad.domain.model.RichInlineKind
 import com.deepanjanxyz.notepad.domain.model.RichInlineSpan
 import com.deepanjanxyz.notepad.domain.model.RichLinkSpan
-import com.deepanjanxyz.notepad.domain.model.RichTextCodec
-import com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+import com.deepanjanxyz.notepad.elitememoapi.decodeAudioBody
 import com.deepanjanxyz.notepad.ui.feature_drawing.util.drawDrawingStroke
 import com.deepanjanxyz.notepad.ui.theme.NoteColorOptions
 import com.deepanjanxyz.notepad.ui.theme.OnSurfaceDark
@@ -125,9 +124,7 @@ private val CARD_H2_SIZE = 16.sp
  * into card glyphs while preserving inline and block span offsets.
  */
 private fun buildStyledCardContent(rawContent: String, linkColor: Color): AnnotatedString {
-    // An audio note keeps its recording reference on the first line, and the spans are
-    // measured from the text that follows it, so the header goes before decoding.
-    val doc = RichTextCodec.decode(MediaNotes.stripAudioMarkers(rawContent))
+    val doc = decodeAudioBody(rawContent)
     val lines = doc.text.split("\n")
     val displayBuilder = StringBuilder()
     val mappedInline = mutableListOf<RichInlineSpan>()

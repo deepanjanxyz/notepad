@@ -109,6 +109,9 @@ import com.deepanjanxyz.notepad.domain.model.lineText
 import com.deepanjanxyz.notepad.domain.model.parseNoteSegments
 import com.deepanjanxyz.notepad.domain.model.renumberNumberedSegments
 import com.deepanjanxyz.notepad.elitememoapi.MediaNotes
+import com.deepanjanxyz.notepad.elitememoapi.adjustAudioLines
+import com.deepanjanxyz.notepad.elitememoapi.cloneRecordings
+import com.deepanjanxyz.notepad.elitememoapi.decodeAudioBody
 import com.deepanjanxyz.notepad.elitememoapi.NoteContentBlock
 import com.deepanjanxyz.notepad.ui.components.AudioNoteBlock
 import com.deepanjanxyz.notepad.ui.components.AudioWaveformExtractor
@@ -209,6 +212,7 @@ fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
     startWithVoice: Boolean = false,
+    onAudioTrimmed: () -> Unit,
     apiViewModel: com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel? = null,
     availableTags: List<String>,
     labelDetails: List<Label> = emptyList(),
@@ -408,12 +412,10 @@ fun NoteEditorScreen(
                 val parsedBlocks = MediaNotes.parseBlocks(rawTextPart)
                 val loadedRefs = mutableListOf<String>()
                 val loadedLines = mutableMapOf<String, Int>()
-                val textSegments = mutableListOf<String>()
                 var lineCursor = 0
                 for (block in parsedBlocks) {
                     when (block) {
                         is NoteContentBlock.TextBlock -> {
-                            textSegments.add(block.text)
                             lineCursor += block.text.count { it == '\n' } + 1
                         }
                         is NoteContentBlock.AudioBlock -> {
@@ -424,8 +426,7 @@ fun NoteEditorScreen(
                 }
                 voiceAudioRefs = loadedRefs
                 voiceAudioLines = loadedLines
-                val contentText = textSegments.joinToString("\n")
-                val decoded = decodeBody(rawTextPart, contentText)
+                val decoded = decodeAudioBody(rawTextPart)
                 richDoc = decoded
 
                 if (decoded.text.containsStructuredLine()) {
@@ -495,6 +496,7 @@ fun NoteEditorScreen(
         val liveText = bodyTextFieldState.text.toString()
         if (liveText == richDoc.text) return
         val selection = bodyTextFieldState.selection
+        voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, liveText, selection.end)
         richDoc = RichTextCodec.adjustForTextEdit(richDoc, liveText, selection.end, activeTypingKinds)
         lastPlainSelection = selection
     }
@@ -525,7 +527,9 @@ fun NoteEditorScreen(
         segments = newSegments
         segmentInlineSpans = newSpans
         segmentLinkSpans = newLinks
-        richDoc = RichTextCodec.assembleFromSegments(newSegments, newSpans, blockSpans, newLinks)
+        val updated = RichTextCodec.assembleFromSegments(newSegments, newSpans, blockSpans, newLinks)
+        voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, updated.text)
+        richDoc = updated
     }
 
     /** Removes one line, leaving the lines and spans around it in place. */
@@ -748,6 +752,7 @@ fun NoteEditorScreen(
             bodyTextFieldState.setTextAndPlaceCursorAtEnd(plainDoc.text)
             lastPlainSelection = bodyTextFieldState.selection
             activeTypingKinds = RichTextCodec.inlineKindsAtCursor(plainDoc, plainDoc.text.length)
+            voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, plainDoc.text)
             richDoc = plainDoc
             segments = converted
             segmentInlineSpans = combinedSpans
@@ -1123,7 +1128,7 @@ fun NoteEditorScreen(
                                 context = context,
                                 bytes = file.readBytes(),
                                 name = file.name,
-                                mimeType = "audio/mp4"
+                                mimeType = MediaNotes(context).mimeTypeFor(refToExport)
                             )
                             null
                         } catch (e: java.io.IOException) {
@@ -1417,6 +1422,7 @@ fun NoteEditorScreen(
                 rawUrl = safeUrl,
                 displayText = displayText
             )
+            voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, updated.text, newCursor)
             richDoc = updated
             bodyTextFieldState.edit {
                 if (toString() != updated.text) {
@@ -1721,34 +1727,14 @@ fun NoteEditorScreen(
     val copiedMessage = stringResource(R.string.editor_note_copied)
     fun makeCopy() {
         val combined = getCombinedContent(effectiveContent())
+        val references = voiceAudioRefs
         coroutineScope.launch {
             val clonedContent = withContext(Dispatchers.IO) {
-                var updated = combined
-                for (ref in voiceAudioRefs) {
-                    val src = MediaNotes.fileFor(context, ref)
-                    val voiceDir = src?.parentFile
-                    if (src != null && voiceDir != null) {
-                        val ext = src.extension.ifBlank { "m4a" }
-                        var stamp = System.currentTimeMillis()
-                        var dst = java.io.File(voiceDir, "voice-$stamp.$ext")
-                        while (dst.exists()) {
-                            stamp++
-                            dst = java.io.File(voiceDir, "voice-$stamp.$ext")
-                        }
-                        try {
-                            src.copyTo(dst, overwrite = false)
-                            val srcPeaks = java.io.File(voiceDir, "${src.nameWithoutExtension}.peaks")
-                            if (srcPeaks.isFile) {
-                                val dstPeaks = java.io.File(voiceDir, "${dst.nameWithoutExtension}.peaks")
-                                srcPeaks.copyTo(dstPeaks, overwrite = false)
-                            }
-                            updated = updated.replace(ref, "${MediaNotes.PREFIX}voice/${dst.name}")
-                        } catch (_: java.io.IOException) {
-                            dst.delete()
-                        }
-                    }
-                }
-                updated
+                cloneRecordings(context, combined, references)
+            }
+            if (clonedContent == null) {
+                snackbarHostState.showSnackbar(AUDIO_SAVE_ERROR)
+                return@launch
             }
             val copyId = onSaveNote(0L, title, clonedContent, colorIndex, tags, false, false, null)
             if (copyId > 0L) snackbarHostState.showSnackbar(copiedMessage)
@@ -2038,7 +2024,7 @@ fun NoteEditorScreen(
                                             context = context,
                                             bytes = file.readBytes(),
                                             name = file.name,
-                                            mimeType = "audio/mp4"
+                                            mimeType = MediaNotes(context).mimeTypeFor(ref)
                                         )
                                         null
                                     } catch (e: java.io.IOException) {
@@ -2262,6 +2248,7 @@ fun NoteEditorScreen(
                                     trimBusy = false
                                     trimAudioRef = null
                                     if (ok) {
+                                        onAudioTrimmed()
                                         val updatedPeaks = withContext(Dispatchers.IO) {
                                             val sidecar = MediaNotes.loadPeaks(context, targetRef)
                                             if (sidecar.isNotEmpty()) sidecar
@@ -2886,44 +2873,6 @@ fun NoteEditorScreen(
         )
     }
 }
-
-/**
- * Decodes a note body, keeping formatting that older audio notes stored against the whole body.
- *
- * Those notes measured their spans from the start of the audio reference, so decoding the text
- * part on its own drops them. When the text part carries no spans but the full body does, the
- * full document is decoded and the spans are moved back over the header.
- */
-private fun decodeBody(rawBody: String, textPart: String): RichTextDocument {
-    val plain = RichTextCodec.decode(textPart)
-    val full = RichTextCodec.decode(rawBody)
-    val plainIsEnough = rawBody == textPart ||
-        plain.inlineSpans.isNotEmpty() ||
-        plain.linkSpans.isNotEmpty() ||
-        (full.inlineSpans.isEmpty() && full.linkSpans.isEmpty() && full.blockSpans.isEmpty())
-    if (plainIsEnough) return plain
-    val shift = rawBody.length - textPart.length
-    val skippedLines = rawBody.take(shift).count { it == '\n' }
-    fun moved(start: Int, end: Int): Pair<Int, Int>? {
-        val from = start - shift
-        val to = end - shift
-        if (to <= 0 || from >= textPart.length) return null
-        return from.coerceAtLeast(0) to to.coerceAtMost(textPart.length)
-    }
-    return full.copy(
-        text = textPart,
-        inlineSpans = full.inlineSpans.mapNotNull { span ->
-            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
-        },
-        linkSpans = full.linkSpans.mapNotNull { span ->
-            moved(span.start, span.end)?.let { (from, to) -> span.copy(start = from, end = to) }
-        },
-        blockSpans = full.blockSpans.mapNotNull { span ->
-            (span.lineIndex - skippedLines).takeIf { it >= 0 }?.let { span.copy(lineIndex = it) }
-        }
-    )
-}
-
 
 private fun formatTrimMs(ms: Long): String {
     val totalSeconds = (ms / 1_000L).toInt()

@@ -258,7 +258,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(webBusy = true, webAction = WebAction.STARTING, error = null)
             ensureConnected()?.let { reason ->
-                _uiState.value = _uiState.value.copy(webBusy = false, error = reason)
+                _uiState.value = _uiState.value.copy(webBusy = false, webAction = WebAction.NONE, error = reason)
                 return@launch
             }
             val payloadObj = JSONObject()

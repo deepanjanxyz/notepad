@@ -113,22 +113,18 @@ fun buildBackupJson(
         worthBackingUp.forEach { note ->
             MediaNotes.extractAllAudioRefs(note.content).forEach { ref ->
                 if (seenRefs.add(ref)) {
-                    val file = MediaNotes.fileFor(context, ref)
-                    if (file != null && file.isFile && file.length() > 0L) {
-                        val encoded = runCatching {
-                            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-                        }.getOrNull()
-                        if (!encoded.isNullOrEmpty()) {
-                            val entry = JSONObject().put("base64", encoded)
-                            val sidecar = File(file.parentFile, file.nameWithoutExtension + ".peaks")
-                            if (sidecar.isFile) {
-                                runCatching { sidecar.readText() }.getOrNull()
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { entry.put("peaks", it) }
-                            }
-                            audioMap.put(ref, entry)
-                        }
+                    val file = checkNotNull(MediaNotes.fileFor(context, ref)) { "Missing recording: $ref" }
+                    val bytes = file.readBytes()
+                    check(bytes.isNotEmpty() && bytes.size.toLong() == file.length()) { "Incomplete recording: $ref" }
+                    val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    val entry = JSONObject().put("base64", encoded)
+                    val sidecar = File(file.parentFile, file.nameWithoutExtension + ".peaks")
+                    if (sidecar.isFile) {
+                        runCatching { sidecar.readText() }.getOrNull()
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { entry.put("peaks", it) }
                     }
+                    audioMap.put(ref, entry)
                 }
             }
         }
@@ -195,8 +191,9 @@ fun parseBackupJson(text: String, context: Context? = null): BackupParseResult {
         parsedNotes
     } else {
         parsedNotes.map { note ->
-            var updated = note.content
-            audioRefMap.forEach { (oldRef, newRef) -> updated = updated.replace(oldRef, newRef) }
+            val updated = note.content.split('\n').joinToString("\n") { line ->
+                audioRefMap[line.trim()] ?: line
+            }
             if (updated == note.content) note else note.copy(content = updated)
         }
     }

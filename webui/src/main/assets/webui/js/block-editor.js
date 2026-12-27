@@ -224,8 +224,9 @@
     const inlineMeta = [];
     const linkMeta = [];
     let lineStart = 0;
+    let lineIndex = 0;
 
-    blocks.forEach((b, idx) => {
+    blocks.forEach((b) => {
       if (b.type === 'ol') olNum += 1;
       else olNum = 0;
 
@@ -235,7 +236,7 @@
       lines.push(line);
 
       if (b.type === 'h' && itemText.trim()) {
-        blockMeta.push((b.hKind === 'H1' ? 'H1:' : 'H2:') + idx);
+        blockMeta.push((b.hKind === 'H1' ? 'H1:' : 'H2:') + lineIndex);
       }
 
       const itemStart = lineStart + prefix.length;
@@ -247,6 +248,7 @@
       });
 
       lineStart += line.length + 1;
+      lineIndex += line.split('\n').length;
     });
 
     const text = lines.join('\n');

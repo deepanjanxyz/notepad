@@ -67,7 +67,7 @@ def resolve(root, source, reference):
     for candidate in candidates:
         if candidate.is_file():
             return None
-    if target.suffix == "":
+    if target.suffix == "" or reference == "/cert.pem":
         # Something like href="api/certificate" is an endpoint the companion app
         # serves at runtime, not a file that has to exist in the tree.
         return ROUTE

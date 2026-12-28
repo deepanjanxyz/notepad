@@ -4,6 +4,12 @@ import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.flow.Flow
 
+/** Thrown when a retried create arrives after the stored note has already changed. */
+class RetriedCreateConflictException(
+    val noteId: Long,
+    message: String
+) : IllegalStateException(message)
+
 interface NoteRepository {
     fun getAllNotes(): Flow<List<Note>>
     fun getArchiveNotes(): Flow<List<Note>>

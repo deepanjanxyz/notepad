@@ -602,7 +602,13 @@
           } finally {
             clearTimeout(timer);
           }
-          if (reply.error) continue;
+          if (reply.error) {
+            if (reply.conflict && reply.id) {
+              processedIds.add(entry.queueId);
+              if (entry.noteKey) reassignedIds.set(entry.noteKey, String(reply.id));
+            }
+            continue;
+          }
           processedIds.add(entry.queueId);
           sentCount += 1;
           const serverId = reply && reply.id ? String(reply.id) : null;

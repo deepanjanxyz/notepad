@@ -3,6 +3,7 @@ package com.deepanjanxyz.notepad.elitememoapi
 import android.content.ComponentName
 import android.content.Context
 import com.deepanjanxyz.notepad.NotepadApplication
+import com.deepanjanxyz.notepad.domain.repository.RetriedCreateConflictException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,6 +66,7 @@ private const val MSG_WRITE_FAILED = "The write failed."
 private const val MSG_NO_NOTE = "No note given."
 private const val MSG_UNKNOWN_ACTION = "Unknown action."
 private const val JSON_ERROR = "error"
+private const val JSON_CONFLICT = "conflict"
 private const val JSON_ID = "id"
 private const val JSON_CONTENT = "content"
 private const val JSON_COLOR_INDEX = "colorIndex"
@@ -344,7 +346,14 @@ class EliteMemoApiBridge(context: Context) {
             // a catch clause broad enough to hide what actually went wrong.
             val reply = runCatching { applyWriteNow(JSONObject(payloadJson.orEmpty())) }
                 .getOrElse { exception ->
-                    JSONObject().put(JSON_ERROR, exception.message ?: MSG_WRITE_FAILED)
+                    if (exception is RetriedCreateConflictException) {
+                        JSONObject()
+                            .put(JSON_CONFLICT, true)
+                            .put(JSON_ID, exception.noteId.toString())
+                            .put(JSON_ERROR, exception.message ?: MSG_WRITE_FAILED)
+                    } else {
+                        JSONObject().put(JSON_ERROR, exception.message ?: MSG_WRITE_FAILED)
+                    }
                 }
             val bridge = service
             val session = sessionId
@@ -352,7 +361,8 @@ class EliteMemoApiBridge(context: Context) {
                 val envelope = JSONObject()
                     .put("requestId", requestId)
                     .put("body", reply.toString())
-                if (reply.has(JSON_ERROR)) {
+                // Leave the outer error unset on conflicts so the companion forwards the full body.
+                if (reply.has(JSON_ERROR) && !reply.optBoolean(JSON_CONFLICT)) {
                     envelope.put(JSON_ERROR, reply.optString(JSON_ERROR))
                 }
                 runCatching {

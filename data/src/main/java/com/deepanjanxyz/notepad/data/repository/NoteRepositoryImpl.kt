@@ -7,6 +7,7 @@ import com.deepanjanxyz.notepad.data.local.entity.NoteEntity
 import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.repository.NoteRepository
+import com.deepanjanxyz.notepad.domain.repository.RetriedCreateConflictException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -102,7 +103,10 @@ class NoteRepositoryImpl(
         )
         // Reject the retried create when the note has already changed since creation.
         if (updated == 0) {
-            throw IllegalStateException("The note changed before this retried create could be saved.")
+            throw RetriedCreateConflictException(
+                noteId = existingId,
+                message = "The note changed before this retried create could be saved."
+            )
         }
         registerTags(note.tags)
         existingId

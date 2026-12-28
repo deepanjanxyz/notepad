@@ -720,6 +720,8 @@ async function postSave(snapshot) {
     if (!response.ok || reply.error) {
       const err = new Error(reply.error || ('HTTP ' + response.status));
       err.status = response.status;
+      err.conflict = Boolean(reply.conflict);
+      err.noteId = reply.id ? String(reply.id) : null;
       throw err;
     }
     return reply;
@@ -795,6 +797,14 @@ function save() {
         }
         return savedId;
       } catch (error) {
+        if (error.conflict && error.noteId) {
+          window.retireQueuedEdits?.(snapshot.noteKey, snapshot.seq, error.noteId, window.revisionTab);
+          if (current === snapshot.originNote && current.id === '0') {
+            current.id = error.noteId;
+            currentClientKey = error.noteId;
+          }
+          return error.noteId;
+        }
         const offline = !error.status;
         const persistedId = snapshot.payload.id && snapshot.payload.id !== '0' ? String(snapshot.payload.id) : null;
         const queueKey = persistedId || snapshot.noteKey;
@@ -1280,7 +1290,8 @@ window.addEventListener('focus', () => {
       const base64 = await blobToBase64(uploadBlob);
       const upload = serializeSave(async () => {
         const snapshot = target && current === target ? buildSaveSnapshot() : null;
-        const queuedWaiting = !snapshot && target ? latestSnapshots.get(target) : null;
+        const cachedSnapshot = !snapshot && target ? latestSnapshots.get(target) : null;
+        const queuedWaiting = cachedSnapshot && !cachedSnapshot.seq ? cachedSnapshot : null;
         const payload = snapshot?.payload || queuedWaiting?.payload || {
           id: String(target?.id || '0'), title: target?.title || '', content: target?.content || '',
           colorIndex: target?.colorIndex || 0, tags: normalizeTags(target?.tags), pinned: !!target?.pinned

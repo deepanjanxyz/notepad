@@ -1,0 +1,6 @@
+Modernizes the browser notes workspace and drawing overlay with clearer HTTPS connection status.
+
+- Responsive full-screen note card grid with accessible create button and long-press actions.
+- Persists note colors and adds confirmation before deleting notes or clearing drawings.
+- Adds pen, marker, eraser, brush sizing, color selection, undo and redo to the drawing overlay.
+- Shows live HTTPS status and prevents data loss while moving notes to Trash.

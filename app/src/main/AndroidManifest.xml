@@ -12,6 +12,12 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Lets the app see the companion package it binds to. This is a visibility
+         declaration, not a permission: the app keeps its permission-free manifest. -->
+    <queries>
+        <package android:name="com.deepanjanxyz.notepad.core" />
+    </queries>
+
     <application
         android:name=".NotepadApplication"
         android:allowBackup="true"

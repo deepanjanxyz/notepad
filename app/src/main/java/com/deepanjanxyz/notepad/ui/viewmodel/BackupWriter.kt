@@ -94,6 +94,11 @@ class BackupWriter(
         }
     }
 
+    /** Trimming changes the recording without emitting a new database row. */
+    fun audioChanged() {
+        if (autoBackupJob?.isActive == true) backUp()
+    }
+
     /** Writes a backup now, used by the manual "Back up now" action. */
     fun backUp(name: String = DownloadsBackup.FILE_NAME) {
         scope.launch { write(name) }
@@ -145,7 +150,7 @@ class BackupWriter(
         }
         runCatching {
             withContext(Dispatchers.IO) {
-                DownloadsBackup.write(context, buildBackupJson(notes, labels), name)
+                DownloadsBackup.write(context, buildBackupJson(notes, labels, context), name)
             }
         }.onSuccess {
             _status.value = AutoBackupStatus(
@@ -167,14 +172,18 @@ class BackupWriter(
      * cannot be read, which is the one case where the write has to wait.
      */
     private suspend fun adoptExistingBackup(): Boolean {
-        val result = runCatching { withContext(Dispatchers.IO) { DownloadsBackup.readForAdoption(context) } }
-        val text = result.getOrElse { error ->
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                DownloadsBackup.readForAdoption(context)?.let { parseBackupJson(it, context) }
+            }
+        }
+        val parsed = result.getOrElse { error ->
             if (error is CancellationException) throw error
             Log.w(TAG, "Could not look up or read the existing backup", error)
             return true
         }
 
-        return when (val parsed = text?.let(::parseBackupJson)) {
+        return when (parsed) {
             null -> false
             is BackupParseResult.Success -> {
                 importBackup(parsed.notes, parsed.labels)

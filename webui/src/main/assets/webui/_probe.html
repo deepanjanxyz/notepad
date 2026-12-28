@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>p</title>
+<link rel="stylesheet" href="css/enhance.css"></head><body><div id="noteList"></div>
+<script src="js/enhance.js"></script><script>
+window.openDrawing();
+const canvas = document.querySelector('.draw canvas');
+const blank = canvas.toDataURL().length;
+const rect = canvas.getBoundingClientRect();
+const send = (t,x,y) => canvas.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:1,pointerType:'pen',pressure:0.8,clientX:rect.left+x,clientY:rect.top+y}));
+send('pointerdown',20,20);
+for (let i=1;i<=15;i++) send('pointermove',20+i*10,20+i*5);
+send('pointerup',170,95);
+document.title = 'ink:' + (canvas.toDataURL().length - blank) + ' size:' + canvas.width + 'x' + canvas.height;
+</script></body></html>

@@ -1,5 +1,121 @@
 # Changelog
 
+## v1.3.0-beta01 (versionCode 58)
+
+**Code:** [feature/ktor-server-redesign](https://github.com/deepanjanxyz/notepad/tree/feature/ktor-server-redesign)
+**Companion app:** [Elite Memo Pro API](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Voice notes & inline audio
+- **Real-time waveform & seeking**: live waveform visualization while recording, inline draggable voice note blocks, and interactive touch seeking.
+- **Audio trimming**: trim voice notes in place with range selection, live preview playback, and instant waveform refresh.
+- **Complete localization**: translated the audio three-dot options menu, undo bar, and trim dialog across English, Bengali, Spanish, and Hindi.
+
+### Browser workspace & live sync
+- **Live two-way sync**: observes note updates for real-time syncing between the phone and the browser workspace, with live server status refresh on resume.
+- **WAV & rich-text parity**: full WAV audio playback support and native rich-text style formatting parity (`---RICH_STYLES_V1---`) across phone and web.
+- **Compact desktop layout & certificate status**: redesigned browser workspace with live HTTPS/certificate status and improved keyboard zoom scaling.
+
+### Companion settings & beta experience
+- **Animated web server controls**: pulsing live green dot, rounded-border perimeter snake animation while running, keyboard-safe padding, and saved-password reuse.
+- **Beta & New badges**: added clear Beta and New badges under the companion settings entry and inside the web server card.
+- **Experimental warning dialog**: prompts users before opening the beta companion screen, with a persistent **Don't show again** checkbox.
+
+### Updater & stability
+- **Stricter updates**: enforces strict `SHA256SUMS` and `versionCode` checks in the updater, and surfaces non-zero web server errors clearly.
+
+## v1.3.0-alpha04 (versionCode 57)
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+
+### Browser notes & drawing workspace
+- **Modern card grid**: responsive full-screen notes layout with an accessible floating create button and long-press actions for pin, archive, color, and Trash (with confirmation).
+- **Note colors**: persists chosen note colors cleanly across reloads.
+- **Drawing overlay**: adds pen, marker, eraser, brush sizing, color picker, undo, redo, and clear confirmation.
+- **HTTPS connection status**: displays live HTTPS server status and clarifies Android certificate trust confirmation.
+- **Safer Trash handling**: keys the Trash lock and pending save draining by note ID and blocks Trash if pending edits cannot be saved or queued.
+
+## v1.3.0-alpha03 (versionCode 56)
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+**Companion app:** [Elite Memo Pro API 1.3.0-alpha01](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Voice notes, in the editor
+- **Record without leaving the note**: start, pause, resume and stop from the editor, with the audio strip sitting above the text.
+- **Deleting the recording is saved**: the note no longer comes back with the audio attached after a reload.
+- **Broken references are caught**: a note that points at a recording which is no longer on disk says so instead of offering a Play button that does nothing.
+- **Formatting survives an audio note**: notes written before the recording reference was split off keep their spans, and the card preview no longer reads the header as text.
+- **Playback follows the recording**: replacing a recording resets the player, so Play starts the new one rather than resuming the old.
+
+### Under the hood
+- **The bridge moved into its own module**, so the IPC contract and the companion client stop living inside the notes app's UI code.
+
+## v1.3.0-alpha02 (versionCode 55)
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+**Companion app:** [Elite Memo Pro API 1.3.0-alpha01](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Voice notes, in the editor
+- **Record without leaving the note**: start, pause, resume and stop from the editor, with the audio strip sitting above the text.
+- **Deleting the recording is saved**: the note no longer comes back with the audio attached after a reload.
+- **Broken references are caught**: a note that points at a recording which is no longer on disk says so instead of offering a Play button that does nothing.
+- **Formatting survives an audio note**: notes written before the recording reference was split off keep their spans, and the card preview no longer reads the header as text.
+- **Playback follows the recording**: replacing a recording resets the player, so Play starts the new one rather than resuming the old.
+
+### Under the hood
+- **The bridge moved into its own module**, so the IPC contract and the companion client stop living inside the notes app's UI code.
+
+## v1.3.0-alpha01 (versionCode 54) — first alpha
+
+**Code:** [fix/261-desktop-ui-and-permissions](https://github.com/deepanjanxyz/notepad/tree/fix/261-desktop-ui-and-permissions)
+**Companion app:** [Elite Memo Pro API](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest) — required for the browser view, installs and voice notes
+
+### The browser workspace now opens and lists your notes
+- **The engine ships with the build**: `wasm-pack` runs from Gradle (`buildWasmWorkspace`), so `assembleDebug` and `assembleRelease` carry the WebAssembly package. A release built without it fails instead of shipping a page that never starts.
+- **Notes appear**: the list, colours, tags and drawings load from the phone. The page said "Connecting…" for ever before, because the module it imports was never in the APK.
+- **Typing survives a load**: opening a note no longer clears text entered while the note was still coming in.
+- **Drawings survive a load**: strokes drawn while a note loads are kept, and starting a new drawing cannot be overwritten by the previous note's response.
+- **No duplicate notes from the browser**: a new note binds the id the server gives it, so the next save updates that note instead of inserting a second copy.
+- **A save that lands late is still shown**: if you close the note before the reply arrives, the list refreshes instead of waiting for the next poll.
+- **Closing the tab asks first** when there are unsaved edits.
+- **Failures are named**: if the engine is missing, the page says so instead of blaming the companion.
+
+### Update centre, rebuilt
+- **One card per channel** — stable, beta and alpha — with the release tag, date, size and the ABI picked for this device.
+- **Real download progress**: bytes read, speed, and the stage, from downloading through verifying to the installer opening.
+- **Install permission handled in place**: a card opens the unknown-sources setting, and the companion's permission answer is shown as a prompt rather than an error.
+- **A second tap cannot start a second download** of the same file while one is running.
+
+### Companion side (Elite Memo Pro API)
+- **Foreground service** keeps a download and the browser session alive when the screen goes off.
+- **Install progress streamed** to the app, with a clear notice when the install permission is missing.
+- **Microphone prompt** opens from the companion's own screen, and a request that already holds the grant records instead of returning empty-handed.
+- **New icon**, store listing and screenshots.
+
+### Under the hood
+- **Secure password field**: the update centre uses `OutlinedSecureTextField`; the deprecated `VisualTransformation` path is gone.
+- **Every Gradle job installs Rust and wasm-pack** before it assembles, so CI, the PR check, screenshots and the manual release all build the workspace.
+
+## v1.2.0.PoC (versionCode 53) — proof of concept
+
+**Code:** [feature/elite-memo-api](https://github.com/deepanjanxyz/notepad/tree/feature/elite-memo-api)
+**Companion app:** [latest Elite Memo Pro API release](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Windows and browser support
+- **Notes in a browser on the same Wi-Fi**: the companion serves the page over HTTPS; the phone shows the address and the certificate fingerprint to compare.
+- **Read and write**: create, edit, colour, tag and trash notes from the browser, saved straight into the app's own database.
+- **Drawings** made in the browser open in the app's drawing screen and the other way round, in the same `[DRAWING_V1]` format.
+- **Compiled workspace**: the browser logic is a Rust module built to WebAssembly, shipped inside the app.
+
+### Voice notes
+- **Recording screen** with a live amplitude waveform, elapsed timer, pause, resume and stop.
+- **Microphone stays in the companion**: Elite Memo Pro declares no microphone permission and never asks for one.
+- **Audio strip inside the note**, above the text, with playback and a five-second undo on delete.
+
+### Permissions and updates
+- **Companion holds the permissions**: internet, camera, microphone, wake lock, install packages and the battery-optimisation exemption.
+- **Foreground service** while recording, so Android does not cut the microphone off.
+- **Signed updates**: each release carries both APKs, an `update.json` with SHA-256 hashes, and a version-code check that refuses a downgrade.
+
 ## v1.2.0 (versionCode 36)
 
 ### Label colours and descriptions

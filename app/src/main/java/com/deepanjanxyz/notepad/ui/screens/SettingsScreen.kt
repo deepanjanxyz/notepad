@@ -31,6 +31,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -105,6 +108,7 @@ import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
 import com.deepanjanxyz.notepad.ui.components.EncryptedBackupExportDialog
 import com.deepanjanxyz.notepad.ui.components.EncryptedBackupRestoreDialog
+import com.deepanjanxyz.notepad.ui.components.BetaAndNewBadges
 import com.deepanjanxyz.notepad.ui.components.NewFeatureBadge
 import com.deepanjanxyz.notepad.ui.viewmodel.AutoBackupStatus
 import com.deepanjanxyz.notepad.ui.viewmodel.ImportOutcome
@@ -138,6 +142,7 @@ fun SettingsScreen(
     onImportOutcomeShown: () -> Unit,
     markdownCopy: MarkdownCopy,
     encryptedBackup: EncryptedBackupWriter,
+    onOpenEliteMemoApi: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -147,6 +152,15 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val versionName = getAppVersionName(context)
+    // The companion row only exists when the companion app is actually installed; without it
+    // the settings screen stays exactly as it was.
+    var companionInstalled by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        companionInstalled = runCatching {
+            context.packageManager.getPackageInfo(COMPANION_PACKAGE, 0)
+        }.isSuccess
+        onPauseOrDispose { }
+    }
 
     var showLanguageDialog by remember { mutableStateOf(false) }
     var selectedLanguage by remember {
@@ -154,6 +168,14 @@ fun SettingsScreen(
             .getString("app_language", "en") ?: "en")
     }
     var showRestoreDialog by remember { mutableStateOf(false) }
+    var showCompanionBetaDialog by remember { mutableStateOf(false) }
+    var companionBetaDontShowChecked by remember { mutableStateOf(false) }
+    var companionBetaDismissed by remember {
+        mutableStateOf(
+            context.getSharedPreferences("app_preferences", Context.MODE_PRIVATE)
+                .getBoolean("companion_beta_dialog_dismissed", false)
+        )
+    }
     var availableBackups by remember { mutableStateOf(listOf<DownloadsBackup.Entry>()) }
     // How many backup files are actually present, detected from the folder.
     var backupFileCount by remember { mutableStateOf(0) }
@@ -375,7 +397,7 @@ fun SettingsScreen(
     }
 
     fun restoreFromText(text: String) {
-        when (val parsed = parseBackupJson(text)) {
+        when (val parsed = parseBackupJson(text, context)) {
             is BackupParseResult.Success -> onImportBackup(parsed.notes, parsed.labels)
             is BackupParseResult.Failure -> {
                 scope.launch { snackbarHostState.showSnackbar(parsed.reason) }
@@ -1131,9 +1153,108 @@ fun SettingsScreen(
                         testTag = "github_issue_row",
                         url = "https://github.com/deepanjanxyz/notepad/issues"
                     )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Advanced",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (companionInstalled) {
+                        SettingsActionRow(
+                            label = stringResource(R.string.elite_memo_api_title),
+                            testTag = "elite_memo_api_row",
+                            onClick = {
+                                if (companionBetaDismissed) {
+                                    onOpenEliteMemoApi()
+                                } else {
+                                    companionBetaDontShowChecked = false
+                                    showCompanionBetaDialog = true
+                                }
+                            },
+                            subtitle = { BetaAndNewBadges() }
+                        )
+                    } else {
+                        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                        Surface(
+                            onClick = { uriHandler.openUri("https://github.com/deepanjanxyz/EliteMemoProAPI/releases") },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(0.55f)
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.elite_memo_api_title),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                BetaAndNewBadges()
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Install the Elite Memo Pro API companion app to enable",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showCompanionBetaDialog) {
+        AlertDialog(
+            onDismissRequest = { showCompanionBetaDialog = false },
+            title = { Text(stringResource(R.string.companion_beta_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.companion_beta_dialog_body))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { companionBetaDontShowChecked = !companionBetaDontShowChecked }
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Checkbox(
+                            checked = companionBetaDontShowChecked,
+                            onCheckedChange = { companionBetaDontShowChecked = it }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.companion_beta_dialog_dont_show_again),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (companionBetaDontShowChecked) {
+                            context.getSharedPreferences("app_preferences", Context.MODE_PRIVATE)
+                                .edit()
+                                .putBoolean("companion_beta_dialog_dismissed", true)
+                                .apply()
+                            companionBetaDismissed = true
+                        }
+                        showCompanionBetaDialog = false
+                        onOpenEliteMemoApi()
+                    }
+                ) {
+                    Text(stringResource(R.string.companion_beta_dialog_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCompanionBetaDialog = false }) {
+                    Text(stringResource(R.string.labels_cancel))
+                }
+            }
+        )
     }
 
     if (showRestoreDialog) {
@@ -1290,7 +1411,7 @@ fun SettingsScreen(
                             is EncryptedBackup.ReadResult.Success -> {
                                 encryptedBackup.clearPendingImport()
                                 val parsed = withContext(Dispatchers.IO) {
-                                    parseBackupJson(result.json)
+                                    parseBackupJson(result.json, context)
                                 }
                                 when (parsed) {
                                     is BackupParseResult.Success ->
@@ -1386,3 +1507,49 @@ private fun backupStatusText(
 
 /** The most recently added language, marked with the New badge in the picker. */
 private const val NEW_LANGUAGE_TAG = "es"
+
+@Composable
+private fun SettingsActionRow(
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+    subtitle: (@Composable () -> Unit)? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Extension,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            subtitle?.invoke()
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+private const val COMPANION_PACKAGE = "com.deepanjanxyz.notepad.core"

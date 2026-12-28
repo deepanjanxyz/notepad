@@ -1,0 +1,10 @@
+Windows and browser support, voice notes, and a permission-free app
+
+- Open your notes in a browser on the same Wi-Fi; the companion app serves the page over HTTPS.
+- Read and write from the browser: create, edit, colour, tag and trash notes, saved into the app.
+- Drawings made in the browser open in the app, and the other way round.
+- Record voice notes on a screen with a live waveform, pause, resume and stop.
+- The microphone stays in the companion app; Elite Memo Pro still asks for no new permission.
+- Updates carry both APKs with SHA-256 hashes, and a downgrade is refused.
+
+Full notes: https://github.com/deepanjanxyz/notepad/blob/feature/elite-memo-api/changelog.md

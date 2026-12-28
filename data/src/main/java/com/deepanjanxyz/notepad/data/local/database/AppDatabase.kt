@@ -13,7 +13,7 @@ import com.deepanjanxyz.notepad.data.local.entity.NoteEntity
 
 @Database(
     entities = [NoteEntity::class, LabelEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -118,6 +118,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds the client-generated note id behind idempotent creates.
+         *
+         * A create whose reply was lost is retried with the same id, so the
+         * server can recognise the note it already wrote instead of adding a
+         * duplicate. Existing rows get NULL, which the unique index allows.
+         */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notes_table` ADD COLUMN `CLIENT_ID` TEXT")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_notes_table_CLIENT_ID` " +
+                        "ON `notes_table` (`CLIENT_ID`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -134,7 +151,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // by MIGRATION_1_5, and exported schemas (see the
                     // room.schemaLocation argument) make it possible to author a
                     // further Migration for any future version bump.
-                    .addMigrations(MIGRATION_1_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_1_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .build()
                 INSTANCE = instance
                 instance

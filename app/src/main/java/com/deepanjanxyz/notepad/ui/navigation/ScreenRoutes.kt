@@ -3,12 +3,19 @@ package com.deepanjanxyz.notepad.ui.navigation
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.res.stringResource
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.domain.model.DrawingSerializer
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.ui.screens.ArchiveScreen
 import com.deepanjanxyz.notepad.ui.screens.DrawingScreen
+import com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel
+import com.deepanjanxyz.notepad.ui.screens.EliteMemoApiScreen
 import com.deepanjanxyz.notepad.ui.screens.HomeScreen
 import com.deepanjanxyz.notepad.ui.screens.NoteEditorScreen
 import com.deepanjanxyz.notepad.ui.screens.SettingsScreen
@@ -27,6 +34,7 @@ internal fun ScreenRoutes(routes: ScreenRouteState, screen: Screen) {
         is Screen.Archive -> ArchiveRoute(routes = routes)
         is Screen.Trash -> TrashRoute(routes = routes)
         is Screen.Settings -> SettingsRoute(routes = routes)
+        is Screen.EliteMemoApi -> EliteMemoApiRoute(routes = routes)
     }
 }
 
@@ -40,8 +48,26 @@ private fun openNote(routes: ScreenRouteState, note: Note, from: Screen) {
     routes.viewModel.navigateTo(target)
 }
 
+private fun openCompanionReleases(context: android.content.Context) {
+    try {
+        context.startActivity(
+            Intent(
+                Intent.ACTION_VIEW,
+                android.net.Uri.parse(COMPANION_RELEASES_URL)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (exception: android.content.ActivityNotFoundException) {
+        // No browser on this device; the dialog simply closes, but the reason is
+        // worth having in the log rather than vanishing with the exception.
+        android.util.Log.d("ScreenRoutes", "No activity can open the releases page.", exception)
+    }
+}
+
 @Composable
 private fun HomeRoute(routes: ScreenRouteState) {
+    val apiViewModel: EliteMemoApiViewModel = viewModel()
+    val apiState by apiViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     HomeScreen(
         uiState = routes.uiState,
         notes = routes.filteredNotes,
@@ -61,6 +87,11 @@ private fun HomeRoute(routes: ScreenRouteState) {
             routes.viewModel.navigateTo(Screen.Editor(0L, startInChecklist = true))
         },
         onAddNewDrawingNote = { routes.viewModel.navigateTo(Screen.Drawing(0L)) },
+        companionConnected = apiState.companionBound,
+        onCreateVoiceNote = {
+            routes.viewModel.navigateTo(Screen.Editor(startWithVoice = true))
+        },
+        onDownloadCompanion = { openCompanionReleases(context) },
         onClearSelection = { routes.viewModel.clearSelection() },
         onSelectAll = { routes.viewModel.selectAll(routes.filteredNotes) },
         onMoveSelectedToTrash = { selectedIds ->
@@ -94,6 +125,9 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
     NoteEditorScreen(
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
+        startWithVoice = screen.startWithVoice,
+        onAudioTrimmed = routes.viewModel.backupWriter::audioChanged,
+        apiViewModel = viewModel(),
         availableTags = routes.allTags,
         labelDetails = routes.displayLabelDetails,
         onGetNote = { id -> routes.viewModel.getNote(id) },
@@ -232,6 +266,18 @@ private fun SettingsRoute(routes: ScreenRouteState) {
         onImportOutcomeShown = { routes.viewModel.clearImportOutcome() },
         markdownCopy = routes.markdownCopy,
         encryptedBackup = routes.viewModel.encryptedBackup,
+        onOpenEliteMemoApi = { routes.viewModel.navigateTo(Screen.EliteMemoApi) },
         onNavigateBack = { routes.viewModel.navigateTo(Screen.Home) }
     )
 }
+
+@Composable
+private fun EliteMemoApiRoute(routes: ScreenRouteState) {
+    EliteMemoApiScreen(
+        onNavigateBack = { routes.viewModel.navigateTo(Screen.Settings) },
+        notes = routes.rawActiveNotes
+    )
+}
+
+private const val COMPANION_RELEASES_URL =
+    "https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest"

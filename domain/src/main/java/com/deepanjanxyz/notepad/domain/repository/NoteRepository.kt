@@ -4,6 +4,12 @@ import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import kotlinx.coroutines.flow.Flow
 
+/** Thrown when a retried create arrives after the stored note has already changed. */
+class RetriedCreateConflictException(
+    val noteId: Long,
+    message: String
+) : IllegalStateException(message)
+
 interface NoteRepository {
     fun getAllNotes(): Flow<List<Note>>
     fun getArchiveNotes(): Flow<List<Note>>
@@ -14,6 +20,15 @@ interface NoteRepository {
     fun searchNotes(query: String): Flow<List<Note>>
     suspend fun getNoteById(id: Long): Note?
     suspend fun insertOrUpdate(note: Note): Long
+
+    /** The id of the note created under [clientId], or null when there is none. */
+    suspend fun findNoteIdByClientId(clientId: String): Long? = null
+
+    /**
+     * Inserts [note] tagged with [clientId], or updates the row that already
+     * carries that id, so a retried create lands on the same note.
+     */
+    suspend fun insertWithClientId(note: Note, clientId: String): Long = insertOrUpdate(note)
     suspend fun moveToTrash(id: Long)
     suspend fun moveNotesToTrash(ids: List<Long>)
     suspend fun restoreFromTrash(id: Long)

@@ -42,12 +42,14 @@ sealed interface Screen {
     data class Editor(
         val noteId: Long = 0L,
         val returnTo: Screen = Home,
-        val startInChecklist: Boolean = false
+        val startInChecklist: Boolean = false,
+        val startWithVoice: Boolean = false
     ) : Screen
     data class Drawing(val noteId: Long = 0L, val returnTo: Screen = Home) : Screen
     data object Archive : Screen
     data object Trash : Screen
     data object Settings : Screen
+    data object EliteMemoApi : Screen
 }
 
 /** Sort orders offered for the home note list. */

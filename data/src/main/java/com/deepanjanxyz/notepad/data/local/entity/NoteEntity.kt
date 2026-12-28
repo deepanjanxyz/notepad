@@ -1,11 +1,15 @@
 package com.deepanjanxyz.notepad.data.local.entity
 
 import androidx.room.ColumnInfo
+import androidx.room.Index
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.deepanjanxyz.notepad.domain.model.Note
 
-@Entity(tableName = "notes_table")
+@Entity(
+    tableName = "notes_table",
+    indices = [Index(value = ["CLIENT_ID"], unique = true)]
+)
 data class NoteEntity(
     @PrimaryKey(autoGenerate = true)
     @ColumnInfo(name = "ID")
@@ -45,7 +49,11 @@ data class NoteEntity(
     val updatedAt: Long = 0,
 
     @ColumnInfo(name = "TRASHED_AT", defaultValue = "0")
-    val trashedAt: Long = 0
+    val trashedAt: Long = 0,
+
+    /** Id the client generated for a note it created; lets a retried create find its note. */
+    @ColumnInfo(name = "CLIENT_ID")
+    val clientId: String? = null
 ) {
     fun toDomain(): Note = Note(
         id = id,

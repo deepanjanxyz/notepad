@@ -1,0 +1,6 @@
+The browser workspace opens and lists your notes, with drawings and tags.
+
+- The browser engine now ships with the build, so the page loads instead of sitting on "Connecting…".
+- Updates show real download progress, and the install permission is asked once, in place.
+- A note saved while you keep typing is no longer duplicated.
+- The companion app keeps downloads and the browser session alive with the screen off.

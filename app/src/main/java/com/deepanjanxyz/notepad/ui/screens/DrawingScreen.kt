@@ -63,6 +63,8 @@ import com.deepanjanxyz.notepad.ui.feature_drawing.util.isStrokeHit
 import com.deepanjanxyz.notepad.ui.theme.AppColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // How long the screen waits after a change before it saves, in milliseconds.
 private const val AUTO_SAVE_DELAY_MS = 600L
@@ -144,6 +146,17 @@ fun DrawingScreen(
     var undoHistory by remember { mutableStateOf<List<List<DrawingStroke>>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<List<DrawingStroke>>>(emptyList()) }
     var isLoaded by remember { mutableStateOf(false) }
+    val saveMutex = remember { Mutex() }
+
+    suspend fun saveCurrentNote(): Long = saveMutex.withLock {
+        val drawingJson = DrawingSerializer.serialize(strokes, canvasBackgroundColor)
+        val combined = DrawingSerializer.combine(drawingJson, noteDescription)
+        val savedId = onSaveNote(currentNoteId, title, combined, colorIndex, tags, isPinned, inArchive)
+        if (currentNoteId <= 0L && savedId > 0L) {
+            currentNoteId = savedId
+        }
+        savedId
+    }
 
     fun pushHistory() {
         undoHistory = undoHistory + listOf(strokes)
@@ -203,21 +216,14 @@ fun DrawingScreen(
             strokes.isNotEmpty() || title.isNotBlank() || noteDescription.isNotBlank()
         if (isLoaded && hasSomethingToSave) {
             delay(AUTO_SAVE_DELAY_MS)
-            val drawingJson = DrawingSerializer.serialize(strokes, canvasBackgroundColor)
-            val combined = DrawingSerializer.combine(drawingJson, noteDescription)
-            val savedId = onSaveNote(currentNoteId, title, combined, colorIndex, tags, isPinned, inArchive)
-            if (currentNoteId <= 0L && savedId > 0L) {
-                currentNoteId = savedId
-            }
+            saveCurrentNote()
         }
     }
 
     fun forceSaveAndExit() {
         if (isLoaded) {
-            val drawingJson = DrawingSerializer.serialize(strokes, canvasBackgroundColor)
-            val combined = DrawingSerializer.combine(drawingJson, noteDescription)
             coroutineScope.launch {
-                val savedId = onSaveNote(currentNoteId, title, combined, colorIndex, tags, isPinned, inArchive)
+                val savedId = saveCurrentNote()
                 val targetId = if (savedId > 0L) savedId else currentNoteId
                 onNavigateBack(targetId)
             }

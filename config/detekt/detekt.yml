@@ -18,3 +18,14 @@ naming:
   # underscore inside a segment while still requiring lowercase packages.
   PackageNaming:
     packagePattern: '[a-z]+(\.[a-z][A-Za-z0-9_]*)*'
+
+complexity:
+  # The bridge, the API view model and the API screen each own one surface with many
+  # small members, and the audio strip is one composable that cannot be split without
+  # passing a dozen callbacks around. The ceilings follow that code instead of forcing
+  # a split that would only move the count somewhere else.
+  TooManyFunctions:
+    allowedFunctionsPerClass: 25
+    allowedFunctionsPerFile: 16
+  LongMethod:
+    allowedLines: 80

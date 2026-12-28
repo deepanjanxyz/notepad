@@ -7,6 +7,7 @@ import com.deepanjanxyz.notepad.data.local.entity.NoteEntity
 import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.repository.NoteRepository
+import com.deepanjanxyz.notepad.domain.repository.RetriedCreateConflictException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +49,20 @@ class NoteRepositoryImpl(
         val id = if (note.id <= 0L) {
             noteDao.insertNote(entity)
         } else {
-            noteDao.updateNote(entity)
+            // Update only the editable columns in one SQL statement so concurrent
+            // lifecycle changes (IN_TRASH, TRASHED_AT) and CLIENT_ID are preserved.
+            val updated = noteDao.updateNoteContent(
+                id = entity.id,
+                title = entity.title,
+                content = entity.content,
+                colorIndex = entity.colorIndex,
+                tags = entity.tags,
+                isPinned = entity.isPinned,
+                inArchive = entity.inArchive,
+                reminderTime = entity.reminderTime,
+                updatedAt = entity.updatedAt
+            )
+            if (updated == 0) return@withContext note.id
             note.id
         }
         // A note can arrive carrying tags that are not in the label table yet - a
@@ -58,6 +72,44 @@ class NoteRepositoryImpl(
         // tags manageable.
         registerTags(note.tags)
         id
+    }
+
+    override suspend fun findNoteIdByClientId(clientId: String): Long? = withContext(ioDispatcher) {
+        noteDao.getNoteIdByClientId(clientId)
+    }
+
+    override suspend fun insertWithClientId(note: Note, clientId: String): Long = withContext(ioDispatcher) {
+        val rowId = noteDao.insertNoteIgnoringConflicts(
+            NoteEntity.fromDomain(note).copy(id = 0L, clientId = clientId)
+        )
+        if (rowId != -1L) {
+            registerTags(note.tags)
+            return@withContext rowId
+        }
+        // The same client id was stored first (a retry raced the original), so
+        // apply this request to that row without reading and rewriting its state.
+        val existingId = noteDao.getNoteIdByClientId(clientId)
+            ?: throw IllegalStateException("The note could not be stored.")
+        val entity = NoteEntity.fromDomain(note)
+        val updated = noteDao.updateFromRetriedCreate(
+            id = existingId,
+            title = entity.title,
+            content = entity.content,
+            colorIndex = entity.colorIndex,
+            tags = entity.tags,
+            isPinned = entity.isPinned,
+            reminderTime = entity.reminderTime,
+            requestedAt = entity.updatedAt
+        )
+        // Reject the retried create when the note has already changed since creation.
+        if (updated == 0) {
+            throw RetriedCreateConflictException(
+                noteId = existingId,
+                message = "The note changed before this retried create could be saved."
+            )
+        }
+        registerTags(note.tags)
+        existingId
     }
 
     /** Adds any of [tags] that the label table does not already hold. */

@@ -2,7 +2,7 @@ import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
+    id("notepad.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -34,18 +34,12 @@ fun findConfig(key: String): String? = sequenceOf(
 
 android {
     namespace = "com.deepanjanxyz.notepad"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
 
     defaultConfig {
         applicationId = "com.deepanjanxyz.notepad"
-        minSdk = 24
         targetSdk = 37
-        versionCode = 36
-        versionName = "1.2.0"
+        versionCode = 58
+        versionName = "1.3.0-beta01"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -117,13 +111,9 @@ android {
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-
     buildFeatures {
         compose = true
+        aidl = true
     }
 
     // Disable the Google Play dependency metadata block: it is only consumed by
@@ -135,6 +125,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":webui"))
+    implementation(project(":core:ipc"))
     implementation(project(":data"))
     implementation(project(":domain"))
 
@@ -148,7 +140,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
     implementation("androidx.biometric:biometric:1.4.0-rc01")
@@ -159,3 +151,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }
+

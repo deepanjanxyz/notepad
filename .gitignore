@@ -61,3 +61,7 @@ fastlane/screenshots
 fastlane/test_output
 .kotlin/
 __pycache__/
+
+# Rust / wasm-pack
+webui/rust/target/
+webui/src/main/assets/webui/pkg/

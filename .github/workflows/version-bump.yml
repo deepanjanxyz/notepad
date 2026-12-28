@@ -167,14 +167,19 @@ jobs:
             base_name=$(printf '%s\n%s\n' "$latest_name" "$cur_name" | python3 "$semver" max)
           fi
           # A pre-release suffix is not part of the number that gets bumped.
-          base_core="${base_name%%-*}"
-          base_core="${base_core%%+*}"
+          base_core=$(printf '%s' "$base_name" | sed -nE 's/^[vV]?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
           IFS=. read -r major minor patch <<< "$base_core"
           if ! [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]]; then
             echo "::error::versionName '$base_name' is not a strict X.Y.Z value."
             exit 1
           fi
-          next_name="$major.$minor.$((patch + 1))"
+          next_patch=$(python3 -c 'import sys; print(int(sys.argv[1]) + 1)' "$patch")
+          next_name="$major.$minor.$next_patch"
+          # The trusted base helper may not enforce the 255-character limit yet.
+          if [ "${#next_name}" -gt 255 ] || ! python3 "$semver" validate "$next_name" 2>/dev/null; then
+            echo "::error::The next versionName is not a valid version name."
+            exit 1
+          fi
 
           NEXT_CODE="$next_code" NEXT_NAME="$next_name" python3 - <<'PY'
           import os

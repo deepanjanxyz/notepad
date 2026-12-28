@@ -46,8 +46,62 @@ interface NoteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(entity: NoteEntity): Long
 
+    /** Inserts unless a row with the same client id exists; returns -1 when ignored. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNoteIgnoringConflicts(entity: NoteEntity): Long
+
+    @Query("SELECT ID FROM notes_table WHERE CLIENT_ID = :clientId LIMIT 1")
+    suspend fun getNoteIdByClientId(clientId: String): Long?
+
+    /**
+     * Applies a create that lost the insert race. It only writes while the row is
+     * untouched since it was created and the request is not older than the row, so
+     * an edit made in between is never overwritten. UPDATED_AT stays as it is:
+     * a retried create is still part of the creation.
+     */
+    @Query(
+        "UPDATE notes_table SET TITLE = :title, CONTENT = :content, COLOR_INDEX = :colorIndex, " +
+            "TAGS = :tags, PINNED = CASE WHEN IN_ARCHIVE = 1 THEN 0 ELSE :isPinned END, " +
+            "REMINDER_TIME = COALESCE(:reminderTime, REMINDER_TIME) " +
+            "WHERE ID = :id AND UPDATED_AT = CREATED_AT AND UPDATED_AT <= :requestedAt"
+    )
+    suspend fun updateFromRetriedCreate(
+        id: Long,
+        title: String,
+        content: String,
+        colorIndex: Int,
+        tags: String,
+        isPinned: Boolean,
+        reminderTime: Long?,
+        requestedAt: Long
+    ): Int
+
     @Update
     suspend fun updateNote(entity: NoteEntity): Int
+
+    /**
+     * Updates the editable content columns of an existing note without touching
+     * lifecycle flags (`IN_TRASH`, `TRASHED_AT`, `CLIENT_ID`) that another write
+     * (such as moving the note to Trash) may have changed concurrently.
+     */
+    @Suppress("LongParameterList")
+    @Query(
+        "UPDATE notes_table SET TITLE = :title, CONTENT = :content, COLOR_INDEX = :colorIndex, " +
+            "TAGS = :tags, PINNED = :isPinned, IN_ARCHIVE = :inArchive, " +
+            "REMINDER_TIME = :reminderTime, UPDATED_AT = :updatedAt " +
+            "WHERE ID = :id"
+    )
+    suspend fun updateNoteContent(
+        id: Long,
+        title: String,
+        content: String,
+        colorIndex: Int,
+        tags: String,
+        isPinned: Boolean,
+        inArchive: Boolean,
+        reminderTime: Long?,
+        updatedAt: Long
+    ): Int
 
     @Query("UPDATE notes_table SET IN_TRASH = 1, TRASHED_AT = :trashedAt WHERE ID = :id")
     suspend fun moveToTrash(id: Long, trashedAt: Long): Int

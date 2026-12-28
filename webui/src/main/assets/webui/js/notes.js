@@ -1280,7 +1280,8 @@ window.addEventListener('focus', () => {
       const base64 = await blobToBase64(uploadBlob);
       const upload = serializeSave(async () => {
         const snapshot = target && current === target ? buildSaveSnapshot() : null;
-        const payload = snapshot?.payload || {
+        const queuedWaiting = !snapshot && target ? latestSnapshots.get(target) : null;
+        const payload = snapshot?.payload || queuedWaiting?.payload || {
           id: String(target?.id || '0'), title: target?.title || '', content: target?.content || '',
           colorIndex: target?.colorIndex || 0, tags: normalizeTags(target?.tags), pinned: !!target?.pinned
         };
@@ -1303,7 +1304,7 @@ window.addEventListener('focus', () => {
           waiting.payload.id = id;
           waiting.payload.content = prepend(waiting.payload.content);
         }
-        window.retireQueuedEdits?.(snapshot?.noteKey || id, seq, id, window.revisionTab);
+        if (snapshot) window.retireQueuedEdits?.(snapshot.noteKey, seq, id, window.revisionTab);
         if (current === target) {
           currentClientKey = id;
           window._emCurrentAudioLines = [reply.audioRef, ...(window._emCurrentAudioLines || [])];

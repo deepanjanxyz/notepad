@@ -100,8 +100,11 @@ class NoteRepositoryImpl(
             reminderTime = entity.reminderTime,
             requestedAt = entity.updatedAt
         )
-        // Nothing is written when the note has changed since it was created.
-        if (updated > 0) registerTags(note.tags)
+        // Reject the retried create when the note has already changed since creation.
+        if (updated == 0) {
+            throw IllegalStateException("The note changed before this retried create could be saved.")
+        }
+        registerTags(note.tags)
         existingId
     }
 

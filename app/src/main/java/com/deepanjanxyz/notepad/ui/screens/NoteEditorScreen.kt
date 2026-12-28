@@ -522,13 +522,16 @@ fun NoteEditorScreen(
         newSegments: List<NoteSegment>,
         newSpans: List<List<RichInlineSpan>>,
         newLinks: List<List<RichLinkSpan>> = segmentLinkSpans,
-        blockSpans: List<RichBlockSpan> = richDoc.blockSpans
+        blockSpans: List<RichBlockSpan> = richDoc.blockSpans,
+        preserveAudioLines: Boolean = false
     ) {
         segments = newSegments
         segmentInlineSpans = newSpans
         segmentLinkSpans = newLinks
         val updated = RichTextCodec.assembleFromSegments(newSegments, newSpans, blockSpans, newLinks)
-        voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, updated.text)
+        if (!preserveAudioLines) {
+            voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, updated.text)
+        }
         richDoc = updated
     }
 
@@ -752,7 +755,6 @@ fun NoteEditorScreen(
             bodyTextFieldState.setTextAndPlaceCursorAtEnd(plainDoc.text)
             lastPlainSelection = bodyTextFieldState.selection
             activeTypingKinds = RichTextCodec.inlineKindsAtCursor(plainDoc, plainDoc.text.length)
-            voiceAudioLines = adjustAudioLines(voiceAudioLines, richDoc.text, plainDoc.text)
             richDoc = plainDoc
             segments = converted
             segmentInlineSpans = combinedSpans
@@ -761,7 +763,7 @@ fun NoteEditorScreen(
             editorFormat = format
         } else {
             editorFormat = format
-            updateSegmentsWithSpans(converted, combinedSpans, combinedLinks)
+            updateSegmentsWithSpans(converted, combinedSpans, combinedLinks, preserveAudioLines = true)
         }
     }
 

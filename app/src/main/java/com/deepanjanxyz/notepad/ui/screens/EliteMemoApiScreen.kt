@@ -7,7 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -77,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1026,7 +1027,7 @@ private fun copyToClipboard(context: Context, text: String) {
 }
 
 private fun openUrl(context: Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(intent)
@@ -1036,14 +1037,18 @@ private fun openUrl(context: Context, url: String) {
 }
 
 private fun openInstallSettings(context: Context) {
-    val packageUri = Uri.parse("package:${EliteMemoApiBridge.COMPANION_PACKAGE}")
-    val direct = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    val opened = try {
-        context.startActivity(direct)
-        true
-    } catch (exception: ActivityNotFoundException) {
-        Log.w(TAG, "No install-permission screen for this package.", exception)
+    val packageUri = "package:${EliteMemoApiBridge.COMPANION_PACKAGE}".toUri()
+    val opened = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val direct = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(direct)
+            true
+        } catch (exception: ActivityNotFoundException) {
+            Log.w(TAG, "No install-permission screen for this package.", exception)
+            false
+        }
+    } else {
         false
     }
     if (!opened) {

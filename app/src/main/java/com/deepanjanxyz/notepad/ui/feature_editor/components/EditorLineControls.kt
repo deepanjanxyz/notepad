@@ -91,7 +91,8 @@ internal fun RowScope.LineItemText(
     onTextChange: (segmentIndex: Int, text: String, cursorOffset: Int) -> Unit,
     onSelectionChange: (segmentIndex: Int, text: String, selection: TextRange) -> Unit,
     onFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
-    onSplitSegment: (segmentIndex: Int) -> Unit
+    onSplitSegment: (segmentIndex: Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val itemState = rememberTextFieldState(initialText = text)
     val currentIndex by rememberUpdatedState(segmentIndex)
@@ -126,7 +127,7 @@ internal fun RowScope.LineItemText(
         onKeyboardAction = {
             onSplitSegment(segmentIndex)
         },
-        modifier = Modifier
+        modifier = modifier
             .weight(1f)
             .padding(horizontal = LINE_TEXT_PADDING)
             .onFocusChanged { focusState ->

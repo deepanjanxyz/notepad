@@ -43,7 +43,8 @@ sealed interface Screen {
         val noteId: Long = 0L,
         val returnTo: Screen = Home,
         val startInChecklist: Boolean = false,
-        val startWithVoice: Boolean = false
+        val startWithVoice: Boolean = false,
+        val sessionId: Long = 0L
     ) : Screen
     data class Drawing(val noteId: Long = 0L, val returnTo: Screen = Home) : Screen
     data object Archive : Screen
@@ -452,6 +453,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             navigateTo(target)
         }
     }
+
+    private var editorSessionSeq = 0L
+
+    /** A fresh editor session so a new note does not reuse the previous editor's state. */
+    fun nextEditorSession(): Long = ++editorSessionSeq
 
     private var openNoteJob: Job? = null
 

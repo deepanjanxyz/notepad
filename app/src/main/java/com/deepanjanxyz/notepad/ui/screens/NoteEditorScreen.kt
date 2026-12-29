@@ -78,6 +78,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -212,6 +222,7 @@ fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
     startWithVoice: Boolean = false,
+    sessionId: Long = 0L,
     onAudioTrimmed: () -> Unit,
     apiViewModel: com.deepanjanxyz.notepad.elitememoapi.EliteMemoApiViewModel? = null,
     availableTags: List<String>,
@@ -223,10 +234,12 @@ fun NoteEditorScreen(
     onAddLabel: suspend (String) -> Unit,
     onClearReminder: suspend (Long) -> Unit,
     onOpenDrawing: (Long) -> Unit,
+    onNewTextNote: () -> Unit,
+    onNewDrawingNote: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val state = rememberNoteEditorState(noteId)
+    val state = rememberNoteEditorState(noteId, sessionId)
 
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1016,13 +1029,15 @@ fun NoteEditorScreen(
         launchSerializedSave()
     }
 
-    fun closeEditor() {
+    fun leaveEditorThen(next: () -> Unit) {
         coroutineScope.launch {
             if (!finishVoiceBeforeLeaving()) return@launch
             saveMutex.withLock { saveCurrentRevision() }
-            onNavigateBack()
+            next()
         }
     }
+
+    fun closeEditor() = leaveEditorThen(onNavigateBack)
 
     fun shareNote() {
         val textPart = RichTextCodec.extractPlainText(effectiveContent())
@@ -1770,12 +1785,104 @@ fun NoteEditorScreen(
         }
     }
 
+    // Editor shortcuts follow the Google Docs and Keep conventions.
+    fun handleBodyCtrlShortcut(key: Key): Boolean = when (key) {
+        Key.B -> {
+            toggleInlineFormatting(RichInlineKind.BOLD)
+            true
+        }
+        Key.I -> {
+            toggleInlineFormatting(RichInlineKind.ITALIC)
+            true
+        }
+        Key.U -> {
+            toggleInlineFormatting(RichInlineKind.UNDERLINE)
+            true
+        }
+        Key.K -> {
+            openLinkDialog()
+            true
+        }
+        else -> false
+    }
+
+    fun handleGlobalCtrlShortcut(key: Key): Boolean = when (key) {
+        Key.F -> {
+            showFindBar = true
+            true
+        }
+        Key.S -> {
+            forceSave()
+            true
+        }
+        Key.Enter, Key.NumPadEnter -> {
+            closeEditor()
+            true
+        }
+        Key.N -> {
+            leaveEditorThen(onNewTextNote)
+            true
+        }
+        Key.D -> {
+            leaveEditorThen(onNewDrawingNote)
+            true
+        }
+        else -> false
+    }
+
+    fun handleBodyShiftShortcut(key: Key): Boolean = when (key) {
+        Key.X -> {
+            toggleInlineFormatting(RichInlineKind.STRIKETHROUGH)
+            true
+        }
+        Key.K -> {
+            val link = currentActiveLink()
+            if (link != null) {
+                removeCurrentActiveLink(focusedSegmentIndex.takeIf { editorFormat.isLinesMode }, link)
+            }
+            link != null
+        }
+        Key.Seven -> {
+            selectFormat(EditorFormat.NumberedList)
+            true
+        }
+        Key.Eight -> {
+            selectFormat(EditorFormat.BulletedList)
+            true
+        }
+        Key.Nine -> {
+            selectFormat(EditorFormat.Checklist)
+            true
+        }
+        else -> false
+    }
+
+    fun handleEditorShortcut(event: KeyEvent, inBody: Boolean): Boolean {
+        val usable = event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0
+        val ctrl = event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        return when {
+            !usable -> false
+            event.key == Key.Escape && showFindBar && !event.isCtrlPressed -> {
+                showFindBar = false
+                true
+            }
+            !ctrl -> false
+            inBody && event.isShiftPressed -> handleBodyShiftShortcut(event.key)
+            inBody -> handleBodyCtrlShortcut(event.key)
+            !event.isShiftPressed -> handleGlobalCtrlShortcut(event.key)
+            else -> false
+        }
+    }
+
+    val bodyShortcutModifier = Modifier.onPreviewKeyEvent { handleEditorShortcut(it, inBody = true) }
+
     Scaffold(
         containerColor = editorBackground,
         snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .onPreviewKeyEvent { handleEditorShortcut(it, inBody = false) }
             .graphicsLayer {
                 alpha = editorDeleteAlpha
                 scaleX = editorDeleteScale
@@ -2497,6 +2604,7 @@ fun NoteEditorScreen(
                                 RichTextCodec.inlineKindsCoveringSelection(lineDoc, sel.start, sel.end)
                             }
                         },
+                        textFieldModifier = bodyShortcutModifier,
                         onSplitSegment = { index -> splitSegment(index) },
                         onDeleteSegment = { index -> deleteSegment(index) },
                         textPrimary = textPrimary,
@@ -2535,6 +2643,7 @@ fun NoteEditorScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(bodyShortcutModifier)
                             .bringIntoViewRequester(plainBodyBringIntoView)
                             .testTag("note_content_input")
                     )

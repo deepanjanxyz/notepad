@@ -126,6 +126,7 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
         startWithVoice = screen.startWithVoice,
+        sessionId = screen.sessionId,
         onAudioTrimmed = routes.viewModel.backupWriter::audioChanged,
         apiViewModel = viewModel(),
         availableTags = routes.allTags,
@@ -171,6 +172,12 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
                 Screen.Drawing(noteId, screen.returnTo)
             )
         },
+        onNewTextNote = {
+            routes.viewModel.navigateTo(
+                Screen.Editor(0L, screen.returnTo, sessionId = routes.viewModel.nextEditorSession())
+            )
+        },
+        onNewDrawingNote = { routes.viewModel.navigateTo(Screen.Drawing(0L, screen.returnTo)) },
         onNavigateBack = { routes.viewModel.navigateTo(screen.returnTo) }
     )
 }

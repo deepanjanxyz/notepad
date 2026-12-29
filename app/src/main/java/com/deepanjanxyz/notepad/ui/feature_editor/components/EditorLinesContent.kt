@@ -97,7 +97,8 @@ fun EditorLinesContent(
     textMuted: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onAccentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textFieldModifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         segments.forEachIndexed { index, segment ->
@@ -105,6 +106,7 @@ fun EditorLinesContent(
             val links = segmentLinkSpans.getOrNull(index).orEmpty()
             val rowActiveRange = if (activeMatchSegmentIndex == index) activeMatchRange else null
             EditorLine(
+                textFieldModifier = textFieldModifier,
                 segment = segment,
                 segmentIndex = index,
                 itemSpans = spans,
@@ -129,6 +131,7 @@ fun EditorLinesContent(
         }
 
         NewLineRow(
+            textFieldModifier = textFieldModifier,
             newItemText = newItemText,
             newItemState = newItemState,
             newItemSpans = newItemSpans,
@@ -157,6 +160,7 @@ fun EditorLinesContent(
 @Suppress("LongParameterList")
 @Composable
 private fun EditorLine(
+    textFieldModifier: Modifier,
     segment: NoteSegment,
     segmentIndex: Int,
     itemSpans: List<RichInlineSpan>,
@@ -203,6 +207,7 @@ private fun EditorLine(
 
     when (segment) {
         is NoteSegment.Text -> EditorItemRow(
+            textFieldModifier = textFieldModifier,
             leading = { LineLeadingSlot {} },
             text = segment.text,
             isDone = false,
@@ -222,6 +227,7 @@ private fun EditorLine(
         )
 
         is NoteSegment.Task -> EditorItemRow(
+            textFieldModifier = textFieldModifier,
             leading = {
                 TaskCheckbox(
                     isChecked = segment.item.isChecked,
@@ -250,6 +256,7 @@ private fun EditorLine(
         )
 
         is NoteSegment.Bullet -> EditorItemRow(
+            textFieldModifier = textFieldModifier,
             leading = { BulletGlyph(color = textMuted) },
             text = segment.text,
             isDone = false,
@@ -269,6 +276,7 @@ private fun EditorLine(
         )
 
         is NoteSegment.Numbered -> EditorItemRow(
+            textFieldModifier = textFieldModifier,
             leading = { NumberGlyph(number = segment.number, color = textMuted) },
             text = segment.text,
             isDone = false,
@@ -297,6 +305,7 @@ private fun nextLineNumber(segments: List<NoteSegment>): Int {
 @Suppress("LongParameterList")
 @Composable
 private fun EditorItemRow(
+    textFieldModifier: Modifier,
     leading: @Composable () -> Unit,
     text: String,
     isDone: Boolean,
@@ -330,6 +339,7 @@ private fun EditorItemRow(
     ) {
         leading()
         LineItemText(
+            modifier = textFieldModifier,
             text = text,
             isDone = isDone,
             segmentIndex = segmentIndex,
@@ -355,6 +365,7 @@ private fun EditorItemRow(
 @Suppress("LongParameterList")
 @Composable
 private fun NewLineRow(
+    textFieldModifier: Modifier,
     newItemText: String,
     newItemState: TextFieldState,
     newItemSpans: List<RichInlineSpan>,
@@ -398,6 +409,7 @@ private fun NewLineRow(
             textMuted = textMuted
         )
         NewLineField(
+            textFieldModifier = textFieldModifier,
             newItemText = newItemText,
             newItemState = newItemState,
             newItemSpans = newItemSpans,
@@ -461,6 +473,7 @@ private fun NewLineMarker(
 @Suppress("LongParameterList")
 @Composable
 private fun RowScope.NewLineField(
+    textFieldModifier: Modifier,
     newItemText: String,
     newItemState: TextFieldState,
     newItemSpans: List<RichInlineSpan>,
@@ -543,6 +556,7 @@ private fun RowScope.NewLineField(
         },
         modifier = Modifier
             .weight(1f)
+            .then(textFieldModifier)
             .padding(horizontal = LINE_TEXT_PADDING)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {

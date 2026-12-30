@@ -1,6 +1,5 @@
 package com.deepanjanxyz.notepad.ui.feature_editor.model
 
-import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
@@ -96,7 +95,7 @@ private fun Set<RichInlineKind>.toInlineFormatState(hasLink: Boolean = false): I
     hasLink = hasLink
 )
 
-internal fun buildBodyOutputTransformation(
+internal fun TextFieldBuffer.applyBodyOutput(
     doc: RichTextDocument,
     linkColor: Color,
     showFindBar: Boolean,
@@ -104,31 +103,35 @@ internal fun buildBodyOutputTransformation(
     activeMatchIndex: Int,
     findHighlightColor: Color,
     findActiveColor: Color
-): OutputTransformation? {
+) {
     val hasRichStyles = doc.inlineSpans.isNotEmpty() || doc.blockSpans.isNotEmpty() || doc.linkSpans.isNotEmpty()
     val hasFind = showFindBar && findQuery.isNotBlank()
-    if (!hasRichStyles && !hasFind) return null
+    if (!hasRichStyles && !hasFind) return
 
-    return OutputTransformation {
-        val displayed = asCharSequence().toString()
-        applyRichStylesToBuffer(
-            displayedText = displayed,
-            inlineSpans = doc.inlineSpans,
-            blockSpans = doc.blockSpans,
-            linkSpans = doc.linkSpans,
-            linkColor = linkColor
-        )
-        if (hasFind) {
-            val ranges = findMatchRanges(displayed, findQuery)
-            ranges.forEachIndexed { idx, range ->
-                val bg = if (idx == activeMatchIndex) findActiveColor else findHighlightColor
-                addStyle(SpanStyle(background = bg), range.first, range.last + 1)
-            }
+    val textLength = length
+    if (textLength <= 0) return
+    val needsText = doc.blockSpans.isNotEmpty() || hasFind
+    val displayed = if (needsText) asCharSequence().toString() else ""
+    if (doc.blockSpans.isNotEmpty()) {
+        applyBlockSpansToBuffer(displayed, doc.blockSpans)
+    }
+    applyInlineSpansToBuffer(
+        textLength = textLength,
+        inlineSpans = doc.inlineSpans,
+        linkSpans = doc.linkSpans,
+        linkColor = linkColor,
+        forceStrikethrough = false
+    )
+    if (hasFind) {
+        val ranges = findMatchRanges(displayed, findQuery)
+        ranges.forEachIndexed { idx, range ->
+            val bg = if (idx == activeMatchIndex) findActiveColor else findHighlightColor
+            addStyle(SpanStyle(background = bg), range.first, range.last + 1)
         }
     }
 }
 
-internal fun buildItemOutputTransformation(
+internal fun TextFieldBuffer.applyItemOutput(
     itemSpans: List<RichInlineSpan>,
     itemLinks: List<RichLinkSpan> = emptyList(),
     linkColor: Color = Color.Unspecified,
@@ -137,25 +140,25 @@ internal fun buildItemOutputTransformation(
     findHighlightColor: Color = Color.Transparent,
     activeMatchRange: IntRange? = null,
     findActiveColor: Color = Color.Transparent
-): OutputTransformation? {
+) {
     val hasFind = findQuery.isNotBlank()
-    if (itemSpans.isEmpty() && itemLinks.isEmpty() && !hasFind) return null
+    if (itemSpans.isEmpty() && itemLinks.isEmpty() && !hasFind) return
 
-    return OutputTransformation {
+    val textLength = length
+    if (textLength <= 0) return
+    applyInlineSpansToBuffer(
+        textLength = textLength,
+        inlineSpans = itemSpans,
+        linkSpans = itemLinks,
+        linkColor = linkColor,
+        forceStrikethrough = forceStrikethrough
+    )
+    if (hasFind) {
         val displayed = asCharSequence().toString()
-        applyInlineSpansToBuffer(
-            textLength = displayed.length,
-            inlineSpans = itemSpans,
-            linkSpans = itemLinks,
-            linkColor = linkColor,
-            forceStrikethrough = forceStrikethrough
-        )
-        if (hasFind) {
-            val ranges = findMatchRanges(displayed, findQuery)
-            ranges.forEach { range ->
-                val bg = if (range == activeMatchRange) findActiveColor else findHighlightColor
-                addStyle(SpanStyle(background = bg), range.first, range.last + 1)
-            }
+        val ranges = findMatchRanges(displayed, findQuery)
+        ranges.forEach { range ->
+            val bg = if (range == activeMatchRange) findActiveColor else findHighlightColor
+            addStyle(SpanStyle(background = bg), range.first, range.last + 1)
         }
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -70,6 +71,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -143,7 +145,7 @@ import com.deepanjanxyz.notepad.ui.feature_editor.components.EmbeddedDrawingCard
 import com.deepanjanxyz.notepad.ui.feature_editor.model.BlockStyle
 import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
 import com.deepanjanxyz.notepad.ui.feature_editor.model.asSegment
-import com.deepanjanxyz.notepad.ui.feature_editor.model.buildBodyOutputTransformation
+import com.deepanjanxyz.notepad.ui.feature_editor.model.applyBodyOutput
 import com.deepanjanxyz.notepad.ui.feature_editor.model.convertTo
 import com.deepanjanxyz.notepad.ui.feature_editor.model.detectBlockStyle
 import com.deepanjanxyz.notepad.ui.feature_editor.model.detectInlineFormats
@@ -1303,24 +1305,23 @@ fun NoteEditorScreen(
     val activeLineMatch = if (editorFormat.isLinesMode) lineMatches.getOrNull(activeMatchIndex) else null
     val findHighlightColor = accentContainer
     val findActiveColor = accentColor.copy(alpha = 0.45f)
-    val bodyOutputTransformation = remember(
-        richDoc,
-        accentColor,
-        showFindBar,
-        findQuery,
-        activeMatchIndex,
-        findHighlightColor,
-        findActiveColor
-    ) {
-        buildBodyOutputTransformation(
-            doc = richDoc,
-            linkColor = accentColor,
-            showFindBar = showFindBar,
-            findQuery = findQuery,
-            activeMatchIndex = activeMatchIndex,
-            findHighlightColor = findHighlightColor,
-            findActiveColor = findActiveColor
-        )
+    val currentAccentColor by rememberUpdatedState(accentColor)
+    val currentFindHighlightColor by rememberUpdatedState(findHighlightColor)
+    val currentFindActiveColor by rememberUpdatedState(findActiveColor)
+    // Keep one OutputTransformation instance so BasicTextField does not recreate
+    // TransformedTextFieldState and reset the IME session on every keystroke.
+    val bodyOutputTransformation = remember(state) {
+        OutputTransformation {
+            applyBodyOutput(
+                doc = state.richDoc.value,
+                linkColor = currentAccentColor,
+                showFindBar = state.showFindBar.value,
+                findQuery = state.findQuery.value,
+                activeMatchIndex = state.activeMatchIndex.intValue,
+                findHighlightColor = currentFindHighlightColor,
+                findActiveColor = currentFindActiveColor
+            )
+        }
     }
 
     val linkOpenErrorMessage = stringResource(R.string.link_open_error)

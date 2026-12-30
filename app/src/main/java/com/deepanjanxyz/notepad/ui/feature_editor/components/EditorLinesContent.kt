@@ -47,7 +47,7 @@ import com.deepanjanxyz.notepad.domain.model.RichLinkSpan
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
 import com.deepanjanxyz.notepad.ui.components.StatefulBasicTextField
 import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
-import com.deepanjanxyz.notepad.ui.feature_editor.model.buildItemOutputTransformation
+import com.deepanjanxyz.notepad.ui.feature_editor.model.applyItemOutput
 
 // Room above and below the row that adds a new line.
 private val ADD_ROW_PADDING = 6.dp
@@ -183,26 +183,28 @@ private fun EditorLine(
     onDeleteSegment: (segmentIndex: Int) -> Unit
 ) {
     val isDone = segment is NoteSegment.Task && segment.item.isChecked
-    val outputTransformation = remember(
-        itemSpans,
-        itemLinks,
-        accentColor,
-        isDone,
-        findQuery,
-        findHighlightColor,
-        activeMatchRange,
-        findActiveColor
-    ) {
-        buildItemOutputTransformation(
-            itemSpans = itemSpans,
-            itemLinks = itemLinks,
-            linkColor = accentColor,
-            forceStrikethrough = isDone,
-            findQuery = findQuery,
-            findHighlightColor = findHighlightColor,
-            activeMatchRange = activeMatchRange,
-            findActiveColor = findActiveColor
-        )
+    val currentItemSpans by rememberUpdatedState(itemSpans)
+    val currentItemLinks by rememberUpdatedState(itemLinks)
+    val currentAccentColor by rememberUpdatedState(accentColor)
+    val currentIsDone by rememberUpdatedState(isDone)
+    val currentFindQuery by rememberUpdatedState(findQuery)
+    val currentFindHighlightColor by rememberUpdatedState(findHighlightColor)
+    val currentActiveMatchRange by rememberUpdatedState(activeMatchRange)
+    val currentFindActiveColor by rememberUpdatedState(findActiveColor)
+    // Keep one OutputTransformation instance so list lines do not reset the IME session while typing.
+    val outputTransformation = remember {
+        OutputTransformation {
+            applyItemOutput(
+                itemSpans = currentItemSpans,
+                itemLinks = currentItemLinks,
+                linkColor = currentAccentColor,
+                forceStrikethrough = currentIsDone,
+                findQuery = currentFindQuery,
+                findHighlightColor = currentFindHighlightColor,
+                activeMatchRange = currentActiveMatchRange,
+                findActiveColor = currentFindActiveColor
+            )
+        }
     }
 
     when (segment) {
@@ -499,25 +501,26 @@ private fun RowScope.NewLineField(
         }
     }
 
-    val outputTransformation = remember(
-        newItemSpans,
-        newItemLinkSpans,
-        accentColor,
-        findQuery,
-        findHighlightColor,
-        activeMatchRange,
-        findActiveColor
-    ) {
-        buildItemOutputTransformation(
-            itemSpans = newItemSpans,
-            itemLinks = newItemLinkSpans,
-            linkColor = accentColor,
-            forceStrikethrough = false,
-            findQuery = findQuery,
-            findHighlightColor = findHighlightColor,
-            activeMatchRange = activeMatchRange,
-            findActiveColor = findActiveColor
-        )
+    val currentNewItemSpans by rememberUpdatedState(newItemSpans)
+    val currentNewItemLinks by rememberUpdatedState(newItemLinkSpans)
+    val currentAccentColor by rememberUpdatedState(accentColor)
+    val currentFindQuery by rememberUpdatedState(findQuery)
+    val currentFindHighlightColor by rememberUpdatedState(findHighlightColor)
+    val currentActiveMatchRange by rememberUpdatedState(activeMatchRange)
+    val currentFindActiveColor by rememberUpdatedState(findActiveColor)
+    val outputTransformation = remember {
+        OutputTransformation {
+            applyItemOutput(
+                itemSpans = currentNewItemSpans,
+                itemLinks = currentNewItemLinks,
+                linkColor = currentAccentColor,
+                forceStrikethrough = false,
+                findQuery = currentFindQuery,
+                findHighlightColor = currentFindHighlightColor,
+                activeMatchRange = currentActiveMatchRange,
+                findActiveColor = currentFindActiveColor
+            )
+        }
     }
 
     StatefulBasicTextField(

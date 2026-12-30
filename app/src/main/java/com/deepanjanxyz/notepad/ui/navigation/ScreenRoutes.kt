@@ -75,6 +75,8 @@ private fun HomeRoute(routes: ScreenRouteState) {
         labelDetails = routes.displayLabelDetails,
         onOpenDrawer = { routes.scope.launch { routes.drawerState.open() } },
         isDrawerOpen = { routes.drawerState.isOpen },
+        onCloseDrawer = { routes.scope.launch { routes.drawerState.close() } },
+        onOpenSettings = { routes.viewModel.navigateTo(Screen.Settings) },
         onSearchQueryChange = { routes.viewModel.onSearchQueryChange(it) },
         onColorFilterChange = { routes.viewModel.onColorFilterChange(it) },
         onTagFilterChange = { routes.viewModel.onTagFilterChange(it) },

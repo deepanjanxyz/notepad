@@ -25,6 +25,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -41,6 +44,8 @@ fun FloatingSearchBar(
     isGridLayout: Boolean,
     onToggleLayout: () -> Unit,
     onOpenDrawer: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -88,7 +93,12 @@ fun FloatingSearchBar(
             )
 
             // Real-time Search Input Field: Filters notes by title or content keywords
-            SearchInputField(query = query, onQueryChange = onQueryChange)
+            SearchInputField(
+                query = query,
+                onQueryChange = onQueryChange,
+                focusRequester = focusRequester,
+                onFocusChange = onFocusChange
+            )
 
             // Trailing Icon: Layout View Switcher button (Grid / Staggered Grid vs Single Column List)
             ActionTooltip(stringResource(if (isGridLayout) R.string.switch_to_list else R.string.switch_to_grid)) {
@@ -153,7 +163,12 @@ private fun SearchLeadingButton(
 
 /** The search field itself, which filters notes by title or content keywords. */
 @Composable
-private fun RowScope.SearchInputField(query: String, onQueryChange: (String) -> Unit) {
+private fun RowScope.SearchInputField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester?,
+    onFocusChange: (Boolean) -> Unit
+) {
     val focusManager = LocalFocusManager.current
     TextField(
         value = query,
@@ -188,6 +203,8 @@ private fun RowScope.SearchInputField(query: String, onQueryChange: (String) -> 
         modifier = Modifier
             .weight(1f)
             .height(56.dp)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { onFocusChange(it.isFocused) }
             .testTag("search_text_field")
     )
 }

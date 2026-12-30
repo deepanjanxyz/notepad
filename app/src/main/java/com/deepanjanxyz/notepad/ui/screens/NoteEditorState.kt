@@ -77,8 +77,8 @@ private val NoteEditorStateSaver = listSaver<NoteEditorState, Long>(
 
 /** One holder per editor screen; it survives recomposition and is kept across recreation. */
 @Composable
-internal fun rememberNoteEditorState(noteId: Long): NoteEditorState =
-    rememberSaveable(noteId, saver = NoteEditorStateSaver) { NoteEditorState(noteId) }
+internal fun rememberNoteEditorState(noteId: Long, sessionId: Long = 0L): NoteEditorState =
+    rememberSaveable(noteId, sessionId, saver = NoteEditorStateSaver) { NoteEditorState(noteId) }
 
 /**
  * Serialises saves for the whole process.

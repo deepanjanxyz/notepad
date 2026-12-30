@@ -75,6 +75,8 @@ private fun HomeRoute(routes: ScreenRouteState) {
         labelDetails = routes.displayLabelDetails,
         onOpenDrawer = { routes.scope.launch { routes.drawerState.open() } },
         isDrawerOpen = { routes.drawerState.isOpen },
+        onCloseDrawer = { routes.scope.launch { routes.drawerState.close() } },
+        onOpenSettings = { routes.viewModel.navigateTo(Screen.Settings) },
         onSearchQueryChange = { routes.viewModel.onSearchQueryChange(it) },
         onColorFilterChange = { routes.viewModel.onColorFilterChange(it) },
         onTagFilterChange = { routes.viewModel.onTagFilterChange(it) },
@@ -126,6 +128,7 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
         startWithVoice = screen.startWithVoice,
+        sessionId = screen.sessionId,
         onAudioTrimmed = routes.viewModel.backupWriter::audioChanged,
         apiViewModel = viewModel(),
         availableTags = routes.allTags,
@@ -171,6 +174,12 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
                 Screen.Drawing(noteId, screen.returnTo)
             )
         },
+        onNewTextNote = {
+            routes.viewModel.navigateTo(
+                Screen.Editor(0L, screen.returnTo, sessionId = routes.viewModel.nextEditorSession())
+            )
+        },
+        onNewDrawingNote = { routes.viewModel.navigateTo(Screen.Drawing(0L, screen.returnTo)) },
         onNavigateBack = { routes.viewModel.navigateTo(screen.returnTo) }
     )
 }

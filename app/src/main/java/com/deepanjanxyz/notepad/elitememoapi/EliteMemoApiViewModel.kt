@@ -139,7 +139,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
     private suspend fun pushNotesSnapshot(notes: List<Note>) {
         val payload = JSONObject()
             .put(JSON_ACTION, ACTION_UPDATE_NOTES)
-            .put("notes", notesJson(notes))
+            .put(JSON_NOTES, notesJson(notes))
         bridge.invoke(WEB_CAPABILITY, payload.toString())
     }
 
@@ -166,7 +166,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                     val notes = repository.getAllNotes().first()
                     val sharePayload = JSONObject()
                         .put(JSON_ACTION, ACTION_SHARE)
-                        .put("notes", notesJson(notes))
+                        .put(JSON_NOTES, notesJson(notes))
                         .put(JSON_ASSETS, assetsJson())
                         .toString()
                     applyWebResult(bridge.invoke(WEB_CAPABILITY, sharePayload))
@@ -263,7 +263,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             }
             val payloadObj = JSONObject()
                 .put(JSON_ACTION, ACTION_SHARE)
-                .put("notes", notesJson(notes))
+                .put(JSON_NOTES, notesJson(notes))
                 .put(JSON_ASSETS, assetsJson())
                 .put("port", port.toIntOrNull() ?: 0)
             if (password.isNotEmpty()) {
@@ -310,7 +310,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             val obj = JSONObject(result.payloadJson)
             AudioLevelStatus(
                 level = obj.optInt("level", 0),
-                recording = obj.optBoolean("recording", false),
+                recording = obj.optBoolean(JSON_RECORDING, false),
                 paused = obj.optBoolean("paused", false),
                 permissionGranted = obj.optBoolean("permission", true),
                 connected = true
@@ -332,7 +332,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
         val rawPayload = (bridge.invoke(MEDIA_CAPTURE_CAPABILITY, payload) as? BridgeResult.Capability)
             ?.payloadJson
         val body = rawPayload?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val error = body?.optString("error")?.takeIf { it.isNotBlank() }
+        val error = body?.optString(JSON_ERROR)?.takeIf { it.isNotBlank() }
         val warning = body?.optString("warning")?.takeIf { it.isNotBlank() }
         val audioRef = if (error == null) {
             rawPayload?.let { MediaNotes(getApplication()).storeRecording(it) }
@@ -388,7 +388,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
             is BridgeResult.Capability -> {
                 if (result.status != 0) {
                     val errBody = runCatching { JSONObject(result.payloadJson) }.getOrNull()
-                    val errMsg = errBody?.optString("error").orEmpty().ifBlank {
+                    val errMsg = errBody?.optString(JSON_ERROR).orEmpty().ifBlank {
                         "Update Elite Memo Pro API and Force Stop it to sync live server status."
                     }
                     _uiState.value = _uiState.value.copy(
@@ -408,7 +408,7 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
                     _uiState.value.hasSavedPassword
                 }
                 val savedPort = body?.optInt("port", 0)?.takeIf { it > 0 } ?: _uiState.value.savedPort
-                val problem = body?.optString("error").orEmpty()
+                val problem = body?.optString(JSON_ERROR).orEmpty()
                 val fingerprint = body?.optString("fingerprint").orEmpty()
                 val certValid = if (body != null && body.has("certValid")) body.optBoolean("certValid") else null
                 val certExpiresAt = body?.optString("certExpiresAt").orEmpty()
@@ -597,12 +597,12 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     /** Reads whether the companion's foreground start_audio trampoline actually began recording. */
     fun startAudioRecordingSucceeded(payloadJson: String?): Boolean = runCatching {
-        JSONObject(payloadJson.orEmpty()).optBoolean("recording", false)
+        JSONObject(payloadJson.orEmpty()).optBoolean(JSON_RECORDING, false)
     }.getOrDefault(false)
 
     /** Reads any error string returned by the companion's foreground start_audio trampoline. */
     fun startAudioError(payloadJson: String?): String? = runCatching {
-        JSONObject(payloadJson.orEmpty()).optString("error", "").takeIf { it.isNotBlank() }
+        JSONObject(payloadJson.orEmpty()).optString(JSON_ERROR, "").takeIf { it.isNotBlank() }
     }.getOrNull()
 
     /** Reads the `granted` flag the companion's permission screen returns. */
@@ -639,7 +639,6 @@ class EliteMemoApiViewModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         bridge.disconnect()
-        super.onCleared()
     }
 
     private fun installedVersion(): String = runCatching {
@@ -668,6 +667,7 @@ private const val ACTION_SHARE = "share"
         const val ACTION_STATUS = "status"
         const val ACTION_UPDATE_NOTES = "update_notes"
 private const val JSON_ASSETS = "assets"
+private const val JSON_NOTES = "notes"
 private const val JSON_KIND = "kind"
 private const val AUDIO_START_KIND = "audio.start"
 private const val JSON_RECORDING = "recording"

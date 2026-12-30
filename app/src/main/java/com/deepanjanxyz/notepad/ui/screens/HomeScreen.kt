@@ -282,7 +282,7 @@ fun HomeScreen(
 
     fun handleHomeDelete(): Boolean {
         val selected = uiState.selectedNoteIds
-        if (selected.isNotEmpty()) onMoveSelectedToTrash(selected)
+        if (selected.isNotEmpty()) onMoveSelectedToTrash(selected.toList())
         return selected.isNotEmpty()
     }
 

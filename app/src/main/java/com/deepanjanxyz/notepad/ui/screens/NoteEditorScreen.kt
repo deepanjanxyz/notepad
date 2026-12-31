@@ -40,6 +40,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -63,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +72,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -143,7 +146,7 @@ import com.deepanjanxyz.notepad.ui.feature_editor.components.EmbeddedDrawingCard
 import com.deepanjanxyz.notepad.ui.feature_editor.model.BlockStyle
 import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
 import com.deepanjanxyz.notepad.ui.feature_editor.model.asSegment
-import com.deepanjanxyz.notepad.ui.feature_editor.model.buildBodyOutputTransformation
+import com.deepanjanxyz.notepad.ui.feature_editor.model.applyBodyOutput
 import com.deepanjanxyz.notepad.ui.feature_editor.model.convertTo
 import com.deepanjanxyz.notepad.ui.feature_editor.model.detectBlockStyle
 import com.deepanjanxyz.notepad.ui.feature_editor.model.detectInlineFormats
@@ -162,6 +165,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -1012,16 +1016,23 @@ fun NoteEditorScreen(
         }
     }
 
-    LaunchedEffect(
-        title, richDoc, newItemText, newItemSpans, newItemLinkSpans, drawingPart, colorIndex, tags, isPinned,
-        inArchive, reminderTime, isLoaded, voiceAudioRefs, voiceAudioLines
-    ) {
-        val effectiveText = effectiveContent()
-        val hasSomethingToSave = title.isNotBlank() || effectiveText.isNotBlank() ||
-            drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null
-        if (isLoaded && hasSomethingToSave && !isDeleting) {
-            delay(AUTO_SAVE_DELAY_MS)
-            launchSerializedSave()
+    // Observed in a snapshot flow instead of effect keys: reading the editor state here
+    // would recompose the whole screen on every keystroke.
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            listOf(
+                title, richDoc, newItemText, newItemSpans, newItemLinkSpans, drawingPart,
+                colorIndex, tags, isPinned, inArchive, reminderTime, isLoaded,
+                voiceAudioRefs, voiceAudioLines
+            )
+        }.collectLatest {
+            val effectiveText = effectiveContent()
+            val hasSomethingToSave = title.isNotBlank() || effectiveText.isNotBlank() ||
+                drawingPart.isNotBlank() || tags.isNotEmpty() || reminderTime != null
+            if (isLoaded && hasSomethingToSave && !isDeleting) {
+                delay(AUTO_SAVE_DELAY_MS)
+                launchSerializedSave()
+            }
         }
     }
 
@@ -1266,11 +1277,14 @@ fun NoteEditorScreen(
         enabledValues = modalSheetEnabledValues
     )
 
-    val matchRanges = remember(richDoc.text, findQuery, showFindBar, editorFormat) {
-        if (showFindBar && !editorFormat.isLinesMode) {
-            findMatchRanges(richDoc.text, findQuery)
-        } else {
-            emptyList()
+    // Derived so typing in the body recomputes the ranges without recomposing the screen.
+    val matchRanges by remember(editorFormat) {
+        derivedStateOf {
+            if (showFindBar && !editorFormat.isLinesMode) {
+                findMatchRanges(richDoc.text, findQuery)
+            } else {
+                emptyList()
+            }
         }
     }
     val lineMatches = remember(segments, newItemText, findQuery, showFindBar, editorFormat) {
@@ -1303,24 +1317,24 @@ fun NoteEditorScreen(
     val activeLineMatch = if (editorFormat.isLinesMode) lineMatches.getOrNull(activeMatchIndex) else null
     val findHighlightColor = accentContainer
     val findActiveColor = accentColor.copy(alpha = 0.45f)
-    val bodyOutputTransformation = remember(
-        richDoc,
-        accentColor,
-        showFindBar,
-        findQuery,
-        activeMatchIndex,
-        findHighlightColor,
-        findActiveColor
-    ) {
-        buildBodyOutputTransformation(
-            doc = richDoc,
-            linkColor = accentColor,
-            showFindBar = showFindBar,
-            findQuery = findQuery,
-            activeMatchIndex = activeMatchIndex,
-            findHighlightColor = findHighlightColor,
-            findActiveColor = findActiveColor
-        )
+    val currentAccentColor by rememberUpdatedState(accentColor)
+    val currentFindHighlightColor by rememberUpdatedState(findHighlightColor)
+    val currentFindActiveColor by rememberUpdatedState(findActiveColor)
+    // Keep one OutputTransformation instance so BasicTextField does not recreate
+    // TransformedTextFieldState and reset the IME session on every keystroke.
+    val bodyIsEmpty by remember { derivedStateOf { richDoc.text.isEmpty() } }
+    val bodyOutputTransformation = remember(state) {
+        OutputTransformation {
+            applyBodyOutput(
+                doc = state.richDoc.value,
+                linkColor = currentAccentColor,
+                showFindBar = state.showFindBar.value,
+                findQuery = state.findQuery.value,
+                activeMatchIndex = state.activeMatchIndex.intValue,
+                findHighlightColor = currentFindHighlightColor,
+                findActiveColor = currentFindActiveColor
+            )
+        }
     }
 
     val linkOpenErrorMessage = stringResource(R.string.link_open_error)
@@ -2628,7 +2642,7 @@ fun NoteEditorScreen(
                         cursorBrush = SolidColor(accentColor),
                         decorator = { innerTextField ->
                             Box(modifier = Modifier.heightIn(min = 200.dp)) {
-                                if (richDoc.text.isEmpty()) {
+                                if (bodyIsEmpty) {
                                     Text(
                                         text = stringResource(R.string.editor_note_label),
                                         style = TextStyle(
@@ -2756,7 +2770,8 @@ fun NoteEditorScreen(
                     }
                 }
 
-                val activeLink = currentActiveLink()
+                // Derived so moving the cursor re-checks the link without recomposing the editor.
+                val activeLink by remember { derivedStateOf { currentActiveLink() } }
                 val linkSegmentIndex = focusedSegmentIndex.takeIf { editorFormat.isLinesMode }
                 AnimatedVisibility(visible = activeLink != null) {
                     activeLink?.let { link ->
@@ -2773,41 +2788,50 @@ fun NoteEditorScreen(
                 }
 
                 AnimatedVisibility(visible = showFormattingBar) {
-                    val activeBlockStyle = if (!editorFormat.isLinesMode) {
-                        detectBlockStyle(richDoc, bodyTextFieldState.selection)
-                    } else {
-                        BlockStyle.Normal
-                    }
-                    val activeInlineFormats = when {
-                        !editorFormat.isLinesMode -> detectInlineFormats(
-                            doc = richDoc,
-                            selection = bodyTextFieldState.selection,
-                            activeTypingKinds = activeTypingKinds
-                        )
-                        focusedSegmentIndex == NEW_LINE_FOCUS_INDEX -> detectInlineFormats(
-                            itemSpans = newItemSpans,
-                            itemLinks = newItemLinkSpans,
-                            itemTextLength = newItemText.length,
-                            selection = focusedSegmentSelection,
-                            activeTypingKinds = activeTypingKinds
-                        )
-                        focusedSegmentIndex != null && focusedSegmentIndex in segments.indices -> {
-                            val idx = focusedSegmentIndex!!
-                            detectInlineFormats(
-                                itemSpans = segmentInlineSpans.getOrNull(idx).orEmpty(),
-                                itemLinks = segmentLinkSpans.getOrNull(idx).orEmpty(),
-                                itemTextLength = segments[idx].lineText().length,
-                                selection = focusedSegmentSelection,
-                                activeTypingKinds = activeTypingKinds
-                            )
+                    // Derived so typing re-checks the active formats without recomposing the bar.
+                    val activeBlockStyle by remember {
+                        derivedStateOf {
+                            if (!editorFormat.isLinesMode) {
+                                detectBlockStyle(richDoc, bodyTextFieldState.selection)
+                            } else {
+                                BlockStyle.Normal
+                            }
                         }
-                        else -> detectInlineFormats(
-                            itemSpans = emptyList(),
-                            itemLinks = emptyList(),
-                            itemTextLength = 0,
-                            selection = TextRange.Zero,
-                            activeTypingKinds = activeTypingKinds
-                        )
+                    }
+                    val activeInlineFormats by remember {
+                        derivedStateOf {
+                            when {
+                                !editorFormat.isLinesMode -> detectInlineFormats(
+                                    doc = richDoc,
+                                    selection = bodyTextFieldState.selection,
+                                    activeTypingKinds = activeTypingKinds
+                                )
+                                focusedSegmentIndex == NEW_LINE_FOCUS_INDEX -> detectInlineFormats(
+                                    itemSpans = newItemSpans,
+                                    itemLinks = newItemLinkSpans,
+                                    itemTextLength = newItemText.length,
+                                    selection = focusedSegmentSelection,
+                                    activeTypingKinds = activeTypingKinds
+                                )
+                                focusedSegmentIndex != null && focusedSegmentIndex in segments.indices -> {
+                                    val idx = focusedSegmentIndex!!
+                                    detectInlineFormats(
+                                        itemSpans = segmentInlineSpans.getOrNull(idx).orEmpty(),
+                                        itemLinks = segmentLinkSpans.getOrNull(idx).orEmpty(),
+                                        itemTextLength = segments[idx].lineText().length,
+                                        selection = focusedSegmentSelection,
+                                        activeTypingKinds = activeTypingKinds
+                                    )
+                                }
+                                else -> detectInlineFormats(
+                                    itemSpans = emptyList(),
+                                    itemLinks = emptyList(),
+                                    itemTextLength = 0,
+                                    selection = TextRange.Zero,
+                                    activeTypingKinds = activeTypingKinds
+                                )
+                            }
+                        }
                     }
                     EditorFormattingBar(
                         blockStyle = activeBlockStyle,

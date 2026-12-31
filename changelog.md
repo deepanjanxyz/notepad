@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.3.0-beta02 (versionCode 59)
+
+**Code:** [fix/303-formatted-text-typing](https://github.com/deepanjanxyz/notepad/tree/fix/303-formatted-text-typing)
+**Companion app:** [Elite Memo Pro API](https://github.com/deepanjanxyz/EliteMemoProAPI/releases/latest)
+
+### Editor
+- **Fast typing in formatted notes**: a bold, italic or underlined note no longer skips characters when typing quickly, and holding backspace deletes the whole run instead of one character. The formatting is applied in a stable output transformation, and the editor state is read late so typing does not recompose the screen.
+- **Keyboard shortcuts**: Ctrl+B/I/U for bold, italic and underline, Ctrl+K for a link, Ctrl+Shift+X for strikethrough, Ctrl+Shift+K to remove a link, Ctrl+Shift+7/8/9 for numbered list, bulleted list and checklist, Ctrl+F for find, Ctrl+S to save, Ctrl+Enter to save and close, Ctrl+N for a new text note, Ctrl+D for a new drawing note, and Esc to close the find bar.
+- **Shortcuts act on the body only while the body is focused**, so formatting keys no longer change the note while the title or find field is focused.
+- **Ctrl+N starts a fresh note**: it no longer reopens the note that was just saved.
+- **Home screen shortcuts**: Ctrl+N new text note, Ctrl+L new checklist, Ctrl+D new drawing note, Ctrl+Shift+V voice note, Ctrl+F search, Ctrl+A select all, Ctrl+G list/grid view, Ctrl+M drawer, Ctrl+, settings, Ctrl+Shift+P pin, Ctrl+Shift+A archive, Delete to trash, and Esc to clear the search or selection.
+
+### Audio notes
+- **Audio lines survive edits**: switching formats, saving and retrying a create no longer drops or duplicates the audio lines of a note, and a stale retry is rejected instead of overwriting newer text.
+- **Audio in backups**: restoring a backup writes each recording under a fresh name and rewrites the note references to match, and a failed audio restore reports the reason instead of silently continuing.
+- **Audio trimmer**: the trimmed WAV is built and swapped in atomically, so a failed trim leaves the original recording intact.
+
+### Companion and web
+- **Install permission screen on Android 7.0–7.1**: the app falls back to the app details screen instead of firing an unsupported settings action.
+- **Web UI viewport**: the interactive-widget viewport hint is applied only on Chrome and Edge, fixing the WebKit layout.
+
+### Under the hood
+- Fixed the remaining Android lint warnings (repeated JSON key literals, KTX URI calls, inlined API guard, empty super call).
+
 ## v1.3.0-beta01 (versionCode 58)
 
 **Code:** [feature/ktor-server-redesign](https://github.com/deepanjanxyz/notepad/tree/feature/ktor-server-redesign)

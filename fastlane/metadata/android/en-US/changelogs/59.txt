@@ -1,0 +1,6 @@
+Typing in formatted notes is fast again, plus keyboard shortcuts and audio note fixes.
+
+- Typing in bold/italic/underlined notes no longer skips characters or stops at one backspace.
+- Editor and home screen keyboard shortcuts: Ctrl+B/I/U, Ctrl+K, Ctrl+F, Ctrl+N, Ctrl+D, Ctrl+Shift+X, Ctrl+Shift+7/8/9 and more.
+- Audio notes keep their audio lines across edits, saves, backups and format switches.
+- Audio trimmer, backup restore and the web UI viewport fixes.

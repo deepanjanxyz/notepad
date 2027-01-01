@@ -105,7 +105,8 @@ object CompanionSyncEngine {
     ): SyncPlan {
         val activeLocal = localNotes.filterNot { it.inTrash }
         val localByKey = activeLocal.associateBy { normalizeKey(it.title, it.id.toString()) }
-        val remoteByKey = remoteNotes.associateBy { normalizeKey(it.title, it.id) }\n
+        val remoteByKey = remoteNotes.associateBy { normalizeKey(it.title, it.id) }
+
         val toImport = mutableListOf<RemoteNoteSnapshot>()
         val toPush = mutableListOf<Note>()
         val desktopPopups = mutableListOf<NoteSyncConflict>()

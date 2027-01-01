@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
@@ -421,7 +421,7 @@ private fun SidebarRail(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
             labels.forEach { tag ->
-                SidebarNavItem(Icons.Rounded.Label, tag, null, selectedTag == tag) { onSelectTag(tag) }
+                SidebarNavItem(Icons.AutoMirrored.Rounded.Label, tag, null, selectedTag == tag) { onSelectTag(tag) }
             }
 
             Spacer(Modifier.weight(1f))

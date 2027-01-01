@@ -1,6 +1,8 @@
 package com.deepanjanxyz.notepad.desktop
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -10,6 +12,7 @@ import com.deepanjanxyz.notepad.desktop.data.DesktopNoteStore
 import com.deepanjanxyz.notepad.desktop.ui.EliteMemoDesktopApp
 import com.deepanjanxyz.notepad.domain.model.ThemeMode
 import java.io.File
+import javax.imageio.ImageIO
 import org.jetbrains.skia.EncodedImageFormat
 
 private const val SCREENSHOT_WIDTH = 1280
@@ -27,9 +30,14 @@ fun main(args: Array<String>) {
 
     val store = DesktopNoteStore()
     application {
+        val windowIcon = runCatching {
+            val stream = object {}.javaClass.classLoader.getResourceAsStream("app_icon.png")
+            stream?.use { ImageIO.read(it)?.toComposeImageBitmap()?.let(::BitmapPainter) }
+        }.getOrNull()
         Window(
             onCloseRequest = ::exitApplication,
             title = "Elite Memo Pro ${AppVersion.VERSION_NAME}",
+            icon = windowIcon,
             state = rememberWindowState(width = SCREENSHOT_WIDTH.dp, height = SCREENSHOT_HEIGHT.dp)
         ) {
             EliteMemoDesktopApp(store = store)

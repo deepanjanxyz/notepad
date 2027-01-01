@@ -1,6 +1,7 @@
 package com.deepanjanxyz.notepad.desktop.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +86,7 @@ import com.deepanjanxyz.notepad.domain.model.ThemeMode
 import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
 import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
 import java.io.File
+import javax.imageio.ImageIO
 import com.deepanjanxyz.notepad.domain.util.NoteFilter
 import kotlinx.coroutines.launch
 
@@ -472,16 +475,30 @@ private fun SidebarRail(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Description,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
+                val appIconBitmap = remember {
+                    runCatching {
+                        val stream = object {}.javaClass.classLoader.getResourceAsStream("app_icon_128.png")
+                        stream?.use { ImageIO.read(it)?.toComposeImageBitmap() }
+                    }.getOrNull()
+                }
+                if (appIconBitmap != null) {
+                    Image(
+                        bitmap = appIconBitmap,
+                        contentDescription = "Elite Memo Pro",
+                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
                     )
+                } else {
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column {

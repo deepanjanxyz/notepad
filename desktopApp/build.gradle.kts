@@ -103,12 +103,14 @@ compose.desktop {
             windows {
                 menuGroup = "EliteMemoPro"
                 shortcut = true
+                iconFile.set(project.file("packaging/icons/app_icon.ico"))
             }
 
             linux {
                 packageName = "elitememopro"
                 shortcut = true
                 menuGroup = "Office"
+                iconFile.set(project.file("packaging/icons/app_icon.png"))
             }
 
             macOS {

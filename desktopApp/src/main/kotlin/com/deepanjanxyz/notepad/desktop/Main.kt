@@ -29,7 +29,7 @@ fun main(args: Array<String>) {
     application {
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Elite Memo Pro",
+            title = "Elite Memo Pro ${AppVersion.VERSION_NAME}",
             state = rememberWindowState(width = SCREENSHOT_WIDTH.dp, height = SCREENSHOT_HEIGHT.dp)
         ) {
             EliteMemoDesktopApp(store = store)

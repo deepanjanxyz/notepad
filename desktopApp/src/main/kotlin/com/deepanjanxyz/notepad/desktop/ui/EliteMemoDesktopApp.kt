@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.deepanjanxyz.notepad.desktop.AppVersion
 import com.deepanjanxyz.notepad.desktop.data.DesktopNoteStore
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncEngine
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncResult
@@ -382,7 +383,7 @@ private fun SidebarRail(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Elite Memo Pro", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Desktop • Shared KMP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("v${AppVersion.VERSION_NAME} • Shared KMP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 

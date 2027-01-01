@@ -6,6 +6,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val appVersionProperties = Properties().apply {
+    val versionFile = rootProject.file("version.properties")
+    require(versionFile.isFile) { "Missing root version.properties" }
+    FileInputStream(versionFile).use { load(it) }
+}
+val sharedVersionCode = appVersionProperties.getProperty("versionCode").trim().toInt()
+val sharedVersionName = appVersionProperties.getProperty("versionName").trim()
+
 val localProperties = Properties().apply {
     val localPropFile = projectDir.resolve("local.properties")
     if (localPropFile.isFile) {
@@ -38,8 +46,8 @@ android {
     defaultConfig {
         applicationId = "com.deepanjanxyz.notepad"
         targetSdk = 37
-        versionCode = 59
-        versionName = "1.3.0-beta02"
+        versionCode = sharedVersionCode
+        versionName = sharedVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

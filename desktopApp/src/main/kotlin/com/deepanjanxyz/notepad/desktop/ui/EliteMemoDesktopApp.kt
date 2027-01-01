@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.desktop.AppVersion
+import com.deepanjanxyz.notepad.desktop.data.DesktopBackupManager
 import com.deepanjanxyz.notepad.desktop.data.DesktopNoteStore
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncEngine
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncResult
@@ -79,6 +81,9 @@ import com.deepanjanxyz.notepad.desktop.theme.noteCardMutedForeground
 import com.deepanjanxyz.notepad.domain.model.AppSettings
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.ThemeMode
+import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
+import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
+import java.io.File
 import com.deepanjanxyz.notepad.domain.util.NoteFilter
 import kotlinx.coroutines.launch
 
@@ -108,12 +113,27 @@ fun EliteMemoDesktopApp(
     var editorContent by remember { mutableStateOf("") }
     var showColorDialog by remember { mutableStateOf(false) }
 
+    val storedSyncConfig by store.companionConfig.collectAsState(initial = store.snapshotCompanionConfig())
     var showSyncDialog by remember { mutableStateOf(false) }
-    var companionUrl by remember { mutableStateOf("https://192.168.1.25:8443") }
+    var draftSyncConfig by remember { mutableStateOf(storedSyncConfig) }
+    var syncPasswordInput by remember { mutableStateOf("") }
+    var sessionSyncPassword by remember { mutableStateOf("") }
     var companionToken by remember { mutableStateOf("") }
     var isSyncing by remember { mutableStateOf(false) }
-    var syncStatus by remember { mutableStateOf("Not paired yet") }
+    var syncStatus by remember { mutableStateOf("Locked • Not paired") }
     var pendingConflict by remember { mutableStateOf<NoteSyncConflict?>(null) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf("") }
+
+    LaunchedEffect(storedSyncConfig) {
+        draftSyncConfig = storedSyncConfig
+        syncStatus = when {
+            !storedSyncConfig.enabled -> "Sync disabled"
+            storedSyncConfig.connectionMode == CompanionConnectionMode.SAVED && storedSyncConfig.hasSavedPassword ->
+                if (storedSyncConfig.autoSync) "Locked • Auto-sync on" else "Locked • Manual sync"
+            else -> "Unsaved • Prompts before overwrite"
+        }
+    }
 
     val baseList = when (currentSection) {
         DesktopSection.NOTES -> activeNotes
@@ -157,7 +177,14 @@ fun EliteMemoDesktopApp(
                         currentSection = DesktopSection.NOTES
                         selectedTag = if (selectedTag == tag) null else tag
                     },
-                    onOpenSync = { showSyncDialog = true },
+                    onOpenSync = {
+                        draftSyncConfig = storedSyncConfig
+                        showSyncDialog = true
+                    },
+                    onOpenBackup = {
+                        backupStatus = ""
+                        showBackupDialog = true
+                    },
                     onToggleTheme = {
                         scope.launch {
                             store.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
@@ -290,16 +317,56 @@ fun EliteMemoDesktopApp(
 
         if (showSyncDialog) {
             CompanionSyncDialog(
-                endpoint = companionUrl,
+                config = draftSyncConfig,
+                passwordInput = syncPasswordInput,
                 token = companionToken,
                 isSyncing = isSyncing,
                 statusMessage = syncStatus,
-                onEndpointChange = { companionUrl = it },
+                onConfigChange = { draftSyncConfig = it },
+                onPasswordChange = { syncPasswordInput = it },
                 onTokenChange = { companionToken = it },
+                onSaveSettings = {
+                    val updatedConfig = if (syncPasswordInput.length >= SharedEncryptedBackup.MIN_PASSWORD_LENGTH) {
+                        val (saltHex, proofHex) = SharedEncryptedBackup.createPasswordProof(syncPasswordInput)
+                        sessionSyncPassword = syncPasswordInput
+                        draftSyncConfig.copy(passwordSaltHex = saltHex, passwordProofHex = proofHex)
+                    } else {
+                        draftSyncConfig
+                    }
+                    store.updateCompanionConfig(updatedConfig)
+                    draftSyncConfig = updatedConfig
+                    syncPasswordInput = ""
+                    syncStatus = if (updatedConfig.connectionMode == CompanionConnectionMode.SAVED) {
+                        "Saved encrypted pairing proof"
+                    } else {
+                        "Saved as unsaved connection (will ask before overwrite)"
+                    }
+                },
+                onSkipPassword = {
+                    sessionSyncPassword = ""
+                    syncPasswordInput = ""
+                    syncStatus = "Password skipped — will ask before overwriting"
+                },
                 onStartSync = {
                     scope.launch {
                         isSyncing = true
-                        when (val result = CompanionSyncEngine.fetchAndPlanSync(companionUrl, store.snapshotNotes(), companionToken)) {
+                        val activePassword = syncPasswordInput.ifBlank { sessionSyncPassword }
+                        if (draftSyncConfig.connectionMode == CompanionConnectionMode.SAVED &&
+                            draftSyncConfig.hasSavedPassword &&
+                            activePassword.isNotBlank() &&
+                            !CompanionSyncEngine.verifyPairingPassword(activePassword, draftSyncConfig)
+                        ) {
+                            syncStatus = "Sync password does not match saved pairing proof"
+                            isSyncing = false
+                            return@launch
+                        }
+                        if (activePassword.isNotBlank()) sessionSyncPassword = activePassword
+                        when (val result = CompanionSyncEngine.fetchAndPlanSync(
+                            baseUrl = draftSyncConfig.endpoint,
+                            localNotes = store.snapshotNotes(),
+                            authToken = companionToken,
+                            syncPassword = activePassword
+                        )) {
                             is CompanionSyncResult.Connected -> {
                                 val plan = result.plan
                                 syncStatus = "Connected (${result.remoteCount} remote): ${plan.toImportLocally.size} import, ${plan.toPushToCompanion.size} push, ${plan.conflictsForDesktopPopup.size} desktop conflict(s), ${plan.conflictsDeferredToCompanion.size} deferred to companion."
@@ -316,6 +383,34 @@ fun EliteMemoDesktopApp(
                     }
                 },
                 onDismiss = { showSyncDialog = false }
+            )
+        }
+
+        if (showBackupDialog) {
+            BackupRestoreDialog(
+                defaultBackupDirPath = DesktopBackupManager.defaultBackupDir().absolutePath,
+                statusMessage = backupStatus,
+                onExportPlainJson = {
+                    runCatching { DesktopBackupManager.exportPlainJson(store.snapshotNotes()) }
+                        .onSuccess { backupStatus = "Saved plain JSON backup: ${it.absolutePath}" }
+                        .onFailure { backupStatus = "Export failed: ${it.message}" }
+                },
+                onExportEncrypted = { password ->
+                    runCatching { DesktopBackupManager.exportEncryptedBackup(store.snapshotNotes(), password) }
+                        .onSuccess { backupStatus = "Saved encrypted backup: ${it.absolutePath}" }
+                        .onFailure { backupStatus = "Encrypted export failed: ${it.message}" }
+                },
+                onImportBackup = { filePath, password ->
+                    scope.launch {
+                        DesktopBackupManager.importBackup(File(filePath), password)
+                            .onSuccess { notes ->
+                                val count = store.importBackupNotes(notes)
+                                backupStatus = "Restored $count note(s) from backup"
+                            }
+                            .onFailure { backupStatus = "Import failed: ${it.message}" }
+                    }
+                },
+                onDismiss = { showBackupDialog = false }
             )
         }
 
@@ -338,6 +433,13 @@ fun EliteMemoDesktopApp(
                     syncStatus = "Updated \"${conflict.localNote.title}\" from companion"
                     pendingConflict = null
                 },
+                onKeepBoth = {
+                    scope.launch {
+                        store.insertOrUpdate(CompanionSyncEngine.buildConflictCopyNote(conflict))
+                    }
+                    syncStatus = "Kept both versions of \"${conflict.localNote.title}\""
+                    pendingConflict = null
+                },
                 onLater = { pendingConflict = null }
             )
         }
@@ -357,6 +459,7 @@ private fun SidebarRail(
     onSelectSection: (DesktopSection) -> Unit,
     onSelectTag: (String) -> Unit,
     onOpenSync: () -> Unit,
+    onOpenBackup: () -> Unit,
     onToggleTheme: () -> Unit,
     onCreateNote: () -> Unit
 ) {
@@ -443,6 +546,26 @@ private fun SidebarRail(
             }
 
             Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenBackup)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Backup & Restore", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Spacer(Modifier.height(4.dp))
 
             Row(
                 modifier = Modifier

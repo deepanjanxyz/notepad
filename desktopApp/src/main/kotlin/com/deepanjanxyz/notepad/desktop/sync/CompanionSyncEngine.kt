@@ -2,6 +2,8 @@ package com.deepanjanxyz.notepad.desktop.sync
 
 import com.deepanjanxyz.notepad.desktop.data.DesktopJsonCodec
 import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.security.CompanionSyncConfig
+import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -56,6 +58,43 @@ sealed interface CompanionSyncResult {
 
 object CompanionSyncEngine {
 
+    /** Encrypts a sync payload using the shared EMPENC01 envelope format. */
+    fun encryptSyncPayload(plaintextJson: String, password: String): ByteArray =
+        SharedEncryptedBackup.encrypt(plaintextJson, password)
+
+    /** Decrypts an EMPENC01 sync payload received from another device. */
+    fun decryptSyncPayload(bytes: ByteArray, password: String): SharedEncryptedBackup.ReadResult =
+        SharedEncryptedBackup.decrypt(bytes, password)
+
+    /** Verifies an entered pairing password against the stored non-reversible PBKDF2 proof. */
+    fun verifyPairingPassword(password: String, config: CompanionSyncConfig): Boolean =
+        SharedEncryptedBackup.verifyPasswordProof(
+            password = password,
+            saltHex = config.passwordSaltHex,
+            proofHex = config.passwordProofHex
+        )
+
+    /**
+     * Builds a preserved duplicate note when the user chooses `KEEP_BOTH`
+     * in the conflict resolution popup.
+     */
+    fun buildConflictCopyNote(
+        conflict: NoteSyncConflict,
+        now: Long = System.currentTimeMillis()
+    ): Note {
+        val baseTitle = conflict.remoteNote.title.ifBlank { conflict.localNote.title.ifBlank { "Untitled" } }
+        return conflict.localNote.copy(
+            id = 0L,
+            title = "$baseTitle (Conflict copy)",
+            content = conflict.remoteNote.content,
+            colorIndex = conflict.remoteNote.colorIndex,
+            isPinned = false,
+            tags = (conflict.localNote.tags + conflict.remoteNote.tags).distinct(),
+            createdAt = now,
+            updatedAt = now
+        )
+    }
+
     /**
      * Pure business logic comparing local notes against companion snapshots.
      * Matches notes by title (case-insensitive) when numeric IDs are not aligned.
@@ -66,8 +105,7 @@ object CompanionSyncEngine {
     ): SyncPlan {
         val activeLocal = localNotes.filterNot { it.inTrash }
         val localByKey = activeLocal.associateBy { normalizeKey(it.title, it.id.toString()) }
-        val remoteByKey = remoteNotes.associateBy { normalizeKey(it.title, it.id) }
-
+        val remoteByKey = remoteNotes.associateBy { normalizeKey(it.title, it.id) }\n
         val toImport = mutableListOf<RemoteNoteSnapshot>()
         val toPush = mutableListOf<Note>()
         val desktopPopups = mutableListOf<NoteSyncConflict>()
@@ -112,7 +150,8 @@ object CompanionSyncEngine {
     suspend fun fetchAndPlanSync(
         baseUrl: String,
         localNotes: List<Note>,
-        authToken: String = ""
+        authToken: String = "",
+        syncPassword: String = ""
     ): CompanionSyncResult = withContext(Dispatchers.IO) {
         val normalized = baseUrl.trim().trimEnd('/')
         if (normalized.isBlank()) {
@@ -128,19 +167,39 @@ object CompanionSyncEngine {
                 .timeout(Duration.ofSeconds(6))
                 .apply {
                     if (authToken.isNotBlank()) header("Authorization", "Bearer $authToken")
+                    if (syncPassword.isNotBlank()) header("X-EliteMemo-Encrypted", "EMPENC01")
                 }
                 .GET()
                 .build()
 
-            val listResp = client.send(listReq, HttpResponse.BodyHandlers.ofString())
+            val listResp = client.send(listReq, HttpResponse.BodyHandlers.ofByteArray())
             if (listResp.statusCode() !in 200..299) {
                 return@withContext CompanionSyncResult.Failed(
                     normalized,
                     "Companion returned HTTP ${listResp.statusCode()}"
                 )
             }
-            val remoteNotes = parseRemoteNotes(listResp.body()).map { summary ->
-                fetchNoteDetailOrFallback(client, normalized, authToken, summary)
+            val rawBytes = listResp.body()
+            val decodedBody = if (SharedEncryptedBackup.isEncrypted(rawBytes)) {
+                if (syncPassword.isBlank()) {
+                    return@withContext CompanionSyncResult.Failed(
+                        normalized,
+                        "Companion payload is encrypted. Enter your sync password."
+                    )
+                }
+                when (val decrypted = decryptSyncPayload(rawBytes, syncPassword)) {
+                    is SharedEncryptedBackup.ReadResult.Success -> decrypted.json
+                    SharedEncryptedBackup.ReadResult.WrongPassword ->
+                        return@withContext CompanionSyncResult.Failed(normalized, "Wrong sync password")
+                    else ->
+                        return@withContext CompanionSyncResult.Failed(normalized, "Invalid encrypted sync payload")
+                }
+            } else {
+                rawBytes.toString(Charsets.UTF_8)
+            }
+
+            val remoteNotes = parseRemoteNotes(decodedBody).map { summary ->
+                fetchNoteDetailOrFallback(client, normalized, authToken, syncPassword, summary)
             }
             val plan = computeSyncPlan(localNotes, remoteNotes)
             CompanionSyncResult.Connected(
@@ -177,6 +236,7 @@ object CompanionSyncEngine {
         client: HttpClient,
         baseUrl: String,
         authToken: String,
+        syncPassword: String,
         summary: RemoteNoteSnapshot
     ): RemoteNoteSnapshot {
         val encodedId = URLEncoder.encode(summary.id, Charsets.UTF_8)
@@ -185,12 +245,20 @@ object CompanionSyncEngine {
             .timeout(Duration.ofSeconds(4))
             .apply {
                 if (authToken.isNotBlank()) header("Authorization", "Bearer $authToken")
+                if (syncPassword.isNotBlank()) header("X-EliteMemo-Encrypted", "EMPENC01")
             }
             .GET()
             .build()
-        val resp = runCatching { client.send(req, HttpResponse.BodyHandlers.ofString()) }.getOrNull()
+        val resp = runCatching { client.send(req, HttpResponse.BodyHandlers.ofByteArray()) }.getOrNull()
         if (resp == null || resp.statusCode() !in 200..299) return summary
-        val detail = DesktopJsonCodec.parseObject(resp.body()) ?: return summary
+        val raw = resp.body()
+        val body = if (SharedEncryptedBackup.isEncrypted(raw)) {
+            if (syncPassword.isBlank()) return summary
+            (decryptSyncPayload(raw, syncPassword) as? SharedEncryptedBackup.ReadResult.Success)?.json ?: return summary
+        } else {
+            raw.toString(Charsets.UTF_8)
+        }
+        val detail = DesktopJsonCodec.parseObject(body) ?: return summary
         return summary.copy(
             content = detail["content"] as? String ?: summary.content,
             title = detail["title"] as? String ?: summary.title

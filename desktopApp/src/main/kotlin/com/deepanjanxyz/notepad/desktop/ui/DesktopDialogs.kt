@@ -17,33 +17,46 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.deepanjanxyz.notepad.desktop.sync.NoteSyncConflict
 import com.deepanjanxyz.notepad.desktop.theme.NoteColorNames
 import com.deepanjanxyz.notepad.desktop.theme.NoteColorOptions
+import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
+import com.deepanjanxyz.notepad.domain.security.CompanionSyncConfig
+import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -115,15 +128,22 @@ fun NoteColorPickerDialog(
 
 @Composable
 fun CompanionSyncDialog(
-    endpoint: String,
+    config: CompanionSyncConfig,
+    passwordInput: String,
     token: String,
     isSyncing: Boolean,
     statusMessage: String,
-    onEndpointChange: (String) -> Unit,
+    onConfigChange: (CompanionSyncConfig) -> Unit,
+    onPasswordChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
+    onSaveSettings: () -> Unit,
+    onSkipPassword: () -> Unit,
     onStartSync: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val canSave = config.canSave(passwordInput)
+    val needsPasswordWarning = config.connectionMode == CompanionConnectionMode.SAVED && !canSave
+
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -133,22 +153,91 @@ fun CompanionSyncDialog(
                 tint = MaterialTheme.colorScheme.primary
             )
         },
-        title = { Text("Sync with EliteMemoProAPI", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("Companion Sync & Lock", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Text(
-                    text = "Connect to the Android companion's local WebUI server. All system permissions stay on the companion app; conflicts prompt on whichever device has the newest update.",
+                    text = "Synced data stays encrypted (EMPENC01 AES-256-GCM) so other devices on the network cannot read your notes without your pairing password.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Enable companion sync", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = config.enabled,
+                        onCheckedChange = { onConfigChange(config.copy(enabled = it)) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-sync when password matches", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (config.autoSync) "Automatic" else "Manual (Sync Now button)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = config.autoSync,
+                        onCheckedChange = { onConfigChange(config.copy(autoSync = it)) }
+                    )
+                }
+
+                Text("Connection mode", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = config.connectionMode == CompanionConnectionMode.SAVED,
+                        onClick = { onConfigChange(config.copy(connectionMode = CompanionConnectionMode.SAVED)) },
+                        label = { Text("Saved (Password required)") }
+                    )
+                    FilterChip(
+                        selected = config.connectionMode == CompanionConnectionMode.UNSAVED,
+                        onClick = { onConfigChange(config.copy(connectionMode = CompanionConnectionMode.UNSAVED)) },
+                        label = { Text("Unsaved (Ask before overwrite)") }
+                    )
+                }
+
                 OutlinedTextField(
-                    value = endpoint,
-                    onValueChange = onEndpointChange,
+                    value = config.endpoint,
+                    onValueChange = { onConfigChange(config.copy(endpoint = it)) },
                     label = { Text("Companion LAN URL") },
                     placeholder = { Text("https://192.168.1.25:8443") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = onPasswordChange,
+                    label = {
+                        Text(
+                            if (config.hasSavedPassword) "Sync password (saved — enter to unlock/change)"
+                            else if (config.connectionMode == CompanionConnectionMode.SAVED) "Sync password (required)"
+                            else "Sync password (optional / skippable)"
+                        )
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = needsPasswordWarning,
+                    supportingText = if (needsPasswordWarning) {
+                        { Text("Minimum ${SharedEncryptedBackup.MIN_PASSWORD_LENGTH} characters required for Saved connections") }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 OutlinedTextField(
                     value = token,
                     onValueChange = onTokenChange,
@@ -156,6 +245,7 @@ fun CompanionSyncDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 if (statusMessage.isNotBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -172,23 +262,139 @@ fun CompanionSyncDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (config.connectionMode == CompanionConnectionMode.UNSAVED) {
+                    TextButton(onClick = onSkipPassword) { Text("Skip Password") }
+                }
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
         },
         confirmButton = {
-            Button(
-                onClick = onStartSync,
-                enabled = !isSyncing
-            ) {
-                if (isSyncing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onSaveSettings,
+                    enabled = canSave
+                ) {
+                    Text("Save")
                 }
-                Text(if (isSyncing) "Syncing..." else "Scan & Sync")
+                Button(
+                    onClick = onStartSync,
+                    enabled = !isSyncing && canSave
+                ) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (isSyncing) "Syncing..." else "Sync Now")
+                }
             }
+        }
+    )
+}
+
+@Composable
+fun BackupRestoreDialog(
+    defaultBackupDirPath: String,
+    statusMessage: String,
+    onExportPlainJson: () -> Unit,
+    onExportEncrypted: (password: String) -> Unit,
+    onImportBackup: (filePath: String, password: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var encryptPassword by remember { mutableStateOf("") }
+    var importPath by remember { mutableStateOf("$defaultBackupDirPath/${SharedEncryptedBackup.PLAIN_BACKUP_FILE_NAME}") }
+    var importPassword by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text("Backup & Restore", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Export plain JSON (${SharedEncryptedBackup.PLAIN_BACKUP_FILE_NAME}) or Android-compatible encrypted ${SharedEncryptedBackup.FILE_SUFFIX} backups.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedButton(
+                    onClick = onExportPlainJson,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Export Plain JSON Backup")
+                }
+
+                OutlinedTextField(
+                    value = encryptPassword,
+                    onValueChange = { encryptPassword = it },
+                    label = { Text("Encryption password (min ${SharedEncryptedBackup.MIN_PASSWORD_LENGTH} chars)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = { onExportEncrypted(encryptPassword) },
+                    enabled = encryptPassword.length >= SharedEncryptedBackup.MIN_PASSWORD_LENGTH,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Export Encrypted .empbackup")
+                }
+
+                Text("Restore from backup file", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = importPath,
+                    onValueChange = { importPath = it },
+                    label = { Text("Backup file path (.json or .empbackup)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = importPassword,
+                    onValueChange = { importPassword = it },
+                    label = { Text("Password (if encrypted)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = { onImportBackup(importPath.trim(), importPassword) },
+                    enabled = importPath.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Import / Restore Notes")
+                }
+
+                if (statusMessage.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
 }
@@ -198,6 +404,7 @@ fun SyncConflictPopupDialog(
     conflict: NoteSyncConflict,
     onKeepDesktopOverwriteCompanion: () -> Unit,
     onAcceptCompanionVersion: () -> Unit,
+    onKeepBoth: () -> Unit,
     onLater: () -> Unit
 ) {
     val formatter = SimpleDateFormat("MMM d, yyyy HH:mm:ss", Locale.getDefault())
@@ -230,7 +437,7 @@ fun SyncConflictPopupDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "\"${conflict.localNote.title.ifBlank { "Untitled" }}\" has a newer update on this desktop than on the companion. Confirm before overwriting.",
+                    text = "\"${conflict.localNote.title.ifBlank { "Untitled" }}\" has conflicting changes. Choose whether to overwrite with one version or keep both.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 ConflictVersionCard(
@@ -248,9 +455,10 @@ fun SyncConflictPopupDialog(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = onLater) { Text("Later") }
-                OutlinedButton(onClick = onAcceptCompanionVersion) { Text("Use Companion") }
+                OutlinedButton(onClick = onAcceptCompanionVersion) { Text("Use Other") }
+                OutlinedButton(onClick = onKeepBoth) { Text("Keep Both") }
             }
         },
         confirmButton = {

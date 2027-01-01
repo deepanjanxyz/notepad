@@ -6,6 +6,8 @@ import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.ThemeMode
 import com.deepanjanxyz.notepad.domain.repository.NoteRepository
 import com.deepanjanxyz.notepad.domain.repository.SettingsRepository
+import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
+import com.deepanjanxyz.notepad.domain.security.CompanionSyncConfig
 import com.deepanjanxyz.notepad.domain.util.NoteFilter
 import java.io.File
 import java.text.SimpleDateFormat
@@ -30,6 +32,7 @@ class DesktopNoteStore(
     private val notesFlow = MutableStateFlow<List<Note>>(emptyList())
     private val labelsFlow = MutableStateFlow<List<Label>>(emptyList())
     private val settingsFlow = MutableStateFlow(AppSettings(themeMode = ThemeMode.DARK))
+    private val companionConfigFlow = MutableStateFlow(CompanionSyncConfig())
     private var nextNoteId = 1L
     private var nextLabelId = 1L
 
@@ -231,6 +234,37 @@ class DesktopNoteStore(
     override suspend fun setCustomOrderAndSort(order: List<Long>, sortOption: String) =
         updateSettings { it.copy(customOrder = order, sortOption = sortOption) }
 
+    val companionConfig: Flow<CompanionSyncConfig> = companionConfigFlow
+
+    fun snapshotCompanionConfig(): CompanionSyncConfig = companionConfigFlow.value
+
+    fun updateCompanionConfig(config: CompanionSyncConfig) = synchronized(lock) {
+        companionConfigFlow.value = config
+        persistToDisk()
+    }
+
+    suspend fun importBackupNotes(imported: List<Note>): Int = synchronized(lock) {
+        var count = 0
+        imported.forEach { incoming ->
+            val now = System.currentTimeMillis()
+            val resolvedId = nextNoteId++
+            val saved = incoming.copy(
+                id = resolvedId,
+                createdAt = if (incoming.createdAt > 0L) incoming.createdAt else now,
+                updatedAt = if (incoming.updatedAt > 0L) incoming.updatedAt else now,
+                date = incoming.date.ifBlank { dateFormatter.format(Date(now)) }
+            )
+            notesFlow.update { current ->
+                (listOf(saved) + current).sortedWith(
+                    compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
+                )
+            }
+            count++
+        }
+        if (count > 0) persistToDisk()
+        count
+    }
+
     fun snapshotNotes(): List<Note> = notesFlow.value
 
     private suspend fun updateNotes(ids: List<Long>, transform: (Note, Long) -> Note) = synchronized(lock) {
@@ -325,11 +359,19 @@ class DesktopNoteStore(
             }
         }
         val s = settingsFlow.value
+        val c = companionConfigFlow.value
         val payload = buildString {
             append("{\"settings\":{")
             append("\"themeMode\":").append(DesktopJsonCodec.quote(s.themeMode))
             append(",\"isGridLayout\":").append(s.isGridLayout)
             append(",\"sortOption\":").append(DesktopJsonCodec.quote(s.sortOption))
+            append("},\"companionSync\":{")
+            append("\"enabled\":").append(c.enabled)
+            append(",\"autoSync\":").append(c.autoSync)
+            append(",\"connectionMode\":").append(DesktopJsonCodec.quote(c.connectionMode.name))
+            append(",\"endpoint\":").append(DesktopJsonCodec.quote(c.endpoint))
+            append(",\"passwordSaltHex\":").append(DesktopJsonCodec.quote(c.passwordSaltHex))
+            append(",\"passwordProofHex\":").append(DesktopJsonCodec.quote(c.passwordProofHex))
             append("},\"labels\":[").append(labelsJson).append(']')
             append(",\"notes\":[").append(notesJson).append(']')
             append('}')
@@ -352,6 +394,20 @@ class DesktopNoteStore(
                 themeMode = settingsMap["themeMode"] as? String ?: ThemeMode.DARK,
                 isGridLayout = settingsMap["isGridLayout"] as? Boolean ?: true,
                 sortOption = settingsMap["sortOption"] as? String ?: "LAST_MODIFIED"
+            )
+        }
+        val syncMap = root["companionSync"] as? Map<String, Any?>
+        if (syncMap != null) {
+            val modeName = syncMap["connectionMode"] as? String ?: CompanionConnectionMode.UNSAVED.name
+            val mode = CompanionConnectionMode.entries.firstOrNull { it.name == modeName }
+                ?: CompanionConnectionMode.UNSAVED
+            companionConfigFlow.value = CompanionSyncConfig(
+                enabled = syncMap["enabled"] as? Boolean ?: false,
+                autoSync = syncMap["autoSync"] as? Boolean ?: false,
+                connectionMode = mode,
+                endpoint = syncMap["endpoint"] as? String ?: "https://192.168.1.25:8443",
+                passwordSaltHex = syncMap["passwordSaltHex"] as? String ?: "",
+                passwordProofHex = syncMap["passwordProofHex"] as? String ?: ""
             )
         }
         val labelsList = (root["labels"] as? List<Any?>).orEmpty().mapNotNull { item ->

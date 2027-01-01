@@ -25,6 +25,7 @@ buildscript {
 
 plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+    id("org.jetbrains.compose") version "1.11.1" apply false
     id("com.google.devtools.ksp") version "2.3.14" apply false
     id("androidx.room") version "2.8.5" apply false
     id("dev.detekt") version "2.0.0-alpha.6" apply false

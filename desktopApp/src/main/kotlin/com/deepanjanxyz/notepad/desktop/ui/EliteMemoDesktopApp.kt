@@ -1,0 +1,741 @@
+package com.deepanjanxyz.notepad.desktop.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.deepanjanxyz.notepad.desktop.data.DesktopNoteStore
+import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncEngine
+import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncResult
+import com.deepanjanxyz.notepad.desktop.sync.NoteSyncConflict
+import com.deepanjanxyz.notepad.desktop.theme.DangerRed
+import com.deepanjanxyz.notepad.desktop.theme.EliteMemoDesktopTheme
+import com.deepanjanxyz.notepad.desktop.theme.noteCardBackground
+import com.deepanjanxyz.notepad.desktop.theme.noteCardForeground
+import com.deepanjanxyz.notepad.desktop.theme.noteCardMutedForeground
+import com.deepanjanxyz.notepad.domain.model.AppSettings
+import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.ThemeMode
+import com.deepanjanxyz.notepad.domain.util.NoteFilter
+import kotlinx.coroutines.launch
+
+enum class DesktopSection(val title: String) {
+    NOTES("Notes"),
+    ARCHIVE("Archive"),
+    TRASH("Trash")
+}
+
+@Composable
+fun EliteMemoDesktopApp(
+    store: DesktopNoteStore,
+    forcedThemeMode: String? = null
+) {
+    val scope = rememberCoroutineScope()
+    val settings by store.settings.collectAsState(initial = AppSettings(themeMode = ThemeMode.DARK))
+    val activeNotes by store.getAllNotes().collectAsState(initial = emptyList())
+    val archiveNotes by store.getArchiveNotes().collectAsState(initial = emptyList())
+    val trashNotes by store.getTrashNotes().collectAsState(initial = emptyList())
+    val labels by store.getAllLabels().collectAsState(initial = emptyList())
+
+    var currentSection by remember { mutableStateOf(DesktopSection.NOTES) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedTag by remember { mutableStateOf<String?>(null) }
+    var selectedNoteId by remember { mutableStateOf<Long?>(null) }
+    var editorTitle by remember { mutableStateOf("") }
+    var editorContent by remember { mutableStateOf("") }
+    var showColorDialog by remember { mutableStateOf(false) }
+
+    var showSyncDialog by remember { mutableStateOf(false) }
+    var companionUrl by remember { mutableStateOf("https://192.168.1.25:8443") }
+    var companionToken by remember { mutableStateOf("") }
+    var isSyncing by remember { mutableStateOf(false) }
+    var syncStatus by remember { mutableStateOf("Not paired yet") }
+    var pendingConflict by remember { mutableStateOf<NoteSyncConflict?>(null) }
+
+    val baseList = when (currentSection) {
+        DesktopSection.NOTES -> activeNotes
+        DesktopSection.ARCHIVE -> archiveNotes
+        DesktopSection.TRASH -> trashNotes
+    }
+    val visibleNotes = remember(baseList, searchQuery, selectedTag) {
+        NoteFilter.filterNotes(baseList, searchQuery, colorFilter = null, tagFilter = selectedTag)
+    }
+    val selectedNote = remember(visibleNotes, baseList, selectedNoteId) {
+        val targetId = selectedNoteId ?: visibleNotes.firstOrNull()?.id
+        baseList.firstOrNull { it.id == targetId } ?: visibleNotes.firstOrNull()
+    }
+
+    LaunchedEffect(selectedNote?.id) {
+        editorTitle = selectedNote?.title.orEmpty()
+        editorContent = selectedNote?.content.orEmpty()
+        selectedNoteId = selectedNote?.id
+    }
+
+    val effectiveTheme = forcedThemeMode ?: settings.themeMode
+    val isDark = effectiveTheme != ThemeMode.LIGHT
+
+    EliteMemoDesktopTheme(themeMode = effectiveTheme) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                SidebarRail(
+                    currentSection = currentSection,
+                    labels = labels,
+                    selectedTag = selectedTag,
+                    activeCount = activeNotes.size,
+                    archiveCount = archiveNotes.size,
+                    trashCount = trashNotes.size,
+                    isDark = isDark,
+                    syncStatus = syncStatus,
+                    onSelectSection = {
+                        currentSection = it
+                        selectedTag = null
+                    },
+                    onSelectTag = { tag ->
+                        currentSection = DesktopSection.NOTES
+                        selectedTag = if (selectedTag == tag) null else tag
+                    },
+                    onOpenSync = { showSyncDialog = true },
+                    onToggleTheme = {
+                        scope.launch {
+                            store.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                        }
+                    },
+                    onCreateNote = {
+                        scope.launch {
+                            val newId = store.insertOrUpdate(Note(title = "", content = ""))
+                            currentSection = DesktopSection.NOTES
+                            selectedTag = null
+                            selectedNoteId = newId
+                        }
+                    }
+                )
+
+                Column(modifier = Modifier.weight(1.05f).fillMaxHeight().padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    TopSearchBar(
+                        query = searchQuery,
+                        isGridLayout = settings.isGridLayout,
+                        sectionTitle = selectedTag?.let { "#$it" } ?: currentSection.title,
+                        onQueryChange = { searchQuery = it },
+                        onToggleLayout = { scope.launch { store.setGridLayout(!settings.isGridLayout) } },
+                        onEmptyTrash = if (currentSection == DesktopSection.TRASH && trashNotes.isNotEmpty()) {
+                            { scope.launch { store.emptyTrash() } }
+                        } else {
+                            null
+                        }
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    if (visibleNotes.isEmpty()) {
+                        EmptyNotesState(section = currentSection, query = searchQuery)
+                    } else if (settings.isGridLayout) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 210.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(visibleNotes, key = { it.id }) { note ->
+                                NoteCardItem(
+                                    note = note,
+                                    isSelected = note.id == selectedNote?.id,
+                                    onClick = { selectedNoteId = note.id }
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(visibleNotes, key = { it.id }) { note ->
+                                NoteCardItem(
+                                    note = note,
+                                    isSelected = note.id == selectedNote?.id,
+                                    onClick = { selectedNoteId = note.id }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                )
+
+                EditorPane(
+                    note = selectedNote,
+                    title = editorTitle,
+                    content = editorContent,
+                    onTitleChange = { value ->
+                        editorTitle = value
+                        selectedNote?.let { current ->
+                            scope.launch {
+                                store.insertOrUpdate(current.copy(title = value, content = editorContent, updatedAt = System.currentTimeMillis()))
+                            }
+                        }
+                    },
+                    onContentChange = { value ->
+                        editorContent = value
+                        selectedNote?.let { current ->
+                            scope.launch {
+                                store.insertOrUpdate(current.copy(title = editorTitle, content = value, updatedAt = System.currentTimeMillis()))
+                            }
+                        }
+                    },
+                    onTogglePin = {
+                        selectedNote?.let { scope.launch { store.togglePin(it.id, !it.isPinned) } }
+                    },
+                    onOpenColors = { showColorDialog = true },
+                    onArchiveToggle = {
+                        selectedNote?.let {
+                            scope.launch {
+                                if (it.inArchive) store.restoreFromArchive(it.id) else store.moveToArchive(it.id)
+                            }
+                        }
+                    },
+                    onTrashOrRestore = {
+                        selectedNote?.let {
+                            scope.launch {
+                                if (it.inTrash) store.restoreFromTrash(it.id) else store.moveToTrash(it.id)
+                            }
+                        }
+                    },
+                    onDeleteForever = {
+                        selectedNote?.let { scope.launch { store.permanentlyDelete(it.id) } }
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+        }
+
+        if (showColorDialog && selectedNote != null) {
+            NoteColorPickerDialog(
+                selectedColorIndex = selectedNote.colorIndex,
+                onSelect = { colorIndex ->
+                    scope.launch { store.updateNotesColor(listOf(selectedNote.id), colorIndex) }
+                    showColorDialog = false
+                },
+                onDismiss = { showColorDialog = false }
+            )
+        }
+
+        if (showSyncDialog) {
+            CompanionSyncDialog(
+                endpoint = companionUrl,
+                token = companionToken,
+                isSyncing = isSyncing,
+                statusMessage = syncStatus,
+                onEndpointChange = { companionUrl = it },
+                onTokenChange = { companionToken = it },
+                onStartSync = {
+                    scope.launch {
+                        isSyncing = true
+                        when (val result = CompanionSyncEngine.fetchAndPlanSync(companionUrl, store.snapshotNotes(), companionToken)) {
+                            is CompanionSyncResult.Connected -> {
+                                val plan = result.plan
+                                syncStatus = "Connected (${result.remoteCount} remote): ${plan.toImportLocally.size} import, ${plan.toPushToCompanion.size} push, ${plan.conflictsForDesktopPopup.size} desktop conflict(s), ${plan.conflictsDeferredToCompanion.size} deferred to companion."
+                                if (plan.conflictsForDesktopPopup.isNotEmpty()) {
+                                    pendingConflict = plan.conflictsForDesktopPopup.first()
+                                    showSyncDialog = false
+                                }
+                            }
+                            is CompanionSyncResult.Failed -> {
+                                syncStatus = "Sync failed: ${result.reason}"
+                            }
+                        }
+                        isSyncing = false
+                    }
+                },
+                onDismiss = { showSyncDialog = false }
+            )
+        }
+
+        pendingConflict?.let { conflict ->
+            SyncConflictPopupDialog(
+                conflict = conflict,
+                onKeepDesktopOverwriteCompanion = {
+                    syncStatus = "Kept newer desktop version for \"${conflict.localNote.title}\""
+                    pendingConflict = null
+                },
+                onAcceptCompanionVersion = {
+                    scope.launch {
+                        store.insertOrUpdate(
+                            conflict.localNote.copy(
+                                content = conflict.remoteNote.content,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    syncStatus = "Updated \"${conflict.localNote.title}\" from companion"
+                    pendingConflict = null
+                },
+                onLater = { pendingConflict = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidebarRail(
+    currentSection: DesktopSection,
+    labels: List<String>,
+    selectedTag: String?,
+    activeCount: Int,
+    archiveCount: Int,
+    trashCount: Int,
+    isDark: Boolean,
+    syncStatus: String,
+    onSelectSection: (DesktopSection) -> Unit,
+    onSelectTag: (String) -> Unit,
+    onOpenSync: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onCreateNote: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.width(236.dp).fillMaxHeight()
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Description,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Elite Memo Pro", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Text("Desktop • Shared KMP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Button(
+                onClick = onCreateNote,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(42.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("New note")
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            SidebarNavItem(Icons.Rounded.Description, "Notes", activeCount, currentSection == DesktopSection.NOTES && selectedTag == null) {
+                onSelectSection(DesktopSection.NOTES)
+            }
+            SidebarNavItem(Icons.Rounded.Archive, "Archive", archiveCount, currentSection == DesktopSection.ARCHIVE) {
+                onSelectSection(DesktopSection.ARCHIVE)
+            }
+            SidebarNavItem(Icons.Rounded.Delete, "Trash", trashCount, currentSection == DesktopSection.TRASH) {
+                onSelectSection(DesktopSection.TRASH)
+            }
+
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = "LABELS",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+            labels.forEach { tag ->
+                SidebarNavItem(Icons.Rounded.Label, tag, null, selectedTag == tag) { onSelectTag(tag) }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSync)
+            ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Companion Sync", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                        Text(syncStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleTheme)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(if (isDark) "Switch to Light" else "Switch to Dark", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidebarNavItem(
+    icon: ImageVector,
+    label: String,
+    count: Int?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
+    val fg = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal), color = fg, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (count != null && count > 0) {
+            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.78f))
+        }
+    }
+}
+
+@Composable
+private fun TopSearchBar(
+    query: String,
+    isGridLayout: Boolean,
+    sectionTitle: String,
+    onQueryChange: (String) -> Unit,
+    onToggleLayout: () -> Unit,
+    onEmptyTrash: (() -> Unit)?
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(sectionTitle, style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onEmptyTrash != null) {
+                    TextButton(onClick = onEmptyTrash) {
+                        Text("Empty trash", color = DangerRed)
+                    }
+                }
+                IconButton(onClick = onToggleLayout) {
+                    Icon(
+                        imageVector = if (isGridLayout) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                        contentDescription = "Toggle layout"
+                    )
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().height(44.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text("Search your notes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteCardItem(
+    note: Note,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val bg = noteCardBackground(note.colorIndex, MaterialTheme.colorScheme.surface)
+    val fg = noteCardForeground(note.colorIndex, MaterialTheme.colorScheme.onSurface)
+    val muted = noteCardMutedForeground(note.colorIndex, MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+        ),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = note.title.ifBlank { "Untitled" },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (note.isPinned) {
+                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = fg, modifier = Modifier.size(15.dp))
+                }
+            }
+            if (note.content.isNotBlank()) {
+                Text(
+                    text = note.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (note.tags.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    note.tags.take(3).forEach { tag ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = fg.copy(alpha = 0.14f)
+                        ) {
+                            Text(tag, style = MaterialTheme.typography.labelSmall, color = fg, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                        }
+                    }
+                }
+            }
+            Text(note.date, style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.78f))
+        }
+    }
+}
+
+@Composable
+private fun EditorPane(
+    note: Note?,
+    title: String,
+    content: String,
+    onTitleChange: (String) -> Unit,
+    onContentChange: (String) -> Unit,
+    onTogglePin: () -> Unit,
+    onOpenColors: () -> Unit,
+    onArchiveToggle: () -> Unit,
+    onTrashOrRestore: () -> Unit,
+    onDeleteForever: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (note == null) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text("Select a note or create a new one", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+
+    val bg = noteCardBackground(note.colorIndex, MaterialTheme.colorScheme.background)
+    val fg = noteCardForeground(note.colorIndex, MaterialTheme.colorScheme.onBackground)
+    val muted = noteCardMutedForeground(note.colorIndex, MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Column(modifier = modifier.background(bg).padding(22.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (note.inTrash) "In Trash • ${note.date}" else "Saved • ${note.date}",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!note.inTrash) {
+                    IconButton(onClick = onTogglePin) {
+                        Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = if (note.isPinned) MaterialTheme.colorScheme.primary else fg)
+                    }
+                    IconButton(onClick = onOpenColors) {
+                        Icon(Icons.Rounded.Palette, contentDescription = "Note color", tint = fg)
+                    }
+                    IconButton(onClick = onArchiveToggle) {
+                        Icon(if (note.inArchive) Icons.Rounded.Unarchive else Icons.Rounded.Archive, contentDescription = "Archive", tint = fg)
+                    }
+                    IconButton(onClick = onTrashOrRestore) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Move to trash", tint = fg)
+                    }
+                } else {
+                    IconButton(onClick = onTrashOrRestore) {
+                        Icon(Icons.Rounded.RestoreFromTrash, contentDescription = "Restore", tint = fg)
+                    }
+                    IconButton(onClick = onDeleteForever) {
+                        Icon(Icons.Rounded.DeleteForever, contentDescription = "Delete permanently", tint = DangerRed)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (title.isEmpty()) {
+                Text("Title", style = MaterialTheme.typography.headlineMedium, color = muted.copy(alpha = 0.65f))
+            }
+            BasicTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                readOnly = note.inTrash,
+                textStyle = MaterialTheme.typography.headlineMedium.copy(color = fg),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (content.isEmpty()) {
+                Text("Start writing your note...", style = MaterialTheme.typography.bodyLarge, color = muted.copy(alpha = 0.6f))
+            }
+            BasicTextField(
+                value = content,
+                onValueChange = onContentChange,
+                readOnly = note.inTrash,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = fg),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (note.tags.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+                note.tags.forEach { tag ->
+                    Surface(shape = CircleShape, color = fg.copy(alpha = 0.14f)) {
+                        Text("#$tag", style = MaterialTheme.typography.labelSmall, color = fg, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyNotesState(section: DesktopSection, query: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+            Text(
+                text = when {
+                    query.isNotBlank() -> "No notes match \"$query\""
+                    section == DesktopSection.ARCHIVE -> "No archived notes"
+                    section == DesktopSection.TRASH -> "Trash is empty"
+                    else -> "No notes yet"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

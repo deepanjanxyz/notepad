@@ -1,0 +1,407 @@
+package com.deepanjanxyz.notepad.desktop.data
+
+import com.deepanjanxyz.notepad.domain.model.AppSettings
+import com.deepanjanxyz.notepad.domain.model.Label
+import com.deepanjanxyz.notepad.domain.model.Note
+import com.deepanjanxyz.notepad.domain.model.ThemeMode
+import com.deepanjanxyz.notepad.domain.repository.NoteRepository
+import com.deepanjanxyz.notepad.domain.repository.SettingsRepository
+import com.deepanjanxyz.notepad.domain.util.NoteFilter
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+/**
+ * Pure-JVM implementation of [NoteRepository] and [SettingsRepository] backed
+ * by a local JSON file under the OS user data directory.
+ */
+class DesktopNoteStore(
+    private val storageFile: File = defaultStorageFile(),
+    seedDemoIfEmpty: Boolean = true
+) : NoteRepository, SettingsRepository {
+
+    private val lock = Any()
+    private val dateFormatter = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
+    private val notesFlow = MutableStateFlow<List<Note>>(emptyList())
+    private val labelsFlow = MutableStateFlow<List<Label>>(emptyList())
+    private val settingsFlow = MutableStateFlow(AppSettings(themeMode = ThemeMode.DARK))
+    private var nextNoteId = 1L
+    private var nextLabelId = 1L
+
+    init {
+        loadFromDisk()
+        if (seedDemoIfEmpty && notesFlow.value.isEmpty() && !storageFile.exists()) {
+            seedSampleData()
+            persistToDisk()
+        }
+    }
+
+    override val settings: Flow<AppSettings> = settingsFlow
+
+    override fun getAllNotes(): Flow<List<Note>> =
+        notesFlow.map { list -> list.filter { !it.inTrash && !it.inArchive } }
+
+    override fun getArchiveNotes(): Flow<List<Note>> =
+        notesFlow.map { list -> list.filter { !it.inTrash && it.inArchive } }
+
+    override fun getTrashNotes(): Flow<List<Note>> =
+        notesFlow.map { list -> list.filter { it.inTrash } }
+
+    override suspend fun getPinnedChecklistNotes(): List<Note> =
+        notesFlow.value.filter { !it.inTrash && !it.inArchive && it.isPinned && it.content.contains("- [") }
+
+    override fun searchNotes(query: String): Flow<List<Note>> =
+        getAllNotes().map { list -> NoteFilter.filterNotes(list, query) }
+
+    override suspend fun getNoteById(id: Long): Note? =
+        notesFlow.value.firstOrNull { it.id == id }
+
+    override suspend fun insertOrUpdate(note: Note): Long = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val existing = notesFlow.value.firstOrNull { note.id > 0L && it.id == note.id }
+        val resolvedId = existing?.id ?: if (note.id > 0L) {
+            nextNoteId = maxOf(nextNoteId, note.id + 1L)
+            note.id
+        } else {
+            nextNoteId++
+        }
+        val saved = note.copy(
+            id = resolvedId,
+            createdAt = if (note.createdAt > 0L) note.createdAt else existing?.createdAt ?: now,
+            updatedAt = if (note.updatedAt > 0L) note.updatedAt else now,
+            date = note.date.ifBlank { dateFormatter.format(Date(now)) }
+        )
+        notesFlow.update { current ->
+            val without = current.filterNot { it.id == resolvedId }
+            (listOf(saved) + without).sortedWith(
+                compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
+            )
+        }
+        persistToDisk()
+        resolvedId
+    }
+
+    override suspend fun moveToTrash(id: Long) = moveNotesToTrash(listOf(id))
+
+    override suspend fun moveNotesToTrash(ids: List<Long>) = updateNotes(ids) { note, now ->
+        note.copy(inTrash = true, inArchive = false, isPinned = false, trashedAt = now, updatedAt = now)
+    }
+
+    override suspend fun restoreFromTrash(id: Long) = restoreNotesFromTrash(listOf(id))
+
+    override suspend fun restoreNotesFromTrash(ids: List<Long>) = updateNotes(ids) { note, now ->
+        note.copy(inTrash = false, trashedAt = 0L, updatedAt = now)
+    }
+
+    override suspend fun moveToArchive(id: Long) = moveNotesToArchive(listOf(id))
+
+    override suspend fun moveNotesToArchive(ids: List<Long>) = updateNotes(ids) { note, now ->
+        note.copy(inArchive = true, isPinned = false, updatedAt = now)
+    }
+
+    override suspend fun restoreFromArchive(id: Long) = restoreNotesFromArchive(listOf(id))
+
+    override suspend fun restoreNotesFromArchive(ids: List<Long>) = updateNotes(ids) { note, now ->
+        note.copy(inArchive = false, updatedAt = now)
+    }
+
+    override suspend fun permanentlyDelete(id: Long) = permanentlyDeleteNotes(listOf(id))
+
+    override suspend fun permanentlyDeleteNotes(ids: List<Long>) = synchronized(lock) {
+        val target = ids.toSet()
+        notesFlow.update { list -> list.filterNot { it.id in target } }
+        persistToDisk()
+    }
+
+    override suspend fun emptyTrash() = synchronized(lock) {
+        notesFlow.update { list -> list.filterNot { it.inTrash } }
+        persistToDisk()
+    }
+
+    override suspend fun purgeExpiredTrash() = synchronized(lock) {
+        val cutoff = System.currentTimeMillis() - NoteRepository.TRASH_RETENTION_MILLIS
+        notesFlow.update { list ->
+            list.filterNot { it.inTrash && it.trashedAt > 0L && it.trashedAt < cutoff }
+        }
+        persistToDisk()
+    }
+
+    override suspend fun togglePin(id: Long, isPinned: Boolean) = updateNotes(listOf(id)) { note, now ->
+        note.copy(isPinned = isPinned, updatedAt = now)
+    }
+
+    override suspend fun updateReminderTime(id: Long, reminderTime: Long?) = updateNotes(listOf(id)) { note, now ->
+        note.copy(reminderTime = reminderTime, updatedAt = now)
+    }
+
+    override suspend fun toggleChecklistLine(noteId: Long, lineIndex: Int) = updateNotes(listOf(noteId)) { note, now ->
+        val lines = note.content.lines().toMutableList()
+        if (lineIndex !in lines.indices) return@updateNotes note
+        val line = lines[lineIndex]
+        lines[lineIndex] = when {
+            line.startsWith("- [ ] ") -> line.replaceFirst("- [ ] ", "- [x] ")
+            line.startsWith("- [x] ") -> line.replaceFirst("- [x] ", "- [ ] ")
+            else -> line
+        }
+        note.copy(content = lines.joinToString("\n"), updatedAt = now)
+    }
+
+    override suspend fun updateNotesColor(ids: List<Long>, colorIndex: Int) = updateNotes(ids) { note, now ->
+        note.copy(colorIndex = colorIndex, updatedAt = now)
+    }
+
+    override suspend fun setTagForNotes(ids: List<Long>, tag: String, enabled: Boolean) =
+        updateNotes(ids) { note, now ->
+            val clean = Label.sanitizeName(tag)
+            if (clean.isBlank()) return@updateNotes note
+            val updatedTags = if (enabled) {
+                (note.tags + clean).distinct()
+            } else {
+                note.tags.filterNot { it.equals(clean, ignoreCase = true) }
+            }
+            note.copy(tags = updatedTags, updatedAt = now)
+        }
+
+    override fun getAllLabels(): Flow<List<String>> = labelsFlow.map { list -> list.map { it.name } }
+
+    override fun getLabelDetails(): Flow<List<Label>> = labelsFlow
+
+    override suspend fun insertLabel(name: String) = insertLabel(name, null, null)
+
+    override suspend fun insertLabel(name: String, color: Long?, description: String?) = synchronized(lock) {
+        val clean = Label.sanitizeName(name)
+        if (clean.isBlank()) return@synchronized
+        if (labelsFlow.value.any { it.name.equals(clean, ignoreCase = true) }) return@synchronized
+        labelsFlow.update { current ->
+            current + Label(
+                id = nextLabelId++,
+                name = clean,
+                color = color,
+                description = Label.sanitizeDescription(description)
+            )
+        }
+        persistToDisk()
+    }
+
+    override suspend fun renameLabel(oldName: String, newName: String) =
+        updateLabel(oldName, newName, null, null)
+
+    override suspend fun updateLabel(oldName: String, newName: String, color: Long?, description: String?) =
+        synchronized(lock) {
+            val clean = Label.sanitizeName(newName)
+            if (clean.isBlank()) return@synchronized
+            labelsFlow.update { current ->
+                current.map { label ->
+                    if (label.name.equals(oldName, ignoreCase = true)) {
+                        label.copy(name = clean, color = color ?: label.color, description = Label.sanitizeDescription(description) ?: label.description)
+                    } else {
+                        label
+                    }
+                }
+            }
+            notesFlow.update { current ->
+                current.map { note ->
+                    val replaced = note.tags.map { if (it.equals(oldName, ignoreCase = true)) clean else it }.distinct()
+                    note.copy(tags = replaced)
+                }
+            }
+            persistToDisk()
+        }
+
+    override suspend fun deleteLabel(name: String) = synchronized(lock) {
+        labelsFlow.update { current -> current.filterNot { it.name.equals(name, ignoreCase = true) } }
+        notesFlow.update { current ->
+            current.map { note -> note.copy(tags = note.tags.filterNot { it.equals(name, ignoreCase = true) }) }
+        }
+        persistToDisk()
+    }
+
+    override suspend fun setThemeMode(themeMode: String) = updateSettings { it.copy(themeMode = themeMode) }
+    override suspend fun setGridLayout(isGridLayout: Boolean) = updateSettings { it.copy(isGridLayout = isGridLayout) }
+    override suspend fun setLockEnabled(enabled: Boolean) = updateSettings { it.copy(lockEnabled = enabled) }
+    override suspend fun setAutoBackup(enabled: Boolean) = updateSettings { it.copy(autoBackup = enabled) }
+    override suspend fun setLabelAppearanceEnabled(enabled: Boolean) = updateSettings { it.copy(labelAppearanceEnabled = enabled) }
+    override suspend fun setSortOption(sortOption: String) = updateSettings { it.copy(sortOption = sortOption) }
+    override suspend fun setCustomOrder(order: List<Long>) = updateSettings { it.copy(customOrder = order) }
+    override suspend fun setCustomOrderAndSort(order: List<Long>, sortOption: String) =
+        updateSettings { it.copy(customOrder = order, sortOption = sortOption) }
+
+    fun snapshotNotes(): List<Note> = notesFlow.value
+
+    private suspend fun updateNotes(ids: List<Long>, transform: (Note, Long) -> Note) = synchronized(lock) {
+        val target = ids.toSet()
+        val now = System.currentTimeMillis()
+        notesFlow.update { list ->
+            list.map { if (it.id in target) transform(it, now) else it }
+                .sortedWith(compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt })
+        }
+        persistToDisk()
+    }
+
+    private fun updateSettings(transform: (AppSettings) -> AppSettings) = synchronized(lock) {
+        settingsFlow.update(transform)
+        persistToDisk()
+    }
+
+    private fun seedSampleData() {
+        val now = System.currentTimeMillis()
+        labelsFlow.value = listOf(
+            Label(id = nextLabelId++, name = "Work", color = 0xFF1F4C68L),
+            Label(id = nextLabelId++, name = "Personal", color = 0xFF2C5535L),
+            Label(id = nextLabelId++, name = "Sync", color = 0xFF4B2354L)
+        )
+        notesFlow.value = listOf(
+            Note(
+                id = nextNoteId++,
+                title = "Welcome to Elite Memo Pro Desktop",
+                content = "Shared business logic powered by :domain (KMP/JVM).\nConsistent Material 3 theme with the Android app.\n\n- [x] Separate :desktopApp module\n- [x] Windows & Linux packaging ready\n- [ ] Pair with EliteMemoProAPI companion on LAN",
+                date = dateFormatter.format(Date(now)),
+                isPinned = true,
+                colorIndex = 7,
+                tags = listOf("Work", "Sync"),
+                createdAt = now - 3_600_000L,
+                updatedAt = now
+            ),
+            Note(
+                id = nextNoteId++,
+                title = "LAN Sync & Conflict Rule",
+                content = "When a note differs between Desktop and Companion:\nThe confirmation popup opens on whichever device holds the most recent updatedAt timestamp before overwriting.",
+                date = dateFormatter.format(Date(now - 7_200_000L)),
+                isPinned = false,
+                colorIndex = 8,
+                tags = listOf("Sync"),
+                createdAt = now - 7_200_000L,
+                updatedAt = now - 1_800_000L
+            ),
+            Note(
+                id = nextNoteId++,
+                title = "Release Checklist",
+                content = "- [x] Keep :app module untouched\n- [x] Match Android dark midnight palette\n- [ ] Verify Windows & Linux CI screenshots\n- [ ] Pair with companion HTTPS server",
+                date = dateFormatter.format(Date(now - 14_400_000L)),
+                isPinned = false,
+                colorIndex = 4,
+                tags = listOf("Personal", "Work"),
+                createdAt = now - 14_400_000L,
+                updatedAt = now - 3_600_000L
+            )
+        )
+    }
+
+    private fun persistToDisk() {
+        val parent = storageFile.parentFile
+        if (parent != null && !parent.exists()) parent.mkdirs()
+        val notesJson = notesFlow.value.joinToString(",") { note ->
+            val tagsJson = note.tags.joinToString(",") { DesktopJsonCodec.quote(it) }
+            buildString {
+                append('{')
+                append("\"id\":").append(note.id)
+                append(",\"title\":").append(DesktopJsonCodec.quote(note.title))
+                append(",\"content\":").append(DesktopJsonCodec.quote(note.content))
+                append(",\"date\":").append(DesktopJsonCodec.quote(note.date))
+                append(",\"isPinned\":").append(note.isPinned)
+                append(",\"colorIndex\":").append(note.colorIndex)
+                append(",\"tags\":[").append(tagsJson).append(']')
+                append(",\"inTrash\":").append(note.inTrash)
+                append(",\"inArchive\":").append(note.inArchive)
+                append(",\"createdAt\":").append(note.createdAt)
+                append(",\"updatedAt\":").append(note.updatedAt)
+                append(",\"trashedAt\":").append(note.trashedAt)
+                append('}')
+            }
+        }
+        val labelsJson = labelsFlow.value.joinToString(",") { label ->
+            buildString {
+                append('{')
+                append("\"id\":").append(label.id)
+                append(",\"name\":").append(DesktopJsonCodec.quote(label.name))
+                append(",\"color\":").append(label.color?.toString() ?: "null")
+                append(",\"description\":").append(label.description?.let(DesktopJsonCodec::quote) ?: "null")
+                append('}')
+            }
+        }
+        val s = settingsFlow.value
+        val payload = buildString {
+            append("{\"settings\":{")
+            append("\"themeMode\":").append(DesktopJsonCodec.quote(s.themeMode))
+            append(",\"isGridLayout\":").append(s.isGridLayout)
+            append(",\"sortOption\":").append(DesktopJsonCodec.quote(s.sortOption))
+            append("},\"labels\":[").append(labelsJson).append(']')
+            append(",\"notes\":[").append(notesJson).append(']')
+            append('}')
+        }
+        val tmp = File(storageFile.parentFile, "${storageFile.name}.tmp")
+        tmp.writeText(payload, Charsets.UTF_8)
+        if (!tmp.renameTo(storageFile)) {
+            storageFile.writeText(payload, Charsets.UTF_8)
+            tmp.delete()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun loadFromDisk() {
+        if (!storageFile.exists()) return
+        val root = runCatching { DesktopJsonCodec.parseObject(storageFile.readText(Charsets.UTF_8)) }.getOrNull() ?: return
+        val settingsMap = root["settings"] as? Map<String, Any?>
+        if (settingsMap != null) {
+            settingsFlow.value = AppSettings(
+                themeMode = settingsMap["themeMode"] as? String ?: ThemeMode.DARK,
+                isGridLayout = settingsMap["isGridLayout"] as? Boolean ?: true,
+                sortOption = settingsMap["sortOption"] as? String ?: "LAST_MODIFIED"
+            )
+        }
+        val labelsList = (root["labels"] as? List<Any?>).orEmpty().mapNotNull { item ->
+            val m = item as? Map<String, Any?> ?: return@mapNotNull null
+            val id = (m["id"] as? Number)?.toLong() ?: nextLabelId++
+            nextLabelId = maxOf(nextLabelId, id + 1L)
+            Label(
+                id = id,
+                name = m["name"] as? String ?: return@mapNotNull null,
+                color = (m["color"] as? Number)?.toLong(),
+                description = m["description"] as? String
+            )
+        }
+        val notesList = (root["notes"] as? List<Any?>).orEmpty().mapNotNull { item ->
+            val m = item as? Map<String, Any?> ?: return@mapNotNull null
+            val id = (m["id"] as? Number)?.toLong() ?: nextNoteId++
+            nextNoteId = maxOf(nextNoteId, id + 1L)
+            val tags = (m["tags"] as? List<Any?>).orEmpty().mapNotNull { it as? String }
+            Note(
+                id = id,
+                title = m["title"] as? String ?: "",
+                content = m["content"] as? String ?: "",
+                date = m["date"] as? String ?: "",
+                isPinned = m["isPinned"] as? Boolean ?: false,
+                colorIndex = (m["colorIndex"] as? Number)?.toInt() ?: 0,
+                tags = tags,
+                inTrash = m["inTrash"] as? Boolean ?: false,
+                inArchive = m["inArchive"] as? Boolean ?: false,
+                createdAt = (m["createdAt"] as? Number)?.toLong() ?: 0L,
+                updatedAt = (m["updatedAt"] as? Number)?.toLong() ?: 0L,
+                trashedAt = (m["trashedAt"] as? Number)?.toLong() ?: 0L
+            )
+        }
+        labelsFlow.value = labelsList
+        notesFlow.value = notesList.sortedWith(
+            compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
+        )
+    }
+
+    companion object {
+        fun defaultStorageFile(): File {
+            val os = System.getProperty("os.name").lowercase(Locale.ROOT)
+            val baseDir = when {
+                os.contains("win") -> System.getenv("APPDATA")?.let { File(it, "EliteMemoPro") }
+                    ?: File(System.getProperty("user.home"), "AppData/Roaming/EliteMemoPro")
+                os.contains("mac") -> File(System.getProperty("user.home"), "Library/Application Support/EliteMemoPro")
+                else -> System.getenv("XDG_DATA_HOME")?.let { File(it, "elitememopro") }
+                    ?: File(System.getProperty("user.home"), ".local/share/elitememopro")
+            }
+            return File(baseDir, "notes-store.json")
+        }
+    }
+}

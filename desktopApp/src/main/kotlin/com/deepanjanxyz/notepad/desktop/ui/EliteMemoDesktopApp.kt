@@ -61,7 +61,9 @@ import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -151,6 +153,9 @@ fun EliteMemoDesktopApp(
     var showAppLockDialog by remember { mutableStateOf(false) }
     var showLabelDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var pendingTrashNote by remember { mutableStateOf<Note?>(null) }
+    var pendingDeleteForeverNote by remember { mutableStateOf<Note?>(null) }
+    var showEmptyTrashConfirm by remember { mutableStateOf(false) }
 
     var currentSection by remember { mutableStateOf(DesktopSection.NOTES) }
     var searchQuery by remember { mutableStateOf("") }
@@ -355,7 +360,7 @@ fun EliteMemoDesktopApp(
                         onSortOptionChange = { opt -> scope.launch { store.setSortOption(opt) } },
                         onToggleLayout = { scope.launch { store.setGridLayout(!settings.isGridLayout) } },
                         onEmptyTrash = if (currentSection == DesktopSection.TRASH && trashNotes.isNotEmpty()) {
-                            { scope.launch { store.emptyTrash() } }
+                            { showEmptyTrashConfirm = true }
                         } else {
                             null
                         }
@@ -475,13 +480,15 @@ fun EliteMemoDesktopApp(
                     },
                     onTrashOrRestore = {
                         selectedNote?.let {
-                            scope.launch {
-                                if (it.inTrash) store.restoreFromTrash(it.id) else store.moveToTrash(it.id)
+                            if (it.inTrash) {
+                                scope.launch { store.restoreFromTrash(it.id) }
+                            } else {
+                                pendingTrashNote = it
                             }
                         }
                     },
                     onDeleteForever = {
-                        selectedNote?.let { scope.launch { store.permanentlyDelete(it.id) } }
+                        selectedNote?.let { pendingDeleteForeverNote = it }
                     },
                     modifier = Modifier.weight(1.05f).fillMaxHeight()
                 )
@@ -513,6 +520,83 @@ fun EliteMemoDesktopApp(
                 selectedTag = appLanguage,
                 onSelect = { tag -> store.setAppLanguage(tag) },
                 onDismiss = { showLanguageDialog = false }
+            )
+        }
+
+        pendingTrashNote?.let { noteToTrash ->
+            val noteTitle = noteToTrash.title.ifBlank { "Untitled note" }
+            AlertDialog(
+                onDismissRequest = { pendingTrashNote = null },
+                icon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = DangerRed) },
+                title = { Text("Move note to Trash?") },
+                text = { Text("\"$noteTitle\" will be moved to Trash. You can restore it later.") },
+                confirmButton = {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        onClick = {
+                            scope.launch { store.moveToTrash(noteToTrash.id) }
+                            pendingTrashNote = null
+                        }
+                    ) {
+                        Text("Move to Trash")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingTrashNote = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        pendingDeleteForeverNote?.let { noteToDelete ->
+            val noteTitle = noteToDelete.title.ifBlank { "Untitled note" }
+            AlertDialog(
+                onDismissRequest = { pendingDeleteForeverNote = null },
+                icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = DangerRed) },
+                title = { Text("Delete permanently?") },
+                text = { Text("\"$noteTitle\" will be permanently deleted. This action cannot be undone.") },
+                confirmButton = {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        onClick = {
+                            scope.launch { store.permanentlyDelete(noteToDelete.id) }
+                            pendingDeleteForeverNote = null
+                        }
+                    ) {
+                        Text("Delete forever")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteForeverNote = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showEmptyTrashConfirm) {
+            AlertDialog(
+                onDismissRequest = { showEmptyTrashConfirm = false },
+                icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = DangerRed) },
+                title = { Text("Empty Trash?") },
+                text = { Text("All ${trashNotes.size} note(s) in Trash will be permanently deleted. This action cannot be undone.") },
+                confirmButton = {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        onClick = {
+                            scope.launch { store.emptyTrash() }
+                            showEmptyTrashConfirm = false
+                        }
+                    ) {
+                        Text("Empty Trash")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEmptyTrashConfirm = false }) {
+                        Text("Cancel")
+                    }
+                }
             )
         }
 

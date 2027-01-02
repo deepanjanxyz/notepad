@@ -75,6 +75,7 @@ fun LabelManagementDialog(
     var newColor by remember { mutableStateOf<Long?>(null) }
     var editingLabel by remember { mutableStateOf<Label?>(null) }
     var errorMsg by remember { mutableStateOf("") }
+    var pendingDeleteLabel by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -247,7 +248,7 @@ fun LabelManagementDialog(
                                     Icon(Icons.Rounded.Edit, contentDescription = "Edit label", modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(
-                                    onClick = { onDeleteLabel(label.name) },
+                                    onClick = { pendingDeleteLabel = label.name },
                                     modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Delete label", tint = DangerRed, modifier = Modifier.size(16.dp))
@@ -264,6 +265,36 @@ fun LabelManagementDialog(
             }
         }
     )
+
+    pendingDeleteLabel?.let { labelName ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteLabel = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = null,
+                    tint = DangerRed
+                )
+            },
+            title = { Text("Delete label?") },
+            text = { Text("Delete \"$labelName\"? This will remove the label from all notes.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteLabel(labelName)
+                        pendingDeleteLabel = null
+                    }
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteLabel = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable

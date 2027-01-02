@@ -682,24 +682,38 @@ fun SettingsScreen(
                 }
             }
 
-            // Mixed checklist & formatting toggle (default ON).
+            // Mixed checklist toggle — matches Label Appearance & Language card styling.
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.mixed_checklist_setting),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mixed_checklist_setting),
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            NewFeatureBadge(
+                                modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 24.dp)
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.mixed_checklist_desc),
                             style = MaterialTheme.typography.bodySmall,
@@ -734,8 +748,20 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.app_language), style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.app_language),
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            NewFeatureBadge(
+                                modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 24.dp)
+                            )
+                        }
                         Text(
                             when (selectedLanguage) {
                                 "bn" -> "বাংলা"

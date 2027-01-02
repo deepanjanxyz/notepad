@@ -756,6 +756,60 @@ fun NoteEditorScreen(
         updateSegmentsWithSpans(renumberNumberedSegments(appended), appendedSpans, appendedLinks)
     }
 
+    /**
+     * Converts only the focused line between plain text and a list item
+     * (checklist / bullet / numbered) so normal text and lists can mix freely in one note.
+     */
+    fun toggleCurrentLineFormat(format: EditorFormat) {
+        if (!editorFormat.isLinesMode) {
+            syncPlainBody()
+            val fullText = richDoc.text
+            val cursor = bodyTextFieldState.selection.start.coerceIn(0, fullText.length)
+            val targetLineIndex = fullText.substring(0, cursor).count { it == '\n' }
+            val sourceSegments = parseNoteSegments(fullText).ifEmpty { listOf(NoteSegment.Text("")) }.toMutableList()
+            val sourceSpans = RichTextCodec.extractSegmentInlineSpans(richDoc).toMutableList()
+            val sourceLinks = RichTextCodec.extractSegmentLinkSpans(richDoc).toMutableList()
+            while (sourceSpans.size < sourceSegments.size) sourceSpans.add(emptyList())
+            while (sourceLinks.size < sourceSegments.size) sourceLinks.add(emptyList())
+            val idx = targetLineIndex.coerceIn(0, sourceSegments.lastIndex)
+            val currentText = sourceSegments[idx].lineText()
+            sourceSegments[idx] = format.asSegment(currentText)
+            editorFormat = format
+            updateSegmentsWithSpans(
+                renumberNumberedSegments(sourceSegments),
+                sourceSpans,
+                sourceLinks
+            )
+            focusedSegmentIndex = idx
+            return
+        }
+
+        val idx = focusedSegmentIndex
+        if (idx == null || idx !in segments.indices) {
+            editorFormat = format
+            return
+        }
+        val current = segments[idx]
+        val lineText = current.lineText()
+        val targetIsSame = when (format) {
+            EditorFormat.Checklist -> current is NoteSegment.Task
+            EditorFormat.BulletedList -> current is NoteSegment.Bullet
+            EditorFormat.NumberedList -> current is NoteSegment.Numbered
+            EditorFormat.PlainText -> current is NoteSegment.Text
+        }
+        val replacement = if (targetIsSame) {
+            NoteSegment.Text(lineText)
+        } else {
+            format.asSegment(lineText)
+        }
+        val updatedSegments = segments.toMutableList().apply { this[idx] = replacement }
+        updateSegmentsWithSpans(
+            renumberNumberedSegments(updatedSegments),
+            segmentInlineSpans,
+            segmentLinkSpans
+        )
+    }
+
     /** Switches the body to [format], keeping each line's inline formatting spans. */
     fun selectFormat(format: EditorFormat) {
         if (format == editorFormat) return
@@ -2890,7 +2944,7 @@ fun NoteEditorScreen(
                         onClearFormatting = { clearEditorFormatting() },
                         currentFormat = editorFormat,
                         showListButtons = mixedChecklistEnabled,
-                        onSelectListFormat = { format -> selectFormat(format) },
+                        onSelectListFormat = { format -> if (mixedChecklistEnabled) toggleCurrentLineFormat(format) else selectFormat(format) },
                         onClose = { showFormattingBar = false }
                     )
                 }

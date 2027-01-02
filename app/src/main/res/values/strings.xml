@@ -320,6 +320,6 @@
     <string name="companion_beta_dialog_body">This companion feature is currently in beta and experimental. Most features work as expected, though you may occasionally encounter minor issues or UI changes in future updates.</string>
     <string name="companion_beta_dialog_continue">Continue</string>
     <string name="companion_beta_dialog_dont_show_again">Don\'t show again</string>
-    <string name="mixed_checklist_setting">Mixed checklist &amp; formatting</string>
-    <string name="mixed_checklist_desc">Move checklist, bullet, and numbered list options into the A formatting bar so any line can mix text and lists freely. Checked items move to the bottom.</string>
+    <string name="mixed_checklist_setting">Mixed checklist</string>
+    <string name="mixed_checklist_desc">Mix text, checklists, and lists in one note</string>
 </resources>

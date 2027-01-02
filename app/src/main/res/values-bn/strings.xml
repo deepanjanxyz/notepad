@@ -324,4 +324,6 @@
     <string name="companion_beta_dialog_continue">এগিয়ে যান</string>
     <string name="companion_beta_dialog_dont_show_again">আর দেখাবেন না</string>
     <string name="elite_memo_api_up_to_date">আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন। নতুন কোনো আপডেট নেই।</string>
+    <string name="mixed_checklist_setting">মিক্সড চেকলিস্ট</string>
+    <string name="mixed_checklist_desc">একই নোটে সাধারণ লেখা, চেকলিস্ট ও লিস্ট লিখুন</string>
 </resources>

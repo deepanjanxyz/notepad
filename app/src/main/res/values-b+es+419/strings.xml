@@ -410,4 +410,6 @@
     <string name="companion_beta_dialog_continue">Continuar</string>
     <string name="companion_beta_dialog_dont_show_again">No volver a mostrar</string>
     <string name="elite_memo_api_up_to_date">Estás usando la última versión. No hay actualizaciones disponibles.</string>
+    <string name="mixed_checklist_setting">Lista mixta</string>
+    <string name="mixed_checklist_desc">Combina texto, tareas y listas en una nota</string>
 </resources>

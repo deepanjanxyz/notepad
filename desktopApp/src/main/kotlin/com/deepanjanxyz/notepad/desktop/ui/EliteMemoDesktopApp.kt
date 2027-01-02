@@ -267,7 +267,7 @@ fun EliteMemoDesktopApp(
                                 true
                             }
                             event.key == Key.F && !event.isShiftPressed -> {
-                                runCatching { searchFocusRequester.requestFocus() }
+                                try { searchFocusRequester.requestFocus() } catch (_: IllegalStateException) {}
                                 true
                             }
                             event.key == Key.E && !event.isShiftPressed -> {

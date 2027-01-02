@@ -703,6 +703,7 @@ fun SettingsScreen(
                                 "bn" -> "বাংলা"
                                 "hi" -> "हिन्दी"
                                 "es" -> "Español"
+                                "es-419" -> "Español (Latinoamérica)"
                                 else -> "English"
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -723,7 +724,8 @@ fun SettingsScreen(
                                 "en" to "English",
                                 "bn" to "বাংলা",
                                 "hi" to "हिन्दी",
-                                "es" to "Español"
+                                "es" to "Español",
+                                "es-419" to "Español (Latinoamérica)"
                             )
                             languages.forEach { (tag, label) ->
                                 Row(

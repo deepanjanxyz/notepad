@@ -36,6 +36,33 @@ fun toInstallerPackageVersion(versionName: String, versionCode: Int): String {
 val desktopPackageVersion = toInstallerPackageVersion(sharedVersionName, sharedVersionCode)
 val generatedVersionDir = layout.buildDirectory.dir("generated/source/version")
 
+val generatedI18nDir = layout.buildDirectory.dir("generated/resources/i18n")
+
+val copySharedStrings by tasks.registering {
+    val androidResDir = rootProject.file("app/src/main/res")
+    inputs.dir(androidResDir)
+    outputs.dir(generatedI18nDir)
+    doLast {
+        val localeMap = mapOf(
+            "values" to "en",
+            "values-bn" to "bn",
+            "values-es" to "es",
+            "values-b+es+419" to "es-419",
+            "values-hi" to "hi"
+        )
+        val outBase = generatedI18nDir.get().asFile
+        outBase.mkdirs()
+        localeMap.forEach { (androidDir, langTag) ->
+            val srcFile = File(androidResDir, "$androidDir/strings.xml")
+            if (srcFile.isFile) {
+                val targetFile = File(outBase, "i18n/$langTag/strings.xml")
+                targetFile.parentFile.mkdirs()
+                srcFile.copyTo(targetFile, overwrite = true)
+            }
+        }
+    }
+}
+
 val generateAppVersion by tasks.registering {
     outputs.dir(generatedVersionDir)
     inputs.property("versionCode", sharedVersionCode)
@@ -67,6 +94,11 @@ java {
 
 sourceSets.named("main") {
     java.srcDir(generatedVersionDir)
+    resources.srcDir(generatedI18nDir)
+}
+
+tasks.named("processResources") {
+    dependsOn(copySharedStrings)
 }
 
 tasks.withType<KotlinCompile>().configureEach {

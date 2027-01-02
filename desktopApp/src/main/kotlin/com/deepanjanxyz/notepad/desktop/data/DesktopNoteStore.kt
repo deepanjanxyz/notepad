@@ -48,6 +48,7 @@ class DesktopNoteStore(
     private val settingsFlow = MutableStateFlow(AppSettings(themeMode = ThemeMode.DARK))
     private val companionConfigFlow = MutableStateFlow(CompanionSyncConfig())
     private val appLockFlow = MutableStateFlow(AppLockConfig())
+    private val appLanguageFlow = MutableStateFlow("en")
     private var nextNoteId = 1L
     private var nextLabelId = 1L
 
@@ -251,6 +252,14 @@ class DesktopNoteStore(
 
     val companionConfig: Flow<CompanionSyncConfig> = companionConfigFlow
     val appLockConfig: Flow<AppLockConfig> = appLockFlow
+    val appLanguage: Flow<String> = appLanguageFlow
+
+    fun snapshotAppLanguage(): String = appLanguageFlow.value
+
+    fun setAppLanguage(langTag: String) = synchronized(lock) {
+        appLanguageFlow.value = langTag
+        persistToDisk()
+    }
 
     fun snapshotAppLockConfig(): AppLockConfig = appLockFlow.value
 
@@ -388,6 +397,7 @@ class DesktopNoteStore(
             append("\"themeMode\":").append(DesktopJsonCodec.quote(s.themeMode))
             append(",\"isGridLayout\":").append(s.isGridLayout)
             append(",\"sortOption\":").append(DesktopJsonCodec.quote(s.sortOption))
+            append(",\"appLanguage\":").append(DesktopJsonCodec.quote(appLanguageFlow.value))
             append("},\"companionSync\":{")
             append("\"enabled\":").append(c.enabled)
             append(",\"autoSync\":").append(c.autoSync)
@@ -438,6 +448,7 @@ class DesktopNoteStore(
                 isGridLayout = settingsMap["isGridLayout"] as? Boolean ?: true,
                 sortOption = settingsMap["sortOption"] as? String ?: "LAST_MODIFIED"
             )
+            appLanguageFlow.value = settingsMap["appLanguage"] as? String ?: "en"
         }
         val syncMap = root["companionSync"] as? Map<String, Any?>
         if (syncMap != null) {

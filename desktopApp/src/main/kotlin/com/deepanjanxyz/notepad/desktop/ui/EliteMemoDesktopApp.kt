@@ -3,6 +3,7 @@ package com.deepanjanxyz.notepad.desktop.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +45,10 @@ import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
@@ -58,6 +62,8 @@ import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,7 +83,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import com.deepanjanxyz.notepad.desktop.AppVersion
 import com.deepanjanxyz.notepad.desktop.data.DesktopBackupManager
 import com.deepanjanxyz.notepad.desktop.data.DesktopNoteStore
+import com.deepanjanxyz.notepad.desktop.i18n.SharedStringTable
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncEngine
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncResult
 import com.deepanjanxyz.notepad.desktop.sync.DiscoveredPeer
@@ -125,15 +141,22 @@ fun EliteMemoDesktopApp(
     val archiveNotes by store.getArchiveNotes().collectAsState(initial = emptyList())
     val trashNotes by store.getTrashNotes().collectAsState(initial = emptyList())
     val labels by store.getAllLabels().collectAsState(initial = emptyList())
+    val labelDetails by store.getLabelDetails().collectAsState(initial = emptyList())
     val storedSyncConfig by store.companionConfig.collectAsState(initial = store.snapshotCompanionConfig())
     val appLockConfig by store.appLockConfig.collectAsState(initial = store.snapshotAppLockConfig())
+    val appLanguage by store.appLanguage.collectAsState(initial = store.snapshotAppLanguage())
 
     var isUnlocked by remember { mutableStateOf(!(appLockConfig.enabled && appLockConfig.isConfigured)) }
     var showAppLockDialog by remember { mutableStateOf(false) }
+    var showLabelDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
 
     var currentSection by remember { mutableStateOf(DesktopSection.NOTES) }
     var searchQuery by remember { mutableStateOf("") }
+    var searchColorFilter by remember { mutableStateOf<Int?>(null) }
+    var searchFilterChip by remember { mutableStateOf("ALL") }
     var selectedTag by remember { mutableStateOf<String?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
     var selectedNoteId by remember { mutableStateOf<Long?>(null) }
     var editorTitle by remember { mutableStateOf("") }
     var editorContent by remember { mutableStateOf("") }
@@ -163,13 +186,41 @@ fun EliteMemoDesktopApp(
         }
     }
 
+    LaunchedEffect(storedSyncConfig.enabled) {
+        if (storedSyncConfig.enabled && forcedThemeMode == null) {
+            val found = CompanionSyncEngine.discoverLocalCompanions(storedSyncConfig.endpoint)
+            if (found.isNotEmpty()) {
+                discoveredPeers = found
+                syncStatus = "${found.size} LAN device(s) found • Ready to pair"
+            }
+        }
+    }
+
     val baseList = when (currentSection) {
         DesktopSection.NOTES -> activeNotes
         DesktopSection.ARCHIVE -> archiveNotes
         DesktopSection.TRASH -> trashNotes
     }
-    val visibleNotes = remember(baseList, searchQuery, selectedTag) {
-        NoteFilter.filterNotes(baseList, searchQuery, colorFilter = null, tagFilter = selectedTag)
+    val visibleNotes = remember(baseList, searchQuery, searchColorFilter, searchFilterChip, selectedTag, settings.sortOption) {
+        val filtered = NoteFilter.filterNotes(
+            notes = baseList,
+            query = searchQuery,
+            colorFilter = searchColorFilter,
+            tagFilter = selectedTag
+        ).filter { note ->
+            when (searchFilterChip) {
+                "PINNED" -> note.isPinned
+                "CHECKLIST" -> MarkdownLineParser.parse(note.content).any { it.kind == MarkdownLineParser.LineKind.CHECKLIST }
+                else -> true
+            }
+        }
+        val comparator = when (settings.sortOption) {
+            "CREATED" -> compareByDescending<Note> { it.createdAt }
+            "TITLE" -> compareBy<Note> { it.title.lowercase() }
+            "COLOR" -> compareBy<Note> { it.colorIndex }.thenByDescending { it.updatedAt }
+            else -> compareByDescending<Note> { it.updatedAt }
+        }
+        filtered.sortedWith(compareByDescending<Note> { it.isPinned }.then(comparator))
     }
     val selectedNote = remember(visibleNotes, baseList, selectedNoteId) {
         val targetId = selectedNoteId ?: visibleNotes.firstOrNull()?.id
@@ -194,7 +245,55 @@ fun EliteMemoDesktopApp(
             return@EliteMemoDesktopTheme
         }
 
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val createNewNote: () -> Unit = {
+            scope.launch {
+                val newId = store.insertOrUpdate(Note(title = "", content = ""))
+                currentSection = DesktopSection.NOTES
+                selectedTag = null
+                selectedNoteId = newId
+                isPreviewMode = false
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
+                        when {
+                            event.key == Key.N && !event.isShiftPressed -> {
+                                createNewNote()
+                                true
+                            }
+                            event.key == Key.F && !event.isShiftPressed -> {
+                                runCatching { searchFocusRequester.requestFocus() }
+                                true
+                            }
+                            event.key == Key.E && !event.isShiftPressed -> {
+                                isPreviewMode = !isPreviewMode
+                                true
+                            }
+                            event.key == Key.P && !event.isShiftPressed -> {
+                                selectedNote?.let { scope.launch { store.togglePin(it.id, !it.isPinned) } }
+                                true
+                            }
+                            event.key == Key.B && event.isShiftPressed -> {
+                                backupStatus = ""
+                                showBackupDialog = true
+                                true
+                            }
+                            event.key == Key.L && event.isShiftPressed -> {
+                                showAppLockDialog = true
+                                true
+                            }
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                },
+            color = MaterialTheme.colorScheme.background
+        ) {
             Row(modifier = Modifier.fillMaxSize()) {
                 SidebarRail(
                     currentSection = currentSection,
@@ -205,6 +304,7 @@ fun EliteMemoDesktopApp(
                     trashCount = trashNotes.size,
                     isDark = isDark,
                     appLockEnabled = appLockConfig.enabled && appLockConfig.isConfigured,
+                    languageTag = appLanguage,
                     syncStatus = syncStatus,
                     onSelectSection = {
                         currentSection = it
@@ -214,6 +314,8 @@ fun EliteMemoDesktopApp(
                         currentSection = DesktopSection.NOTES
                         selectedTag = if (selectedTag == tag) null else tag
                     },
+                    onManageLabels = { showLabelDialog = true },
+                    onOpenLanguage = { showLanguageDialog = true },
                     onOpenSync = {
                         draftSyncConfig = storedSyncConfig
                         showSyncDialog = true
@@ -228,23 +330,28 @@ fun EliteMemoDesktopApp(
                             store.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
                         }
                     },
-                    onCreateNote = {
-                        scope.launch {
-                            val newId = store.insertOrUpdate(Note(title = "", content = ""))
-                            currentSection = DesktopSection.NOTES
-                            selectedTag = null
-                            selectedNoteId = newId
-                            isPreviewMode = false
-                        }
-                    }
+                    onCreateNote = createNewNote
                 )
 
                 Column(modifier = Modifier.weight(1.05f).fillMaxHeight().padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    val localizedSectionTitle = selectedTag?.let { "#$it" } ?: when (currentSection) {
+                        DesktopSection.NOTES -> SharedStringTable.get(appLanguage, "drawer_notes", "Notes")
+                        DesktopSection.ARCHIVE -> SharedStringTable.get(appLanguage, "drawer_archive", "Archive")
+                        DesktopSection.TRASH -> SharedStringTable.get(appLanguage, "drawer_trash", "Trash")
+                    }
                     TopSearchBar(
                         query = searchQuery,
                         isGridLayout = settings.isGridLayout,
-                        sectionTitle = selectedTag?.let { "#$it" } ?: currentSection.title,
+                        sectionTitle = localizedSectionTitle,
+                        languageTag = appLanguage,
+                        colorFilter = searchColorFilter,
+                        filterChip = searchFilterChip,
+                        sortOption = settings.sortOption,
+                        searchFocusRequester = searchFocusRequester,
                         onQueryChange = { searchQuery = it },
+                        onColorFilterChange = { searchColorFilter = it },
+                        onFilterChipChange = { searchFilterChip = it },
+                        onSortOptionChange = { opt -> scope.launch { store.setSortOption(opt) } },
                         onToggleLayout = { scope.launch { store.setGridLayout(!settings.isGridLayout) } },
                         onEmptyTrash = if (currentSection == DesktopSection.TRASH && trashNotes.isNotEmpty()) {
                             { scope.launch { store.emptyTrash() } }
@@ -378,6 +485,34 @@ fun EliteMemoDesktopApp(
                     modifier = Modifier.weight(1.05f).fillMaxHeight()
                 )
             }
+        }
+
+        if (showLabelDialog) {
+            LabelManagementDialog(
+                labels = labelDetails,
+                languageTag = appLanguage,
+                onCreateLabel = { name, color, desc ->
+                    scope.launch { store.insertLabel(name, color, desc) }
+                },
+                onUpdateLabel = { oldName, newName, color, desc ->
+                    scope.launch { store.updateLabel(oldName, newName, color, desc) }
+                },
+                onDeleteLabel = { name ->
+                    scope.launch {
+                        store.deleteLabel(name)
+                        if (selectedTag == name) selectedTag = null
+                    }
+                },
+                onDismiss = { showLabelDialog = false }
+            )
+        }
+
+        if (showLanguageDialog) {
+            LanguagePickerDialog(
+                selectedTag = appLanguage,
+                onSelect = { tag -> store.setAppLanguage(tag) },
+                onDismiss = { showLanguageDialog = false }
+            )
         }
 
         if (showColorDialog && selectedNote != null) {
@@ -584,9 +719,12 @@ private fun SidebarRail(
     trashCount: Int,
     isDark: Boolean,
     appLockEnabled: Boolean,
+    languageTag: String,
     syncStatus: String,
     onSelectSection: (DesktopSection) -> Unit,
     onSelectTag: (String) -> Unit,
+    onManageLabels: () -> Unit,
+    onOpenLanguage: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenAppLock: () -> Unit,
@@ -643,18 +781,18 @@ private fun SidebarRail(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("New note")
+                Text(SharedStringTable.get(languageTag, "add_note", "New Note"))
             }
 
             Spacer(Modifier.height(16.dp))
 
-            SidebarNavItem(Icons.Rounded.Description, "Notes", activeCount, currentSection == DesktopSection.NOTES && selectedTag == null) {
+            SidebarNavItem(Icons.Rounded.Description, SharedStringTable.get(languageTag, "drawer_notes", "Notes"), activeCount, currentSection == DesktopSection.NOTES && selectedTag == null) {
                 onSelectSection(DesktopSection.NOTES)
             }
-            SidebarNavItem(Icons.Rounded.Archive, "Archive", archiveCount, currentSection == DesktopSection.ARCHIVE) {
+            SidebarNavItem(Icons.Rounded.Archive, SharedStringTable.get(languageTag, "drawer_archive", "Archive"), archiveCount, currentSection == DesktopSection.ARCHIVE) {
                 onSelectSection(DesktopSection.ARCHIVE)
             }
-            SidebarNavItem(Icons.Rounded.Delete, "Trash", trashCount, currentSection == DesktopSection.TRASH) {
+            SidebarNavItem(Icons.Rounded.Delete, SharedStringTable.get(languageTag, "drawer_trash", "Trash"), trashCount, currentSection == DesktopSection.TRASH) {
                 onSelectSection(DesktopSection.TRASH)
             }
 
@@ -662,12 +800,23 @@ private fun SidebarRail(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = "LABELS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = SharedStringTable.get(languageTag, "drawer_labels", "Labels").uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Edit",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onManageLabels).padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
             labels.forEach { tag ->
                 SidebarNavItem(Icons.AutoMirrored.Rounded.Label, tag, null, selectedTag == tag) { onSelectTag(tag) }
             }
@@ -698,8 +847,14 @@ private fun SidebarRail(
             )
             SidebarActionRow(
                 icon = Icons.Rounded.Lock,
-                label = "Backup & Restore",
+                label = SharedStringTable.get(languageTag, "backup_restore", "Backup & Restore"),
                 onClick = onOpenBackup
+            )
+            SidebarActionRow(
+                icon = Icons.Rounded.Language,
+                label = SharedStringTable.supportedLanguages.firstOrNull { it.tag == languageTag }?.displayName
+                    ?: SharedStringTable.get(languageTag, "app_language", "App language"),
+                onClick = onOpenLanguage
             )
             SidebarActionRow(
                 icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
@@ -769,10 +924,20 @@ private fun TopSearchBar(
     query: String,
     isGridLayout: Boolean,
     sectionTitle: String,
+    languageTag: String,
+    colorFilter: Int?,
+    filterChip: String,
+    sortOption: String,
+    searchFocusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
+    onColorFilterChange: (Int?) -> Unit,
+    onFilterChipChange: (String) -> Unit,
+    onSortOptionChange: (String) -> Unit,
     onToggleLayout: () -> Unit,
     onEmptyTrash: (() -> Unit)?
 ) {
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -784,6 +949,38 @@ private fun TopSearchBar(
                 if (onEmptyTrash != null) {
                     TextButton(onClick = onEmptyTrash) {
                         Text("Empty trash", color = DangerRed)
+                    }
+                }
+                Box {
+                    IconButton(onClick = { sortMenuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = "Sort notes"
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false }
+                    ) {
+                        listOf(
+                            "LAST_MODIFIED" to "Last modified",
+                            "CREATED" to "Created date",
+                            "TITLE" to "Title (A-Z)",
+                            "COLOR" to "Color"
+                        ).forEach { (key, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                trailingIcon = if (sortOption == key) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    onSortOptionChange(key)
+                                    sortMenuExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onToggleLayout) {
@@ -807,7 +1004,13 @@ private fun TopSearchBar(
                 Spacer(Modifier.width(10.dp))
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
-                        Text("Search your notes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            SharedStringTable.get(languageTag, "search_hint", "Search your notes"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     BasicTextField(
                         value = query,
@@ -815,14 +1018,63 @@ private fun TopSearchBar(
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
                     )
                 }
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                if (query.isNotEmpty() || colorFilter != null || filterChip != "ALL") {
+                    IconButton(
+                        onClick = {
+                            onQueryChange("")
+                            onColorFilterChange(null)
+                            onFilterChipChange("ALL")
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear filters", modifier = Modifier.size(16.dp))
                     }
                 }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = filterChip == "ALL",
+                onClick = { onFilterChipChange("ALL") },
+                label = { Text("All") }
+            )
+            FilterChip(
+                selected = filterChip == "PINNED",
+                onClick = { onFilterChipChange(if (filterChip == "PINNED") "ALL" else "PINNED") },
+                label = { Text(SharedStringTable.get(languageTag, "pinned", "Pinned")) }
+            )
+            FilterChip(
+                selected = filterChip == "CHECKLIST",
+                onClick = { onFilterChipChange(if (filterChip == "CHECKLIST") "ALL" else "CHECKLIST") },
+                label = { Text("Checklists") }
+            )
+            Spacer(Modifier.width(4.dp))
+            (0..6).forEach { colorIdx ->
+                val selected = (colorIdx == 0 && colorFilter == null) || colorFilter == colorIdx
+                val dotColor = if (colorIdx == 0) {
+                    MaterialTheme.colorScheme.outline
+                } else {
+                    noteCardBackground(colorIdx, MaterialTheme.colorScheme.surfaceVariant)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                        .border(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            shape = CircleShape
+                        )
+                        .clickable { onColorFilterChange(if (colorIdx == 0 || colorFilter == colorIdx) null else colorIdx) }
+                )
             }
         }
     }

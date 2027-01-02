@@ -582,6 +582,33 @@ fun NoteEditorScreen(
         )
     }
 
+    /** Removes only the list marker on [index], preserving exact text, spans, and links (zero data loss). */
+    fun convertSegmentToPlainText(index: Int) {
+        val current = segments.getOrNull(index) ?: return
+        if (current is NoteSegment.Text) return
+        val updatedSegments = segments.toMutableList().apply { this[index] = NoteSegment.Text(current.lineText()) }
+        val renumbered = renumberNumberedSegments(updatedSegments)
+        val hasAnyListLine = renumbered.any {
+            it is NoteSegment.Task || it is NoteSegment.Bullet || it is NoteSegment.Numbered
+        }
+        if (!hasAnyListLine && mixedChecklistEnabled) {
+            val plainDoc = RichTextCodec.assembleFromSegments(
+                renumbered,
+                segmentInlineSpans,
+                richDoc.blockSpans,
+                segmentLinkSpans
+            )
+            bodyTextFieldState.setTextAndPlaceCursorAtEnd(plainDoc.text)
+            lastPlainSelection = bodyTextFieldState.selection
+            activeTypingKinds = RichTextCodec.inlineKindsAtCursor(plainDoc, plainDoc.text.length)
+            richDoc = plainDoc
+            segments = renumbered
+            editorFormat = EditorFormat.PlainText
+        } else {
+            updateSegmentsWithSpans(renumbered, segmentInlineSpans, segmentLinkSpans)
+        }
+    }
+
     /** Flips one task and keeps checked tasks grouped at the bottom of their list without deleting them. */
     fun toggleTask(index: Int) {
         val task = segments.getOrNull(index) as? NoteSegment.Task ?: return
@@ -2744,6 +2771,7 @@ fun NoteEditorScreen(
                         textFieldModifier = bodyShortcutModifier,
                         onSplitSegment = { index -> splitSegment(index) },
                         onDeleteSegment = { index -> deleteSegment(index) },
+                        onConvertLineToText = if (mixedChecklistEnabled) { index -> convertSegmentToPlainText(index) } else null,
                         textPrimary = textPrimary,
                         textPlaceholder = textPlaceholder,
                         textMuted = textMuted,

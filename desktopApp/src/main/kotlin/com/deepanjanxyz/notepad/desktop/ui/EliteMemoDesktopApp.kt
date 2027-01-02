@@ -437,7 +437,7 @@ fun EliteMemoDesktopApp(
                                         scope.launch {
                                             store.toggleChecklistLine(note.id, lineIdx)
                                             if (note.id == selectedNote?.id) {
-                                                editorContent = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx)
+                                                editorContent = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx, moveCheckedToBottom = false)
                                             }
                                         }
                                     }
@@ -459,7 +459,7 @@ fun EliteMemoDesktopApp(
                                         scope.launch {
                                             store.toggleChecklistLine(note.id, lineIdx)
                                             if (note.id == selectedNote?.id) {
-                                                editorContent = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx)
+                                                editorContent = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx, moveCheckedToBottom = false)
                                             }
                                         }
                                     }
@@ -500,7 +500,7 @@ fun EliteMemoDesktopApp(
                     },
                     onToggleChecklist = { lineIdx ->
                         selectedNote?.let { current ->
-                            val updated = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx)
+                            val updated = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx, moveCheckedToBottom = false)
                             editorContent = updated
                             scope.launch {
                                 store.insertOrUpdate(current.copy(title = editorTitle, content = updated, updatedAt = System.currentTimeMillis()))

@@ -30,6 +30,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -92,6 +97,7 @@ fun EditorLinesContent(
     onSegmentFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
     onSplitSegment: (segmentIndex: Int) -> Unit,
     onDeleteSegment: (segmentIndex: Int) -> Unit,
+    onConvertLineToText: ((segmentIndex: Int) -> Unit)? = null,
     textPrimary: Color = MaterialTheme.colorScheme.onBackground,
     textPlaceholder: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
     textMuted: Color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,7 +132,8 @@ fun EditorLinesContent(
                 onSegmentSelectionChange = onSegmentSelectionChange,
                 onSegmentFocusChange = onSegmentFocusChange,
                 onSplitSegment = onSplitSegment,
-                onDeleteSegment = onDeleteSegment
+                onDeleteSegment = onDeleteSegment,
+                onConvertLineToText = onConvertLineToText
             )
         }
 
@@ -180,7 +187,8 @@ private fun EditorLine(
     onSegmentSelectionChange: (segmentIndex: Int, text: String, selection: TextRange) -> Unit,
     onSegmentFocusChange: (segmentIndex: Int, selection: TextRange) -> Unit,
     onSplitSegment: (segmentIndex: Int) -> Unit,
-    onDeleteSegment: (segmentIndex: Int) -> Unit
+    onDeleteSegment: (segmentIndex: Int) -> Unit,
+    onConvertLineToText: ((segmentIndex: Int) -> Unit)?
 ) {
     val isDone = segment is NoteSegment.Task && segment.item.isChecked
     val currentItemSpans by rememberUpdatedState(itemSpans)
@@ -229,7 +237,14 @@ private fun EditorLine(
         )
 
         is NoteSegment.Task -> EditorItemRow(
-            textFieldModifier = textFieldModifier,
+            textFieldModifier = if (onConvertLineToText != null) {
+                textFieldModifier.onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.Backspace && segment.item.text.isEmpty()) {
+                        onConvertLineToText(segmentIndex)
+                        true
+                    } else false
+                }
+            } else textFieldModifier,
             leading = {
                 TaskCheckbox(
                     isChecked = segment.item.isChecked,
@@ -358,7 +373,8 @@ private fun EditorItemRow(
             RemoveLineButton(
                 segmentIndex = segmentIndex,
                 tint = textPlaceholder,
-                onDeleteSegment = onDeleteSegment
+                onDeleteSegment = onDeleteSegment,
+                onConvertLineToText = onConvertLineToText
             )
         }
     }

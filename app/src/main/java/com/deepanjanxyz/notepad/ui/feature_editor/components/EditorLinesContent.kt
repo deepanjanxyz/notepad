@@ -373,8 +373,7 @@ private fun EditorItemRow(
             RemoveLineButton(
                 segmentIndex = segmentIndex,
                 tint = textPlaceholder,
-                onDeleteSegment = onDeleteSegment,
-                onConvertLineToText = onConvertLineToText
+                onDeleteSegment = onDeleteSegment
             )
         }
     }

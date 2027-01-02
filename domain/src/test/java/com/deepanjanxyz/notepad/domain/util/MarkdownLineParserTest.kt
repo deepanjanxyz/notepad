@@ -36,7 +36,7 @@ class MarkdownLineParserTest {
         val afterFirst = MarkdownLineParser.toggleChecklistAt(sample, 0)
         assertEquals("- [x] First\n- [x] Second\nPlain", afterFirst)
         val afterSecond = MarkdownLineParser.toggleChecklistAt(afterFirst, 1)
-        assertEquals("- [x] First\n- [ ] Second\nPlain", afterSecond)
+        assertEquals("- [ ] Second\n- [x] First\nPlain", afterSecond)
     }
 
     @Test

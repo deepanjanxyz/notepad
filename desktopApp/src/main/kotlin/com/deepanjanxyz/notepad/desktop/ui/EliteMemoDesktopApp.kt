@@ -33,7 +33,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
@@ -85,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -115,6 +121,8 @@ import com.deepanjanxyz.notepad.desktop.theme.noteCardBackground
 import com.deepanjanxyz.notepad.desktop.theme.noteCardForeground
 import com.deepanjanxyz.notepad.desktop.theme.noteCardMutedForeground
 import com.deepanjanxyz.notepad.domain.model.AppSettings
+import com.deepanjanxyz.notepad.domain.model.Folder
+import com.deepanjanxyz.notepad.domain.model.FolderTree
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.ThemeMode
 import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
@@ -148,6 +156,16 @@ fun EliteMemoDesktopApp(
     val storedSyncConfig by store.companionConfig.collectAsState(initial = store.snapshotCompanionConfig())
     val appLockConfig by store.appLockConfig.collectAsState(initial = store.snapshotAppLockConfig())
     val appLanguage by store.appLanguage.collectAsState(initial = store.snapshotAppLanguage())
+    val folders by store.folders.collectAsState(initial = emptyList())
+    val noteFolders by store.noteFolders.collectAsState(initial = emptyMap())
+    val wallpaperColorIndex by store.wallpaperColorIndex.collectAsState(initial = 0)
+    val wallpaperPath by store.wallpaperPath.collectAsState(initial = "")
+    var selectedFolderId by remember { mutableStateOf<Long?>(null) }
+    var showFolderDialog by remember { mutableStateOf(false) }
+    var editingFolder by remember { mutableStateOf<Folder?>(null) }
+    var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showDrawingDialog by remember { mutableStateOf(false) }
+    var pendingDeleteFolder by remember { mutableStateOf<Folder?>(null) }
 
     var isUnlocked by remember { mutableStateOf(!(appLockConfig.enabled && appLockConfig.isConfigured)) }
     var showAppLockDialog by remember { mutableStateOf(false) }
@@ -207,13 +225,15 @@ fun EliteMemoDesktopApp(
         DesktopSection.ARCHIVE -> archiveNotes
         DesktopSection.TRASH -> trashNotes
     }
-    val visibleNotes = remember(baseList, searchQuery, searchColorFilter, searchFilterChip, selectedTag, settings.sortOption) {
+    val visibleNotes = remember(baseList, searchQuery, searchColorFilter, searchFilterChip, selectedTag, selectedFolderId, folders, noteFolders, settings.sortOption) {
+        val folderSet = selectedFolderId?.let { FolderTree.descendantIds(folders, it) + it }
         val filtered = NoteFilter.filterNotes(
             notes = baseList,
             query = searchQuery,
             colorFilter = searchColorFilter,
             tagFilter = selectedTag
         ).filter { note ->
+            if (folderSet != null && noteFolders[note.id] !in folderSet) return@filter false
             when (searchFilterChip) {
                 "PINNED" -> note.isPinned
                 "CHECKLIST" -> MarkdownLineParser.parse(note.content).any { it is NoteLineBlock.Checklist }
@@ -298,12 +318,31 @@ fun EliteMemoDesktopApp(
                         false
                     }
                 },
-            color = MaterialTheme.colorScheme.background
+            color = if (wallpaperColorIndex == 0) MaterialTheme.colorScheme.background else noteCardBackground(wallpaperColorIndex, MaterialTheme.colorScheme.background)
         ) {
+            val wallpaperBitmap = remember(wallpaperPath) {
+                if (wallpaperPath.isBlank()) null
+                else runCatching {
+                    val file = File(wallpaperPath)
+                    if (file.exists()) ImageIO.read(file)?.toComposeImageBitmap() else null
+                }.getOrNull()
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (wallpaperBitmap != null) {
+                    Image(
+                        bitmap = wallpaperBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.25f,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             Row(modifier = Modifier.fillMaxSize()) {
                 SidebarRail(
                     currentSection = currentSection,
                     labels = labels,
+                    folders = folders,
+                    selectedFolderId = selectedFolderId,
                     selectedTag = selectedTag,
                     activeCount = activeNotes.size,
                     archiveCount = archiveNotes.size,
@@ -320,6 +359,17 @@ fun EliteMemoDesktopApp(
                         currentSection = DesktopSection.NOTES
                         selectedTag = if (selectedTag == tag) null else tag
                     },
+                    onSelectFolder = { id ->
+                        currentSection = DesktopSection.NOTES
+                        selectedTag = null
+                        selectedFolderId = if (selectedFolderId == id) null else id
+                    },
+                    onCreateFolder = {
+                        editingFolder = null
+                        showFolderDialog = true
+                    },
+                    onDeleteFolder = { folder -> pendingDeleteFolder = folder },
+                    onOpenWallpaper = { showWallpaperDialog = true },
                     onManageLabels = { showLabelDialog = true },
                     onOpenLanguage = { showLanguageDialog = true },
                     onOpenSync = {
@@ -471,6 +521,7 @@ fun EliteMemoDesktopApp(
                         selectedNote?.let { scope.launch { store.togglePin(it.id, !it.isPinned) } }
                     },
                     onOpenColors = { showColorDialog = true },
+                    onOpenDrawing = { showDrawingDialog = true },
                     onArchiveToggle = {
                         selectedNote?.let {
                             scope.launch {
@@ -493,6 +544,82 @@ fun EliteMemoDesktopApp(
                     modifier = Modifier.weight(1.05f).fillMaxHeight()
                 )
             }
+            }
+        }
+
+        if (showDrawingDialog && selectedNote != null) {
+            DesktopDrawingDialog(
+                initialContent = editorContent,
+                onSave = { combined ->
+                    editorContent = combined
+                    scope.launch {
+                        store.insertOrUpdate(
+                            selectedNote.copy(
+                                title = editorTitle,
+                                content = combined,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    showDrawingDialog = false
+                },
+                onDismiss = { showDrawingDialog = false }
+            )
+        }
+
+        if (showFolderDialog) {
+            FolderCreateEditDialog(
+                folders = folders,
+                editing = editingFolder,
+                defaultParentId = selectedFolderId,
+                onSave = { name, parentId, colorIdx ->
+                    val current = editingFolder
+                    if (current == null) {
+                        store.insertFolder(name, parentId, colorIdx)
+                    } else {
+                        store.updateFolder(current.id, name, parentId, colorIdx)
+                    }
+                },
+                onDismiss = {
+                    showFolderDialog = false
+                    editingFolder = null
+                }
+            )
+        }
+
+        pendingDeleteFolder?.let { folderToDelete ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteFolder = null },
+                icon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = DangerRed) },
+                title = { Text("Delete folder?") },
+                text = { Text("Delete \"${folderToDelete.name}\" and any subfolders inside it? Notes inside will stay safe in Notes.") },
+                confirmButton = {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        onClick = {
+                            store.deleteFolder(folderToDelete.id)
+                            if (selectedFolderId == folderToDelete.id) selectedFolderId = null
+                            pendingDeleteFolder = null
+                        }
+                    ) {
+                        Text("Delete")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteFolder = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showWallpaperDialog) {
+            WallpaperPickerDialog(
+                currentColorIndex = wallpaperColorIndex,
+                currentImagePath = wallpaperPath,
+                onSave = { colorIdx, path -> store.setWallpaper(colorIdx, path) },
+                onDismiss = { showWallpaperDialog = false }
+            )
         }
 
         if (showLabelDialog) {
@@ -798,6 +925,8 @@ fun EliteMemoDesktopApp(
 private fun SidebarRail(
     currentSection: DesktopSection,
     labels: List<String>,
+    folders: List<Folder>,
+    selectedFolderId: Long?,
     selectedTag: String?,
     activeCount: Int,
     archiveCount: Int,
@@ -808,6 +937,10 @@ private fun SidebarRail(
     syncStatus: String,
     onSelectSection: (DesktopSection) -> Unit,
     onSelectTag: (String) -> Unit,
+    onSelectFolder: (Long) -> Unit,
+    onCreateFolder: () -> Unit,
+    onDeleteFolder: (Folder) -> Unit,
+    onOpenWallpaper: () -> Unit,
     onManageLabels: () -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenSync: () -> Unit,
@@ -891,6 +1024,57 @@ private fun SidebarRail(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
+                    text = "FOLDERS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                IconButton(onClick = onCreateFolder, modifier = Modifier.size(22.dp)) {
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = "New folder", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                }
+            }
+            FolderTree.flattenedTree(folders).forEach { (folder, depth) ->
+                val isSelected = selectedFolderId == folder.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = (depth * 12).dp, top = 1.dp, bottom = 1.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { onSelectFolder(folder.id) }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = if (folder.colorIndex == 0) MaterialTheme.colorScheme.primary else noteCardBackground(folder.colorIndex, MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = "Delete folder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(14.dp).clickable { onDeleteFolder(folder) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
                     text = SharedStringTable.get(languageTag, "drawer_labels", "Labels").uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -934,6 +1118,11 @@ private fun SidebarRail(
                 icon = Icons.Rounded.Lock,
                 label = SharedStringTable.get(languageTag, "backup_restore", "Backup & Restore"),
                 onClick = onOpenBackup
+            )
+            SidebarActionRow(
+                icon = Icons.Rounded.Wallpaper,
+                label = "Wallpaper",
+                onClick = onOpenWallpaper
             )
             SidebarActionRow(
                 icon = Icons.Rounded.Language,
@@ -1264,6 +1453,7 @@ private fun EditorPane(
     onRemoveTag: (String) -> Unit,
     onTogglePin: () -> Unit,
     onOpenColors: () -> Unit,
+    onOpenDrawing: () -> Unit,
     onArchiveToggle: () -> Unit,
     onTrashOrRestore: () -> Unit,
     onDeleteForever: () -> Unit,
@@ -1344,6 +1534,12 @@ private fun EditorPane(
                 }
                 ToolbarFormatButton(Icons.AutoMirrored.Rounded.FormatListBulleted, "Bullet", fg) {
                     onContentChange(MarkdownLineParser.appendLineSnippet(content, "- "))
+                }
+                ToolbarFormatButton(Icons.Rounded.FormatListNumbered, "Numbered", fg) {
+                    onContentChange(MarkdownLineParser.appendLineSnippet(content, "1. "))
+                }
+                ToolbarFormatButton(Icons.Rounded.Brush, "Drawing", fg) {
+                    onOpenDrawing()
                 }
                 ToolbarFormatButton(Icons.Rounded.Title, "Heading", fg) {
                     onContentChange(MarkdownLineParser.appendLineSnippet(content, "## "))

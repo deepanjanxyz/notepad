@@ -1,6 +1,8 @@
 package com.deepanjanxyz.notepad.desktop.data
 
 import com.deepanjanxyz.notepad.domain.model.AppSettings
+import com.deepanjanxyz.notepad.domain.model.Folder
+import com.deepanjanxyz.notepad.domain.model.FolderTree
 import com.deepanjanxyz.notepad.domain.model.Label
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.ThemeMode
@@ -49,8 +51,13 @@ class DesktopNoteStore(
     private val companionConfigFlow = MutableStateFlow(CompanionSyncConfig())
     private val appLockFlow = MutableStateFlow(AppLockConfig())
     private val appLanguageFlow = MutableStateFlow("en")
+    private val foldersFlow = MutableStateFlow<List<Folder>>(emptyList())
+    private val noteFoldersFlow = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    private val wallpaperColorIndexFlow = MutableStateFlow(0)
+    private val wallpaperPathFlow = MutableStateFlow("")
     private var nextNoteId = 1L
     private var nextLabelId = 1L
+    private var nextFolderId = 1L
 
     init {
         loadFromDisk()
@@ -261,6 +268,61 @@ class DesktopNoteStore(
         persistToDisk()
     }
 
+    val folders: Flow<List<Folder>> = foldersFlow
+    val noteFolders: Flow<Map<Long, Long>> = noteFoldersFlow
+    val wallpaperColorIndex: Flow<Int> = wallpaperColorIndexFlow
+    val wallpaperPath: Flow<String> = wallpaperPathFlow
+
+    fun insertFolder(name: String, parentFolderId: Long?, colorIndex: Int): Long = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val id = nextFolderId++
+        val folder = Folder(
+            id = id,
+            name = name.trim(),
+            parentFolderId = parentFolderId,
+            colorIndex = colorIndex,
+            createdAt = now,
+            updatedAt = now
+        )
+        foldersFlow.value = foldersFlow.value + folder
+        persistToDisk()
+        id
+    }
+
+    fun updateFolder(folderId: Long, name: String, parentFolderId: Long?, colorIndex: Int) = synchronized(lock) {
+        val current = foldersFlow.value
+        val safeParent = if (FolderTree.canMoveInto(current, folderId, parentFolderId)) parentFolderId else current.firstOrNull { it.id == folderId }?.parentFolderId
+        val now = System.currentTimeMillis()
+        foldersFlow.value = current.map { f ->
+            if (f.id == folderId) f.copy(name = name.trim(), parentFolderId = safeParent, colorIndex = colorIndex, updatedAt = now) else f
+        }
+        persistToDisk()
+    }
+
+    fun deleteFolder(folderId: Long) = synchronized(lock) {
+        val toRemove = FolderTree.descendantIds(foldersFlow.value, folderId) + folderId
+        foldersFlow.value = foldersFlow.value.filterNot { it.id in toRemove }
+        noteFoldersFlow.value = noteFoldersFlow.value.filterValues { it !in toRemove }
+        persistToDisk()
+    }
+
+    fun setNoteFolder(noteId: Long, folderId: Long?) = synchronized(lock) {
+        val updated = noteFoldersFlow.value.toMutableMap()
+        if (folderId == null) {
+            updated.remove(noteId)
+        } else {
+            updated[noteId] = folderId
+        }
+        noteFoldersFlow.value = updated
+        persistToDisk()
+    }
+
+    fun setWallpaper(colorIndex: Int, imagePath: String) = synchronized(lock) {
+        wallpaperColorIndexFlow.value = colorIndex
+        wallpaperPathFlow.value = imagePath
+        persistToDisk()
+    }
+
     fun snapshotAppLockConfig(): AppLockConfig = appLockFlow.value
 
     fun updateAppLockConfig(config: AppLockConfig) = synchronized(lock) {
@@ -398,6 +460,8 @@ class DesktopNoteStore(
             append(",\"isGridLayout\":").append(s.isGridLayout)
             append(",\"sortOption\":").append(DesktopJsonCodec.quote(s.sortOption))
             append(",\"appLanguage\":").append(DesktopJsonCodec.quote(appLanguageFlow.value))
+            append(",\"wallpaperColorIndex\":").append(wallpaperColorIndexFlow.value)
+            append(",\"wallpaperPath\":").append(DesktopJsonCodec.quote(wallpaperPathFlow.value))
             append("},\"companionSync\":{")
             append("\"enabled\":").append(c.enabled)
             append(",\"autoSync\":").append(c.autoSync)
@@ -425,7 +489,26 @@ class DesktopNoteStore(
             append("\"enabled\":").append(l.enabled)
             append(",\"saltHex\":").append(DesktopJsonCodec.quote(l.saltHex))
             append(",\"proofHex\":").append(DesktopJsonCodec.quote(l.proofHex))
+            val foldersJson = foldersFlow.value.joinToString(",") { f ->
+                buildString {
+                    append('{')
+                    append("\"id\":").append(f.id)
+                    append(",\"name\":").append(DesktopJsonCodec.quote(f.name))
+                    if (f.parentFolderId != null) {
+                        append(",\"parentFolderId\":").append(f.parentFolderId)
+                    }
+                    append(",\"colorIndex\":").append(f.colorIndex)
+                    append(",\"createdAt\":").append(f.createdAt)
+                    append(",\"updatedAt\":").append(f.updatedAt)
+                    append('}')
+                }
+            }
+            val noteFoldersJson = noteFoldersFlow.value.entries.joinToString(",") { (noteId, folderId) ->
+                "\"$noteId\":$folderId"
+            }
             append("},\"labels\":[").append(labelsJson).append(']')
+            append(",\"folders\":[").append(foldersJson).append(']')
+            append(",\"noteFolders\":{").append(noteFoldersJson).append('}')
             append(",\"notes\":[").append(notesJson).append(']')
             append('}')
         }
@@ -449,6 +532,33 @@ class DesktopNoteStore(
                 sortOption = settingsMap["sortOption"] as? String ?: "LAST_MODIFIED"
             )
             appLanguageFlow.value = settingsMap["appLanguage"] as? String ?: "en"
+            wallpaperColorIndexFlow.value = (settingsMap["wallpaperColorIndex"] as? Number)?.toInt() ?: 0
+            wallpaperPathFlow.value = settingsMap["wallpaperPath"] as? String ?: ""
+        }
+        val rawFolders = root["folders"] as? List<Map<String, Any?>>
+        if (rawFolders != null) {
+            val loaded = rawFolders.mapNotNull { m ->
+                val id = (m["id"] as? Number)?.toLong() ?: return@mapNotNull null
+                val name = m["name"] as? String ?: return@mapNotNull null
+                Folder(
+                    id = id,
+                    name = name,
+                    parentFolderId = (m["parentFolderId"] as? Number)?.toLong(),
+                    colorIndex = (m["colorIndex"] as? Number)?.toInt() ?: 0,
+                    createdAt = (m["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                    updatedAt = (m["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                )
+            }
+            foldersFlow.value = loaded
+            nextFolderId = (loaded.maxOfOrNull { it.id } ?: 0L) + 1L
+        }
+        val rawNoteFolders = root["noteFolders"] as? Map<String, Any?>
+        if (rawNoteFolders != null) {
+            noteFoldersFlow.value = rawNoteFolders.entries.mapNotNull { (k, v) ->
+                val noteId = k.toLongOrNull() ?: return@mapNotNull null
+                val folderId = (v as? Number)?.toLong() ?: return@mapNotNull null
+                noteId to folderId
+            }.toMap()
         }
         val syncMap = root["companionSync"] as? Map<String, Any?>
         if (syncMap != null) {

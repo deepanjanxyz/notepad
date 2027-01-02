@@ -268,6 +268,10 @@ class DesktopNoteStore(
         persistToDisk()
     }
 
+    override suspend fun setMixedChecklistEnabled(enabled: Boolean) {
+        updateSettings { it.copy(mixedChecklistEnabled = enabled) }
+    }
+
     val folders: Flow<List<Folder>> = foldersFlow
     val noteFolders: Flow<Map<Long, Long>> = noteFoldersFlow
     val wallpaperColorIndex: Flow<Int> = wallpaperColorIndexFlow

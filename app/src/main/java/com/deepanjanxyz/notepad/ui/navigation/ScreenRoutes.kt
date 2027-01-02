@@ -269,6 +269,7 @@ private fun SettingsRoute(routes: ScreenRouteState) {
         onThemeChange = { routes.viewModel.setTheme(it) },
         onLockToggle = { enabled -> routes.viewModel.setLockEnabled(enabled) },
         onLabelAppearanceChange = { enabled -> routes.viewModel.setLabelAppearanceEnabled(enabled) },
+        onMixedChecklistChange = { enabled -> routes.viewModel.setMixedChecklistEnabled(enabled) },
         onAutoBackupChange = { enabled -> routes.viewModel.setAutoBackup(enabled) },
         onBackUpNow = { name -> routes.viewModel.backUp(name) },
         onImportBackup = { notes, labels -> routes.viewModel.importBackup(notes, labels) },

@@ -70,8 +70,15 @@ object MarkdownLineParser {
         }
     }
 
-    /** Toggles the checkbox state at [lineIndex] cleanly without disturbing other lines. */
-    fun toggleChecklistAt(content: String, lineIndex: Int): String {
+    /**
+     * Toggles the checkbox state at [lineIndex] and optionally moves checked
+     * items to the bottom of their contiguous checklist block without deleting them.
+     */
+    fun toggleChecklistAt(
+        content: String,
+        lineIndex: Int,
+        moveCheckedToBottom: Boolean = true
+    ): String {
         val lines = content.lines().toMutableList()
         if (lineIndex !in lines.indices) return content
         val line = lines[lineIndex]
@@ -82,7 +89,75 @@ object MarkdownLineParser {
             uncheckedMatch != null -> "- [x] ${uncheckedMatch.groupValues[1]}"
             else -> line
         }
+        val updated = lines.joinToString("\n")
+        return if (moveCheckedToBottom) sortCheckedToBottom(updated) else updated
+    }
+
+    /**
+     * Keeps unchecked checklist items above checked items inside each contiguous
+     * checklist block, preserving surrounding normal text, headings, and item order.
+     */
+    fun sortCheckedToBottom(content: String): String {
+        if (content.isEmpty()) return content
+        val lines = content.lines()
+        val result = ArrayList<String>(lines.size)
+        var i = 0
+        while (i < lines.size) {
+            if (isChecklistLine(lines[i])) {
+                val unchecked = mutableListOf<String>()
+                val checked = mutableListOf<String>()
+                while (i < lines.size && isChecklistLine(lines[i])) {
+                    if (checklistCheckedRegex.matches(lines[i])) {
+                        checked.add(lines[i])
+                    } else {
+                        unchecked.add(lines[i])
+                    }
+                    i++
+                }
+                result.addAll(unchecked)
+                result.addAll(checked)
+            } else {
+                result.add(lines[i])
+                i++
+            }
+        }
+        return result.joinToString("\n")
+    }
+
+    /** Returns true when [line] is either a checked or unchecked checklist item. */
+    fun isChecklistLine(line: String): Boolean =
+        checklistCheckedRegex.matches(line) || checklistUncheckedRegex.matches(line)
+
+    /**
+     * Toggles a single line between plain text and a list marker (`checklist`, `bullet`, `numbered`)
+     * so users can freely mix normal text with checklists and lists in one note.
+     */
+    fun toggleLineListMarker(content: String, lineIndex: Int, mode: String): String {
+        val lines = content.lines().toMutableList()
+        if (lines.isEmpty()) return when (mode) {
+            "checklist" -> "- [ ] "
+            "bullet" -> "- "
+            "numbered" -> "1. "
+            else -> ""
+        }
+        if (lineIndex !in lines.indices) return content
+        val line = lines[lineIndex]
+        val plain = stripListPrefix(line)
+        lines[lineIndex] = when (mode) {
+            "checklist" -> if (isChecklistLine(line)) plain else "- [ ] $plain"
+            "bullet" -> if (bulletRegex.matches(line) && !isChecklistLine(line)) plain else "- $plain"
+            "numbered" -> if (numberedRegex.matches(line)) plain else "1. $plain"
+            else -> plain
+        }
         return lines.joinToString("\n")
+    }
+
+    private fun stripListPrefix(line: String): String = when {
+        checklistCheckedRegex.matches(line) -> checklistCheckedRegex.find(line)!!.groupValues[1]
+        checklistUncheckedRegex.matches(line) -> checklistUncheckedRegex.find(line)!!.groupValues[1]
+        numberedRegex.matches(line) -> numberedRegex.find(line)!!.groupValues[2]
+        bulletRegex.matches(line) -> bulletRegex.find(line)!!.groupValues[1]
+        else -> line
     }
 
     /** Computes editor footer metrics (word count, chars, checklist progress, reading time). */

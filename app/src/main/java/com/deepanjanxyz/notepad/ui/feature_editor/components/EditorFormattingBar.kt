@@ -14,7 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.FormatClear
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.deepanjanxyz.notepad.R
 import com.deepanjanxyz.notepad.ui.components.ActionTooltip
 import com.deepanjanxyz.notepad.ui.feature_editor.model.BlockStyle
+import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
 import com.deepanjanxyz.notepad.ui.feature_editor.model.InlineFormatState
 
 @Composable
@@ -56,6 +60,9 @@ internal fun EditorFormattingBar(
     onToggleStrikethrough: () -> Unit,
     onInsertOrEditLink: () -> Unit,
     onClearFormatting: () -> Unit,
+    currentFormat: EditorFormat = EditorFormat.PlainText,
+    showListButtons: Boolean = true,
+    onSelectListFormat: ((EditorFormat) -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -115,6 +122,58 @@ internal fun EditorFormattingBar(
                     testTag = "format_normal_button",
                     onClick = { onSelectBlockStyle(BlockStyle.Normal) }
                 )
+
+                if (showListButtons && onSelectListFormat != null) {
+                    VerticalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp)
+                            .height(22.dp)
+                            .width(1.dp)
+                    )
+                    FormatIconButton(
+                        icon = Icons.Outlined.CheckBox,
+                        tooltip = stringResource(R.string.editor_checkboxes),
+                        selected = currentFormat == EditorFormat.Checklist,
+                        textPrimary = textPrimary,
+                        accentContainer = accentContainer,
+                        onAccentContainer = onAccentContainer,
+                        testTag = "format_checklist_button",
+                        onClick = {
+                            onSelectListFormat(
+                                if (currentFormat == EditorFormat.Checklist) EditorFormat.PlainText else EditorFormat.Checklist
+                            )
+                        }
+                    )
+                    FormatIconButton(
+                        icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                        tooltip = stringResource(R.string.editor_bulleted_list),
+                        selected = currentFormat == EditorFormat.BulletedList,
+                        textPrimary = textPrimary,
+                        accentContainer = accentContainer,
+                        onAccentContainer = onAccentContainer,
+                        testTag = "format_bullet_button",
+                        onClick = {
+                            onSelectListFormat(
+                                if (currentFormat == EditorFormat.BulletedList) EditorFormat.PlainText else EditorFormat.BulletedList
+                            )
+                        }
+                    )
+                    FormatIconButton(
+                        icon = Icons.Default.FormatListNumbered,
+                        tooltip = stringResource(R.string.editor_numbered_list),
+                        selected = currentFormat == EditorFormat.NumberedList,
+                        textPrimary = textPrimary,
+                        accentContainer = accentContainer,
+                        onAccentContainer = onAccentContainer,
+                        testTag = "format_numbered_button",
+                        onClick = {
+                            onSelectListFormat(
+                                if (currentFormat == EditorFormat.NumberedList) EditorFormat.PlainText else EditorFormat.NumberedList
+                            )
+                        }
+                    )
+                }
 
                 VerticalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

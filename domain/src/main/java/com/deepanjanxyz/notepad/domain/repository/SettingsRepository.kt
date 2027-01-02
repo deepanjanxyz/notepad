@@ -24,6 +24,8 @@ interface SettingsRepository {
 
     suspend fun setLabelAppearanceEnabled(enabled: Boolean)
 
+    suspend fun setMixedChecklistEnabled(enabled: Boolean)
+
     suspend fun setSortOption(sortOption: String)
 
     suspend fun setCustomOrder(order: List<Long>)

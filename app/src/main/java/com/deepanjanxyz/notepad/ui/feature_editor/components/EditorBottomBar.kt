@@ -33,6 +33,7 @@ private val ICON_SIZE = 22.dp
 internal fun EditorBottomBar(
     hasColor: Boolean,
     isFormattingVisible: Boolean,
+    isFormattingEnabled: Boolean = true,
     hasCustomNoteColor: Boolean,
     textPrimary: Color,
     accentColor: Color,
@@ -80,8 +81,17 @@ internal fun EditorBottomBar(
             BottomToolbarCircleButton(
                 tooltip = stringResource(R.string.editor_text_formatting),
                 icon = Icons.Default.FormatColorText,
-                containerColor = if (isFormattingVisible) accentContainer else idleContainer,
-                iconTint = if (isFormattingVisible) accentColor else textPrimary,
+                containerColor = when {
+                    !isFormattingEnabled -> idleContainer.copy(alpha = 0.5f)
+                    isFormattingVisible -> accentContainer
+                    else -> idleContainer
+                },
+                iconTint = when {
+                    !isFormattingEnabled -> textPrimary.copy(alpha = 0.32f)
+                    isFormattingVisible -> accentColor
+                    else -> textPrimary
+                },
+                enabled = isFormattingEnabled,
                 testTag = "editor_formatting_toggle_button",
                 onClick = onToggleFormatting
             )
@@ -105,11 +115,13 @@ private fun BottomToolbarCircleButton(
     containerColor: Color,
     iconTint: Color,
     testTag: String,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     ActionTooltip(tooltip) {
         Surface(
             onClick = onClick,
+            enabled = enabled,
             shape = CircleShape,
             color = containerColor,
             modifier = Modifier

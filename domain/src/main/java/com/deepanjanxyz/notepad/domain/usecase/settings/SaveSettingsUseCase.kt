@@ -17,6 +17,9 @@ class SaveSettingsUseCase(
     suspend fun setLabelAppearanceEnabled(enabled: Boolean) =
         settingsRepository.setLabelAppearanceEnabled(enabled)
 
+    suspend fun setMixedChecklistEnabled(enabled: Boolean) =
+        settingsRepository.setMixedChecklistEnabled(enabled)
+
     suspend fun setSortOption(sortOption: String) = settingsRepository.setSortOption(sortOption)
 
     suspend fun setCustomOrder(order: List<Long>) = settingsRepository.setCustomOrder(order)

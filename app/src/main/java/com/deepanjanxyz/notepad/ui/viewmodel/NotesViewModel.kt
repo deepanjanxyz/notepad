@@ -90,7 +90,8 @@ data class NotesUiState(
     val showEditLabelsDialog: Boolean = false,
     val sortOption: NoteSortOption = NoteSortOption.LAST_MODIFIED,
     val autoBackup: Boolean = false,
-    val labelAppearanceEnabled: Boolean = false
+    val labelAppearanceEnabled: Boolean = false,
+    val mixedChecklistEnabled: Boolean = true
 )
 
 /**
@@ -131,6 +132,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         lockEnabled = settings.lockEnabled,
                         autoBackup = settings.autoBackup,
                         labelAppearanceEnabled = settings.labelAppearanceEnabled,
+                        mixedChecklistEnabled = settings.mixedChecklistEnabled,
                         isLocked = if (isFirstEmission) settings.lockEnabled else current.isLocked
                     )
                 }
@@ -584,6 +586,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             onSuccess = { _uiState.update { it.copy(labelAppearanceEnabled = enabled) } }
         ) {
             settingsUseCases.saveSettings.setLabelAppearanceEnabled(enabled)
+        }
+    }
+
+    fun setMixedChecklistEnabled(enabled: Boolean) {
+        persistSetting(
+            label = "mixed checklist",
+            onSuccess = { _uiState.update { it.copy(mixedChecklistEnabled = enabled) } }
+        ) {
+            settingsUseCases.saveSettings.setMixedChecklistEnabled(enabled)
         }
     }
 

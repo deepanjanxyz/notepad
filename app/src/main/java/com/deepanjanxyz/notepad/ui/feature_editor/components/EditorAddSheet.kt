@@ -40,6 +40,7 @@ import com.deepanjanxyz.notepad.ui.feature_editor.model.EditorFormat
 @Composable
 internal fun EditorAddSheet(
     currentFormat: EditorFormat,
+    showListFormats: Boolean = true,
     onOpenDrawing: () -> Unit,
     onSelectFormat: (EditorFormat) -> Unit,
     onDismiss: () -> Unit,
@@ -68,6 +69,7 @@ internal fun EditorAddSheet(
                     onOpenDrawing()
                 }
             )
+            if (showListFormats) {
             AddSheetRow(
                 icon = Icons.Outlined.CheckBox,
                 label = stringResource(R.string.editor_checkboxes),
@@ -113,6 +115,7 @@ internal fun EditorAddSheet(
                     onSelectFormat(next)
                 }
             )
+            }
         }
     }
 }

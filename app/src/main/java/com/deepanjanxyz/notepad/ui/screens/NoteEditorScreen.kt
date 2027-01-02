@@ -77,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -225,6 +226,7 @@ private data class LineFindMatch(
 fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
+    mixedChecklistEnabled: Boolean = true,
     startWithVoice: Boolean = false,
     sessionId: Long = 0L,
     onAudioTrimmed: () -> Unit,
@@ -363,6 +365,7 @@ fun NoteEditorScreen(
     var showAddSheet by state.showAddSheet
     var showMoreSheet by state.showMoreSheet
     var showFormattingBar by state.showFormattingBar
+    var isTitleFocused by remember { mutableStateOf(false) }
     var showFindBar by state.showFindBar
     var findQuery by state.findQuery
     var activeMatchIndex by state.activeMatchIndex
@@ -579,15 +582,47 @@ fun NoteEditorScreen(
         )
     }
 
-    /** Flips one task, leaving every other line and all inline formatting untouched. */
+    /** Flips one task and keeps checked tasks grouped at the bottom of their list without deleting them. */
     fun toggleTask(index: Int) {
         val task = segments.getOrNull(index) as? NoteSegment.Task ?: return
         val toggled = task.copy(item = task.item.copy(isChecked = !task.item.isChecked))
-        updateSegmentsWithSpans(
-            segments.toMutableList().apply { this[index] = toggled },
-            segmentInlineSpans,
-            segmentLinkSpans
-        )
+        val updatedSegments = segments.toMutableList().apply { this[index] = toggled }
+        val updatedSpans = segmentInlineSpans.toMutableList()
+        val updatedLinks = segmentLinkSpans.toMutableList()
+        while (updatedSpans.size < updatedSegments.size) updatedSpans.add(emptyList())
+        while (updatedLinks.size < updatedSegments.size) updatedLinks.add(emptyList())
+
+        val sortedSegs = mutableListOf<NoteSegment>()
+        val sortedSpans = mutableListOf<List<RichInlineSpan>>()
+        val sortedLinks = mutableListOf<List<RichLinkSpan>>()
+        var i = 0
+        while (i < updatedSegments.size) {
+            if (updatedSegments[i] is NoteSegment.Task) {
+                val unchecked = mutableListOf<Int>()
+                val checked = mutableListOf<Int>()
+                while (i < updatedSegments.size && updatedSegments[i] is NoteSegment.Task) {
+                    val t = updatedSegments[i] as NoteSegment.Task
+                    if (t.item.isChecked) checked.add(i) else unchecked.add(i)
+                    i++
+                }
+                for (k in unchecked) {
+                    sortedSegs.add(updatedSegments[k])
+                    sortedSpans.add(updatedSpans[k])
+                    sortedLinks.add(updatedLinks[k])
+                }
+                for (k in checked) {
+                    sortedSegs.add(updatedSegments[k])
+                    sortedSpans.add(updatedSpans[k])
+                    sortedLinks.add(updatedLinks[k])
+                }
+            } else {
+                sortedSegs.add(updatedSegments[i])
+                sortedSpans.add(updatedSpans[i])
+                sortedLinks.add(updatedLinks[i])
+                i++
+            }
+        }
+        updateSegmentsWithSpans(sortedSegs, sortedSpans, sortedLinks)
     }
 
     /** Rewrites the words of one line, updating only that line's inline spans. */
@@ -2531,6 +2566,12 @@ fun NoteEditorScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            isTitleFocused = focusState.isFocused
+                            if (focusState.isFocused) {
+                                showFormattingBar = false
+                            }
+                        }
                         .testTag("note_title_input")
                 )
 
@@ -2847,13 +2888,17 @@ fun NoteEditorScreen(
                         onToggleStrikethrough = { toggleInlineFormatting(RichInlineKind.STRIKETHROUGH) },
                         onInsertOrEditLink = { openLinkDialog() },
                         onClearFormatting = { clearEditorFormatting() },
+                        currentFormat = editorFormat,
+                        showListButtons = mixedChecklistEnabled,
+                        onSelectListFormat = { format -> selectFormat(format) },
                         onClose = { showFormattingBar = false }
                     )
                 }
 
                 EditorBottomBar(
                     hasColor = colorIndex > 0,
-                    isFormattingVisible = showFormattingBar,
+                    isFormattingVisible = showFormattingBar && !isTitleFocused,
+                    isFormattingEnabled = !isTitleFocused,
                     hasCustomNoteColor = hasCustomColor,
                     textPrimary = textPrimary,
                     accentColor = accentColor,
@@ -2871,6 +2916,7 @@ fun NoteEditorScreen(
     if (showAddSheet) {
         EditorAddSheet(
             currentFormat = editorFormat,
+            showListFormats = !mixedChecklistEnabled,
             onOpenDrawing = {
                 coroutineScope.launch {
                     if (!finishVoiceBeforeLeaving()) return@launch

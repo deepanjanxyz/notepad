@@ -136,6 +136,7 @@ fun SettingsScreen(
     onThemeChange: (String) -> Unit,
     onLockToggle: (Boolean) -> Unit,
     onLabelAppearanceChange: (Boolean) -> Unit,
+    onMixedChecklistChange: (Boolean) -> Unit = {},
     onAutoBackupChange: (Boolean) -> Unit,
     onBackUpNow: (String) -> Unit,
     onImportBackup: (List<Note>, List<Label>) -> Unit,
@@ -677,6 +678,43 @@ fun SettingsScreen(
                             checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
                         ),
                         modifier = Modifier.testTag("label_appearance_switch")
+                    )
+                }
+            }
+
+            // Mixed checklist & formatting toggle (default ON).
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.mixed_checklist_setting),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.mixed_checklist_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = uiState.mixedChecklistEnabled,
+                        onCheckedChange = onMixedChecklistChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.primary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                        ),
+                        modifier = Modifier.testTag("mixed_checklist_switch")
                     )
                 }
             }

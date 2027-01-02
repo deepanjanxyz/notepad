@@ -31,6 +31,7 @@ class SettingsRepositoryImpl(
         val LOCK_ENABLED = booleanPreferencesKey("pref_lock")
         val AUTO_BACKUP = booleanPreferencesKey("pref_auto_backup")
         val LABEL_APPEARANCE_ENABLED = booleanPreferencesKey("pref_label_appearance_enabled")
+        val MIXED_CHECKLIST_ENABLED = booleanPreferencesKey("pref_mixed_checklist_enabled")
         val SORT_OPTION = stringPreferencesKey("pref_sort_option")
         val CUSTOM_ORDER = stringPreferencesKey("pref_custom_order")
     }
@@ -54,6 +55,7 @@ class SettingsRepositoryImpl(
                 lockEnabled = preferences[Keys.LOCK_ENABLED] ?: false,
                 autoBackup = preferences[Keys.AUTO_BACKUP] ?: false,
                 labelAppearanceEnabled = preferences[Keys.LABEL_APPEARANCE_ENABLED] ?: false,
+                mixedChecklistEnabled = preferences[Keys.MIXED_CHECKLIST_ENABLED] ?: true,
                 sortOption = preferences[Keys.SORT_OPTION] ?: "LAST_MODIFIED",
                 customOrder = parsedOrder
             )
@@ -77,6 +79,10 @@ class SettingsRepositoryImpl(
 
     override suspend fun setLabelAppearanceEnabled(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[Keys.LABEL_APPEARANCE_ENABLED] = enabled }
+    }
+
+    override suspend fun setMixedChecklistEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.MIXED_CHECKLIST_ENABLED] = enabled }
     }
 
     override suspend fun setSortOption(sortOption: String) {

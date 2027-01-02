@@ -120,6 +120,7 @@ import com.deepanjanxyz.notepad.domain.security.SavedPeerDevice
 import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
 import com.deepanjanxyz.notepad.domain.util.MarkdownLineParser
 import com.deepanjanxyz.notepad.domain.util.NoteFilter
+import com.deepanjanxyz.notepad.domain.util.NoteLineBlock
 import java.io.File
 import javax.imageio.ImageIO
 import kotlinx.coroutines.launch
@@ -210,7 +211,7 @@ fun EliteMemoDesktopApp(
         ).filter { note ->
             when (searchFilterChip) {
                 "PINNED" -> note.isPinned
-                "CHECKLIST" -> MarkdownLineParser.parse(note.content).any { it.kind == MarkdownLineParser.LineKind.CHECKLIST }
+                "CHECKLIST" -> MarkdownLineParser.parse(note.content).any { it is NoteLineBlock.Checklist }
                 else -> true
             }
         }

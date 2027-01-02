@@ -97,7 +97,7 @@ fun DesktopDrawingDialog(
     }
     val initialData = remember(existingDrawingPart) {
         if (existingDrawingPart.isNotBlank()) {
-            DrawingSerializer.deserialize(existingDrawingPart)
+            DrawingSerializer.parse(existingDrawingPart)
         } else {
             null
         }

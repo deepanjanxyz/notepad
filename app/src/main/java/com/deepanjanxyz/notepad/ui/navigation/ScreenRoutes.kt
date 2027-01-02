@@ -127,6 +127,7 @@ private fun EditorRoute(routes: ScreenRouteState, screen: Screen.Editor) {
     NoteEditorScreen(
         noteId = screen.noteId,
         startInChecklist = screen.startInChecklist,
+        mixedChecklistEnabled = routes.uiState.mixedChecklistEnabled,
         startWithVoice = screen.startWithVoice,
         sessionId = screen.sessionId,
         onAudioTrimmed = routes.viewModel.backupWriter::audioChanged,

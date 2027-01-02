@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.deepanjanxyz.notepad.desktop.sync.DiscoveredPeer
 import com.deepanjanxyz.notepad.desktop.sync.NoteSyncConflict
 import com.deepanjanxyz.notepad.desktop.theme.NoteColorNames
 import com.deepanjanxyz.notepad.desktop.theme.NoteColorOptions
@@ -132,10 +133,15 @@ fun CompanionSyncDialog(
     passwordInput: String,
     token: String,
     isSyncing: Boolean,
+    discoveredPeers: List<DiscoveredPeer>,
+    isDiscovering: Boolean,
     statusMessage: String,
     onConfigChange: (CompanionSyncConfig) -> Unit,
     onPasswordChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
+    onDiscoverPeers: () -> Unit,
+    onConnectDiscoveredPeer: (DiscoveredPeer) -> Unit,
+    onRemoveSavedPeer: (String) -> Unit,
     onSaveSettings: () -> Unit,
     onSkipPassword: () -> Unit,
     onStartSync: () -> Unit,
@@ -245,6 +251,61 @@ fun CompanionSyncDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Discovered & saved devices",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = onDiscoverPeers, enabled = !isDiscovering) {
+                        Text(if (isDiscovering) "Scanning..." else "Scan LAN")
+                    }
+                }
+
+                discoveredPeers.forEach { peer ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(peer.name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                                Text(peer.endpoint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { onConnectDiscoveredPeer(peer) }) { Text("Connect") }
+                        }
+                    }
+                }
+
+                config.savedPeers.forEach { saved ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${saved.name} (Password saved)", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                                Text(saved.endpoint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { onRemoveSavedPeer(saved.id) }) { Text("Remove") }
+                        }
+                    }
+                }
 
                 if (statusMessage.isNotBlank()) {
                     Surface(

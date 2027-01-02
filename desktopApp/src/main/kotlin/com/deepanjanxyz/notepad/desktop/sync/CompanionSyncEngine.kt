@@ -51,6 +51,13 @@ data class SyncPlan(
     val conflictsDeferredToCompanion: List<NoteSyncConflict>
 )
 
+data class DiscoveredPeer(
+    val id: String,
+    val name: String,
+    val endpoint: String,
+    val isLocked: Boolean = true
+)
+
 sealed interface CompanionSyncResult {
     data class Connected(val endpoint: String, val plan: SyncPlan, val remoteCount: Int) : CompanionSyncResult
     data class Failed(val endpoint: String, val reason: String) : CompanionSyncResult
@@ -65,6 +72,41 @@ object CompanionSyncEngine {
     /** Decrypts an EMPENC01 sync payload received from another device. */
     fun decryptSyncPayload(bytes: ByteArray, password: String): SharedEncryptedBackup.ReadResult =
         SharedEncryptedBackup.decrypt(bytes, password)
+
+    /** Probes a candidate LAN endpoint's `/api/health` to discover available companions/peers. */
+    suspend fun discoverLocalCompanions(preferredEndpoint: String): List<DiscoveredPeer> =
+        withContext(Dispatchers.IO) {
+            val candidates = listOf(
+                preferredEndpoint.trim().trimEnd('/'),
+                "https://127.0.0.1:8443",
+                "http://127.0.0.1:8080"
+            ).filter { it.isNotBlank() }.distinct()
+            val client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(1))
+                .build()
+            candidates.mapNotNull { url ->
+                runCatching {
+                    val req = HttpRequest.newBuilder()
+                        .uri(URI.create("$url/api/health"))
+                        .timeout(Duration.ofSeconds(1))
+                        .GET()
+                        .build()
+                    val resp = client.send(req, HttpResponse.BodyHandlers.ofString())
+                    if (resp.statusCode() in 200..299) {
+                        val obj = DesktopJsonCodec.parseObject(resp.body())
+                        val peerName = (obj?.get("deviceName") as? String)
+                            ?: (obj?.get("service") as? String)
+                            ?: "EliteMemoProAPI Companion"
+                        DiscoveredPeer(
+                            id = url,
+                            name = peerName,
+                            endpoint = url,
+                            isLocked = true
+                        )
+                    } else null
+                }.getOrNull()
+            }
+        }
 
     /** Verifies an entered pairing password against the stored non-reversible PBKDF2 proof. */
     fun verifyPairingPassword(password: String, config: CompanionSyncConfig): Boolean =

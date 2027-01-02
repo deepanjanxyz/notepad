@@ -7,7 +7,9 @@ import com.deepanjanxyz.notepad.desktop.sync.NoteSyncConflict
 import com.deepanjanxyz.notepad.desktop.sync.RemoteNoteSnapshot
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
+import com.deepanjanxyz.notepad.desktop.data.AppLockConfig
 import com.deepanjanxyz.notepad.domain.security.CompanionSyncConfig
+import com.deepanjanxyz.notepad.domain.security.SavedPeerDevice
 import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -93,5 +95,26 @@ class DesktopSecurityAndBackupTest {
         assertEquals("Plan (Conflict copy)", copy.title)
         assertEquals("Companion older text", copy.content)
         assertEquals(listOf("Work", "Mobile"), copy.tags)
+    }
+
+    @Test
+    fun savedPeerDeviceRetainsProofUntilChangedAndAppLockVerifies() {
+        val (salt, proof) = SharedEncryptedBackup.createPasswordProof("peer-secret-1")
+        val peer = SavedPeerDevice(
+            id = "https://192.168.1.50:8443",
+            name = "Deepanjan Phone",
+            endpoint = "https://192.168.1.50:8443",
+            passwordSaltHex = salt,
+            passwordProofHex = proof
+        )
+        val cfg = CompanionSyncConfig(enabled = true, connectionMode = CompanionConnectionMode.SAVED).upsertPeer(peer)
+        assertEquals(1, cfg.savedPeers.size)
+        assertTrue(cfg.savedPeers.first().matchesPassword("peer-secret-1"))
+        assertFalse(cfg.savedPeers.first().matchesPassword("wrong-pass"))
+
+        val (lockSalt, lockProof) = SharedEncryptedBackup.createPasswordProof("app-lock-99")
+        val lock = AppLockConfig(enabled = true, saltHex = lockSalt, proofHex = lockProof)
+        assertTrue(lock.matches("app-lock-99"))
+        assertFalse(lock.matches("nope"))
     }
 }

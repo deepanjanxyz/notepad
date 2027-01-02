@@ -8,6 +8,8 @@ import com.deepanjanxyz.notepad.domain.repository.NoteRepository
 import com.deepanjanxyz.notepad.domain.repository.SettingsRepository
 import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
 import com.deepanjanxyz.notepad.domain.security.CompanionSyncConfig
+import com.deepanjanxyz.notepad.domain.security.SavedPeerDevice
+import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
 import com.deepanjanxyz.notepad.domain.util.NoteFilter
 import java.io.File
 import java.text.SimpleDateFormat
@@ -22,6 +24,18 @@ import kotlinx.coroutines.flow.update
  * Pure-JVM implementation of [NoteRepository] and [SettingsRepository] backed
  * by a local JSON file under the OS user data directory.
  */
+data class AppLockConfig(
+    val enabled: Boolean = false,
+    val saltHex: String = "",
+    val proofHex: String = ""
+) {
+    val isConfigured: Boolean
+        get() = saltHex.isNotBlank() && proofHex.isNotBlank()
+
+    fun matches(password: String): Boolean =
+        SharedEncryptedBackup.verifyPasswordProof(password, saltHex, proofHex)
+}
+
 class DesktopNoteStore(
     private val storageFile: File = defaultStorageFile(),
     seedDemoIfEmpty: Boolean = true
@@ -33,6 +47,7 @@ class DesktopNoteStore(
     private val labelsFlow = MutableStateFlow<List<Label>>(emptyList())
     private val settingsFlow = MutableStateFlow(AppSettings(themeMode = ThemeMode.DARK))
     private val companionConfigFlow = MutableStateFlow(CompanionSyncConfig())
+    private val appLockFlow = MutableStateFlow(AppLockConfig())
     private var nextNoteId = 1L
     private var nextLabelId = 1L
 
@@ -235,6 +250,14 @@ class DesktopNoteStore(
         updateSettings { it.copy(customOrder = order, sortOption = sortOption) }
 
     val companionConfig: Flow<CompanionSyncConfig> = companionConfigFlow
+    val appLockConfig: Flow<AppLockConfig> = appLockFlow
+
+    fun snapshotAppLockConfig(): AppLockConfig = appLockFlow.value
+
+    fun updateAppLockConfig(config: AppLockConfig) = synchronized(lock) {
+        appLockFlow.value = config
+        persistToDisk()
+    }
 
     fun snapshotCompanionConfig(): CompanionSyncConfig = companionConfigFlow.value
 
@@ -370,8 +393,28 @@ class DesktopNoteStore(
             append(",\"autoSync\":").append(c.autoSync)
             append(",\"connectionMode\":").append(DesktopJsonCodec.quote(c.connectionMode.name))
             append(",\"endpoint\":").append(DesktopJsonCodec.quote(c.endpoint))
+            append(",\"deviceName\":").append(DesktopJsonCodec.quote(c.deviceName))
             append(",\"passwordSaltHex\":").append(DesktopJsonCodec.quote(c.passwordSaltHex))
             append(",\"passwordProofHex\":").append(DesktopJsonCodec.quote(c.passwordProofHex))
+            val peersJson = c.savedPeers.joinToString(",") { peer ->
+                buildString {
+                    append('{')
+                    append("\"id\":").append(DesktopJsonCodec.quote(peer.id))
+                    append(",\"name\":").append(DesktopJsonCodec.quote(peer.name))
+                    append(",\"endpoint\":").append(DesktopJsonCodec.quote(peer.endpoint))
+                    append(",\"passwordSaltHex\":").append(DesktopJsonCodec.quote(peer.passwordSaltHex))
+                    append(",\"passwordProofHex\":").append(DesktopJsonCodec.quote(peer.passwordProofHex))
+                    append(",\"autoSync\":").append(peer.autoSync)
+                    append(",\"lastPairedAt\":").append(peer.lastPairedAt)
+                    append('}')
+                }
+            }
+            append(",\"savedPeers\":[").append(peersJson).append(']')
+            val l = appLockFlow.value
+            append("},\"appLock\":{")
+            append("\"enabled\":").append(l.enabled)
+            append(",\"saltHex\":").append(DesktopJsonCodec.quote(l.saltHex))
+            append(",\"proofHex\":").append(DesktopJsonCodec.quote(l.proofHex))
             append("},\"labels\":[").append(labelsJson).append(']')
             append(",\"notes\":[").append(notesJson).append(']')
             append('}')
@@ -406,8 +449,29 @@ class DesktopNoteStore(
                 autoSync = syncMap["autoSync"] as? Boolean ?: false,
                 connectionMode = mode,
                 endpoint = syncMap["endpoint"] as? String ?: "https://192.168.1.25:8443",
+                deviceName = syncMap["deviceName"] as? String ?: "Elite Memo Desktop",
                 passwordSaltHex = syncMap["passwordSaltHex"] as? String ?: "",
-                passwordProofHex = syncMap["passwordProofHex"] as? String ?: ""
+                passwordProofHex = syncMap["passwordProofHex"] as? String ?: "",
+                savedPeers = (syncMap["savedPeers"] as? List<Any?>).orEmpty().mapNotNull { item ->
+                    val m = item as? Map<String, Any?> ?: return@mapNotNull null
+                    SavedPeerDevice(
+                        id = m["id"] as? String ?: return@mapNotNull null,
+                        name = m["name"] as? String ?: "Peer Device",
+                        endpoint = m["endpoint"] as? String ?: "",
+                        passwordSaltHex = m["passwordSaltHex"] as? String ?: "",
+                        passwordProofHex = m["passwordProofHex"] as? String ?: "",
+                        autoSync = m["autoSync"] as? Boolean ?: true,
+                        lastPairedAt = (m["lastPairedAt"] as? Number)?.toLong() ?: 0L
+                    )
+                }
+            )
+        }
+        val lockMap = root["appLock"] as? Map<String, Any?>
+        if (lockMap != null) {
+            appLockFlow.value = AppLockConfig(
+                enabled = lockMap["enabled"] as? Boolean ?: false,
+                saltHex = lockMap["saltHex"] as? String ?: "",
+                proofHex = lockMap["proofHex"] as? String ?: ""
             )
         }
         val labelsList = (root["labels"] as? List<Any?>).orEmpty().mapNotNull { item ->

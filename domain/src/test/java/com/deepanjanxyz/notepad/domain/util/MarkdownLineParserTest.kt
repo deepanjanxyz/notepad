@@ -1,0 +1,51 @@
+package com.deepanjanxyz.notepad.domain.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarkdownLineParserTest {
+
+    @Test
+    fun parsesHeadingsChecklistsBulletsAndNumbers() {
+        val sample = """
+            # Main Title
+            ## Sub Title
+            - [x] Done task
+            - [ ] Pending task
+            - Bullet item
+            1. First item
+            > Quoted note
+            Plain paragraph
+        """.trimIndent()
+
+        val blocks = MarkdownLineParser.parse(sample)
+        assertTrue(blocks[0] is NoteLineBlock.Heading && (blocks[0] as NoteLineBlock.Heading).level == 1)
+        assertTrue(blocks[1] is NoteLineBlock.Heading && (blocks[1] as NoteLineBlock.Heading).level == 2)
+        assertTrue(blocks[2] is NoteLineBlock.Checklist && (blocks[2] as NoteLineBlock.Checklist).checked)
+        assertTrue(blocks[3] is NoteLineBlock.Checklist && !(blocks[3] as NoteLineBlock.Checklist).checked)
+        assertTrue(blocks[4] is NoteLineBlock.Bullet)
+        assertTrue(blocks[5] is NoteLineBlock.Numbered)
+        assertTrue(blocks[6] is NoteLineBlock.Quote)
+        assertTrue(blocks[7] is NoteLineBlock.Paragraph)
+    }
+
+    @Test
+    fun toggleChecklistFlipsTargetLineOnly() {
+        val sample = "- [ ] First\n- [x] Second\nPlain"
+        val afterFirst = MarkdownLineParser.toggleChecklistAt(sample, 0)
+        assertEquals("- [x] First\n- [x] Second\nPlain", afterFirst)
+        val afterSecond = MarkdownLineParser.toggleChecklistAt(afterFirst, 1)
+        assertEquals("- [x] First\n- [ ] Second\nPlain", afterSecond)
+    }
+
+    @Test
+    fun computesWordCharAndChecklistStats() {
+        val sample = "- [x] Ship Windows UI\n- [ ] Test Linux sync\nHello world"
+        val stats = MarkdownLineParser.computeStats(sample)
+        assertEquals(2, stats.checklistTotal)
+        assertEquals(1, stats.checklistDone)
+        assertTrue(stats.words >= 8)
+        assertEquals(1, stats.readingMinutes)
+    }
+}

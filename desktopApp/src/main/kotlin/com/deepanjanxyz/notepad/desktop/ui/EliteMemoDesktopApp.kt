@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,29 +23,42 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatItalic
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,11 +83,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.deepanjanxyz.notepad.desktop.AppVersion
 import com.deepanjanxyz.notepad.desktop.data.DesktopBackupManager
 import com.deepanjanxyz.notepad.desktop.data.DesktopNoteStore
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncEngine
 import com.deepanjanxyz.notepad.desktop.sync.CompanionSyncResult
+import com.deepanjanxyz.notepad.desktop.sync.DiscoveredPeer
 import com.deepanjanxyz.notepad.desktop.sync.NoteSyncConflict
 import com.deepanjanxyz.notepad.desktop.theme.DangerRed
 import com.deepanjanxyz.notepad.desktop.theme.EliteMemoDesktopTheme
@@ -84,10 +100,12 @@ import com.deepanjanxyz.notepad.domain.model.AppSettings
 import com.deepanjanxyz.notepad.domain.model.Note
 import com.deepanjanxyz.notepad.domain.model.ThemeMode
 import com.deepanjanxyz.notepad.domain.security.CompanionConnectionMode
+import com.deepanjanxyz.notepad.domain.security.SavedPeerDevice
 import com.deepanjanxyz.notepad.domain.security.SharedEncryptedBackup
+import com.deepanjanxyz.notepad.domain.util.MarkdownLineParser
+import com.deepanjanxyz.notepad.domain.util.NoteFilter
 import java.io.File
 import javax.imageio.ImageIO
-import com.deepanjanxyz.notepad.domain.util.NoteFilter
 import kotlinx.coroutines.launch
 
 enum class DesktopSection(val title: String) {
@@ -107,6 +125,11 @@ fun EliteMemoDesktopApp(
     val archiveNotes by store.getArchiveNotes().collectAsState(initial = emptyList())
     val trashNotes by store.getTrashNotes().collectAsState(initial = emptyList())
     val labels by store.getAllLabels().collectAsState(initial = emptyList())
+    val storedSyncConfig by store.companionConfig.collectAsState(initial = store.snapshotCompanionConfig())
+    val appLockConfig by store.appLockConfig.collectAsState(initial = store.snapshotAppLockConfig())
+
+    var isUnlocked by remember { mutableStateOf(!(appLockConfig.enabled && appLockConfig.isConfigured)) }
+    var showAppLockDialog by remember { mutableStateOf(false) }
 
     var currentSection by remember { mutableStateOf(DesktopSection.NOTES) }
     var searchQuery by remember { mutableStateOf("") }
@@ -114,15 +137,17 @@ fun EliteMemoDesktopApp(
     var selectedNoteId by remember { mutableStateOf<Long?>(null) }
     var editorTitle by remember { mutableStateOf("") }
     var editorContent by remember { mutableStateOf("") }
+    var isPreviewMode by remember { mutableStateOf(true) }
     var showColorDialog by remember { mutableStateOf(false) }
 
-    val storedSyncConfig by store.companionConfig.collectAsState(initial = store.snapshotCompanionConfig())
     var showSyncDialog by remember { mutableStateOf(false) }
     var draftSyncConfig by remember { mutableStateOf(storedSyncConfig) }
     var syncPasswordInput by remember { mutableStateOf("") }
     var sessionSyncPassword by remember { mutableStateOf("") }
     var companionToken by remember { mutableStateOf("") }
     var isSyncing by remember { mutableStateOf(false) }
+    var isDiscovering by remember { mutableStateOf(false) }
+    var discoveredPeers by remember { mutableStateOf<List<DiscoveredPeer>>(emptyList()) }
     var syncStatus by remember { mutableStateOf("Locked • Not paired") }
     var pendingConflict by remember { mutableStateOf<NoteSyncConflict?>(null) }
     var showBackupDialog by remember { mutableStateOf(false) }
@@ -161,6 +186,14 @@ fun EliteMemoDesktopApp(
     val isDark = effectiveTheme != ThemeMode.LIGHT
 
     EliteMemoDesktopTheme(themeMode = effectiveTheme) {
+        if (appLockConfig.enabled && appLockConfig.isConfigured && !isUnlocked && forcedThemeMode == null) {
+            AppLockScreen(
+                lockConfig = appLockConfig,
+                onUnlocked = { isUnlocked = true }
+            )
+            return@EliteMemoDesktopTheme
+        }
+
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Row(modifier = Modifier.fillMaxSize()) {
                 SidebarRail(
@@ -171,6 +204,7 @@ fun EliteMemoDesktopApp(
                     archiveCount = archiveNotes.size,
                     trashCount = trashNotes.size,
                     isDark = isDark,
+                    appLockEnabled = appLockConfig.enabled && appLockConfig.isConfigured,
                     syncStatus = syncStatus,
                     onSelectSection = {
                         currentSection = it
@@ -188,6 +222,7 @@ fun EliteMemoDesktopApp(
                         backupStatus = ""
                         showBackupDialog = true
                     },
+                    onOpenAppLock = { showAppLockDialog = true },
                     onToggleTheme = {
                         scope.launch {
                             store.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
@@ -199,6 +234,7 @@ fun EliteMemoDesktopApp(
                             currentSection = DesktopSection.NOTES
                             selectedTag = null
                             selectedNoteId = newId
+                            isPreviewMode = false
                         }
                     }
                 )
@@ -223,31 +259,47 @@ fun EliteMemoDesktopApp(
                         EmptyNotesState(section = currentSection, query = searchQuery)
                     } else if (settings.isGridLayout) {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 210.dp),
+                            columns = GridCells.Adaptive(minSize = 230.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(bottom = 16.dp),
+                            contentPadding = PaddingValues(bottom = 20.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(visibleNotes, key = { it.id }) { note ->
                                 NoteCardItem(
                                     note = note,
                                     isSelected = note.id == selectedNote?.id,
-                                    onClick = { selectedNoteId = note.id }
+                                    onClick = { selectedNoteId = note.id },
+                                    onToggleChecklist = { lineIdx ->
+                                        scope.launch {
+                                            store.toggleChecklistLine(note.id, lineIdx)
+                                            if (note.id == selectedNote?.id) {
+                                                editorContent = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx)
+                                            }
+                                        }
+                                    }
                                 )
                             }
                         }
                     } else {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 16.dp),
+                            contentPadding = PaddingValues(bottom = 20.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(visibleNotes, key = { it.id }) { note ->
                                 NoteCardItem(
                                     note = note,
                                     isSelected = note.id == selectedNote?.id,
-                                    onClick = { selectedNoteId = note.id }
+                                    onClick = { selectedNoteId = note.id },
+                                    onToggleChecklist = { lineIdx ->
+                                        scope.launch {
+                                            store.toggleChecklistLine(note.id, lineIdx)
+                                            if (note.id == selectedNote?.id) {
+                                                editorContent = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx)
+                                            }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -265,6 +317,8 @@ fun EliteMemoDesktopApp(
                     note = selectedNote,
                     title = editorTitle,
                     content = editorContent,
+                    isPreviewMode = isPreviewMode,
+                    onTogglePreviewMode = { isPreviewMode = !isPreviewMode },
                     onTitleChange = { value ->
                         editorTitle = value
                         selectedNote?.let { current ->
@@ -279,6 +333,25 @@ fun EliteMemoDesktopApp(
                             scope.launch {
                                 store.insertOrUpdate(current.copy(title = editorTitle, content = value, updatedAt = System.currentTimeMillis()))
                             }
+                        }
+                    },
+                    onToggleChecklist = { lineIdx ->
+                        selectedNote?.let { current ->
+                            val updated = MarkdownLineParser.toggleChecklistAt(editorContent, lineIdx)
+                            editorContent = updated
+                            scope.launch {
+                                store.insertOrUpdate(current.copy(title = editorTitle, content = updated, updatedAt = System.currentTimeMillis()))
+                            }
+                        }
+                    },
+                    onAddTag = { tag ->
+                        selectedNote?.let { current ->
+                            scope.launch { store.setTagForNotes(listOf(current.id), tag, enabled = true) }
+                        }
+                    },
+                    onRemoveTag = { tag ->
+                        selectedNote?.let { current ->
+                            scope.launch { store.setTagForNotes(listOf(current.id), tag, enabled = false) }
                         }
                     },
                     onTogglePin = {
@@ -302,7 +375,7 @@ fun EliteMemoDesktopApp(
                     onDeleteForever = {
                         selectedNote?.let { scope.launch { store.permanentlyDelete(it.id) } }
                     },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
+                    modifier = Modifier.weight(1.05f).fillMaxHeight()
                 )
             }
         }
@@ -318,21 +391,73 @@ fun EliteMemoDesktopApp(
             )
         }
 
+        if (showAppLockDialog) {
+            AppLockSettingsDialog(
+                current = appLockConfig,
+                onSave = { store.updateAppLockConfig(it) },
+                onLockNow = {
+                    isUnlocked = false
+                    showAppLockDialog = false
+                },
+                onDismiss = { showAppLockDialog = false }
+            )
+        }
+
         if (showSyncDialog) {
             CompanionSyncDialog(
                 config = draftSyncConfig,
                 passwordInput = syncPasswordInput,
                 token = companionToken,
                 isSyncing = isSyncing,
+                discoveredPeers = discoveredPeers,
+                isDiscovering = isDiscovering,
                 statusMessage = syncStatus,
                 onConfigChange = { draftSyncConfig = it },
                 onPasswordChange = { syncPasswordInput = it },
                 onTokenChange = { companionToken = it },
+                onDiscoverPeers = {
+                    scope.launch {
+                        isDiscovering = true
+                        val found = CompanionSyncEngine.discoverLocalCompanions(draftSyncConfig.endpoint)
+                        discoveredPeers = found
+                        syncStatus = if (found.isEmpty()) {
+                            "No LAN companion detected yet. Enter URL or start EliteMemoProAPI."
+                        } else {
+                            "Found ${found.size} device(s) on LAN. Enter pairing password to connect."
+                        }
+                        isDiscovering = false
+                    }
+                },
+                onConnectDiscoveredPeer = { peer ->
+                    draftSyncConfig = draftSyncConfig.copy(
+                        endpoint = peer.endpoint,
+                        enabled = true,
+                        connectionMode = CompanionConnectionMode.SAVED
+                    )
+                    syncStatus = "Selected ${peer.name}. Enter password to pair & save."
+                },
+                onRemoveSavedPeer = { peerId ->
+                    val updated = draftSyncConfig.removePeer(peerId)
+                    draftSyncConfig = updated
+                    store.updateCompanionConfig(updated)
+                    syncStatus = "Removed saved peer device"
+                },
                 onSaveSettings = {
                     val updatedConfig = if (syncPasswordInput.length >= SharedEncryptedBackup.MIN_PASSWORD_LENGTH) {
                         val (saltHex, proofHex) = SharedEncryptedBackup.createPasswordProof(syncPasswordInput)
                         sessionSyncPassword = syncPasswordInput
-                        draftSyncConfig.copy(passwordSaltHex = saltHex, passwordProofHex = proofHex)
+                        val peer = SavedPeerDevice(
+                            id = draftSyncConfig.endpoint.trim().trimEnd('/'),
+                            name = draftSyncConfig.deviceName.ifBlank { "Companion Device" },
+                            endpoint = draftSyncConfig.endpoint.trim().trimEnd('/'),
+                            passwordSaltHex = saltHex,
+                            passwordProofHex = proofHex,
+                            autoSync = draftSyncConfig.autoSync,
+                            lastPairedAt = System.currentTimeMillis()
+                        )
+                        draftSyncConfig
+                            .copy(passwordSaltHex = saltHex, passwordProofHex = proofHex)
+                            .upsertPeer(peer)
                     } else {
                         draftSyncConfig
                     }
@@ -340,7 +465,7 @@ fun EliteMemoDesktopApp(
                     draftSyncConfig = updatedConfig
                     syncPasswordInput = ""
                     syncStatus = if (updatedConfig.connectionMode == CompanionConnectionMode.SAVED) {
-                        "Saved encrypted pairing proof"
+                        "Saved encrypted pairing proof (stored until password changes)"
                     } else {
                         "Saved as unsaved connection (will ask before overwrite)"
                     }
@@ -458,17 +583,19 @@ private fun SidebarRail(
     archiveCount: Int,
     trashCount: Int,
     isDark: Boolean,
+    appLockEnabled: Boolean,
     syncStatus: String,
     onSelectSection: (DesktopSection) -> Unit,
     onSelectTag: (String) -> Unit,
     onOpenSync: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenAppLock: () -> Unit,
     onToggleTheme: () -> Unit,
     onCreateNote: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.width(236.dp).fillMaxHeight()
+        modifier = Modifier.width(240.dp).fillMaxHeight()
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
             Row(
@@ -485,11 +612,11 @@ private fun SidebarRail(
                     Image(
                         bitmap = appIconBitmap,
                         contentDescription = "Elite Memo Pro",
-                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))
                     )
                 } else {
                     Box(
-                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -562,46 +689,49 @@ private fun SidebarRail(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenBackup)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("Backup & Restore", style = MaterialTheme.typography.bodyMedium)
-            }
-
-            Spacer(Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggleTheme)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(if (isDark) "Switch to Light" else "Switch to Dark", style = MaterialTheme.typography.bodyMedium)
-            }
+            SidebarActionRow(
+                icon = Icons.Rounded.Security,
+                label = if (appLockEnabled) "App Lock (On)" else "App Lock",
+                onClick = onOpenAppLock
+            )
+            SidebarActionRow(
+                icon = Icons.Rounded.Lock,
+                label = "Backup & Restore",
+                onClick = onOpenBackup
+            )
+            SidebarActionRow(
+                icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                label = if (isDark) "Switch to Light" else "Switch to Dark",
+                onClick = onToggleTheme
+            )
         }
+    }
+}
+
+@Composable
+private fun SidebarActionRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -702,11 +832,13 @@ private fun TopSearchBar(
 private fun NoteCardItem(
     note: Note,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onToggleChecklist: (lineIndex: Int) -> Unit
 ) {
     val bg = noteCardBackground(note.colorIndex, MaterialTheme.colorScheme.surface)
     val fg = noteCardForeground(note.colorIndex, MaterialTheme.colorScheme.onSurface)
     val muted = noteCardMutedForeground(note.colorIndex, MaterialTheme.colorScheme.onSurfaceVariant)
+    val stats = remember(note.content) { MarkdownLineParser.computeStats(note.content) }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -717,42 +849,66 @@ private fun NoteCardItem(
         ),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = note.title.ifBlank { "Untitled" },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = fg,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (note.isPinned) {
+                    Spacer(Modifier.width(6.dp))
                     Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = fg, modifier = Modifier.size(15.dp))
                 }
             }
             if (note.content.isNotBlank()) {
-                Text(
-                    text = note.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis
+                DesktopMarkdownCardPreview(
+                    content = note.content,
+                    textColor = fg,
+                    mutedColor = muted,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    maxBlocks = 6,
+                    onToggleChecklist = if (note.inTrash) null else onToggleChecklist
                 )
             }
             if (note.tags.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    note.tags.take(3).forEach { tag ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    note.tags.take(4).forEach { tag ->
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = fg.copy(alpha = 0.14f)
                         ) {
-                            Text(tag, style = MaterialTheme.typography.labelSmall, color = fg, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
                         }
                     }
                 }
             }
-            Text(note.date, style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.78f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(note.date, style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.78f))
+                if (stats.checklistTotal > 0) {
+                    Text(
+                        text = "✓ ${stats.checklistDone}/${stats.checklistTotal}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }
@@ -762,8 +918,13 @@ private fun EditorPane(
     note: Note?,
     title: String,
     content: String,
+    isPreviewMode: Boolean,
+    onTogglePreviewMode: () -> Unit,
     onTitleChange: (String) -> Unit,
     onContentChange: (String) -> Unit,
+    onToggleChecklist: (lineIndex: Int) -> Unit,
+    onAddTag: (String) -> Unit,
+    onRemoveTag: (String) -> Unit,
     onTogglePin: () -> Unit,
     onOpenColors: () -> Unit,
     onArchiveToggle: () -> Unit,
@@ -781,18 +942,29 @@ private fun EditorPane(
     val bg = noteCardBackground(note.colorIndex, MaterialTheme.colorScheme.background)
     val fg = noteCardForeground(note.colorIndex, MaterialTheme.colorScheme.onBackground)
     val muted = noteCardMutedForeground(note.colorIndex, MaterialTheme.colorScheme.onSurfaceVariant)
+    val stats = remember(content) { MarkdownLineParser.computeStats(content) }
+    var newTagInput by remember { mutableStateOf("") }
 
-    Column(modifier = modifier.background(bg).padding(22.dp)) {
+    Column(modifier = modifier.background(bg).padding(20.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = if (note.inTrash) "In Trash • ${note.date}" else "Saved • ${note.date}",
-                style = MaterialTheme.typography.labelSmall,
-                color = muted
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = isPreviewMode,
+                    onClick = { if (!isPreviewMode) onTogglePreviewMode() },
+                    label = { Text("Preview") },
+                    leadingIcon = { Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+                FilterChip(
+                    selected = !isPreviewMode,
+                    onClick = { if (isPreviewMode) onTogglePreviewMode() },
+                    label = { Text("Edit") },
+                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!note.inTrash) {
                     IconButton(onClick = onTogglePin) {
@@ -818,7 +990,43 @@ private fun EditorPane(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        if (!note.inTrash) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(fg.copy(alpha = 0.06f))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                ToolbarFormatButton(Icons.Rounded.CheckBox, "Checklist", fg) {
+                    onContentChange(MarkdownLineParser.appendLineSnippet(content, "- [ ] "))
+                }
+                ToolbarFormatButton(Icons.AutoMirrored.Rounded.FormatListBulleted, "Bullet", fg) {
+                    onContentChange(MarkdownLineParser.appendLineSnippet(content, "- "))
+                }
+                ToolbarFormatButton(Icons.Rounded.Title, "Heading", fg) {
+                    onContentChange(MarkdownLineParser.appendLineSnippet(content, "## "))
+                }
+                ToolbarFormatButton(Icons.Rounded.FormatBold, "Bold", fg) {
+                    onContentChange("$content**bold**")
+                }
+                ToolbarFormatButton(Icons.Rounded.FormatItalic, "Italic", fg) {
+                    onContentChange("$content*italic*")
+                }
+                ToolbarFormatButton(Icons.Rounded.FormatQuote, "Quote", fg) {
+                    onContentChange(MarkdownLineParser.appendLineSnippet(content, "> "))
+                }
+                ToolbarFormatButton(Icons.Rounded.Code, "Code", fg) {
+                    onContentChange("$content`code`")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         Box(modifier = Modifier.fillMaxWidth()) {
             if (title.isEmpty()) {
@@ -828,7 +1036,7 @@ private fun EditorPane(
                 value = title,
                 onValueChange = onTitleChange,
                 readOnly = note.inTrash,
-                textStyle = MaterialTheme.typography.headlineMedium.copy(color = fg),
+                textStyle = MaterialTheme.typography.headlineMedium.copy(color = fg, lineHeight = 34.sp),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -836,29 +1044,136 @@ private fun EditorPane(
 
         Spacer(Modifier.height(14.dp))
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (content.isEmpty()) {
-                Text("Start writing your note...", style = MaterialTheme.typography.bodyLarge, color = muted.copy(alpha = 0.6f))
-            }
-            BasicTextField(
-                value = content,
-                onValueChange = onContentChange,
-                readOnly = note.inTrash,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = fg),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxSize()
+        if (isPreviewMode) {
+            DesktopMarkdownEditorPreview(
+                content = content,
+                textColor = fg,
+                mutedColor = muted,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onToggleChecklist = onToggleChecklist,
+                modifier = Modifier.weight(1f).fillMaxWidth()
             )
+        } else {
+            val editScroll = rememberScrollState()
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(editScroll)) {
+                if (content.isEmpty()) {
+                    Text(
+                        text = "Write Markdown, checklists (- [ ] task), bullets (- item), headings (# Title)...",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = muted.copy(alpha = 0.6f)
+                    )
+                }
+                BasicTextField(
+                    value = content,
+                    onValueChange = onContentChange,
+                    readOnly = note.inTrash,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = fg, lineHeight = 25.sp),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
-        if (note.tags.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
-                note.tags.forEach { tag ->
-                    Surface(shape = CircleShape, color = fg.copy(alpha = 0.14f)) {
-                        Text("#$tag", style = MaterialTheme.typography.labelSmall, color = fg, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = fg.copy(alpha = 0.12f))
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            note.tags.forEach { tag ->
+                Surface(
+                    shape = CircleShape,
+                    color = fg.copy(alpha = 0.14f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("#$tag", style = MaterialTheme.typography.labelSmall, color = fg)
+                        if (!note.inTrash) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remove tag",
+                                tint = fg.copy(alpha = 0.75f),
+                                modifier = Modifier.size(13.dp).clickable { onRemoveTag(tag) }
+                            )
+                        }
+                    }
+                }
+            }
+            if (!note.inTrash) {
+                Surface(
+                    shape = CircleShape,
+                    color = fg.copy(alpha = 0.08f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.width(82.dp)) {
+                            if (newTagInput.isEmpty()) {
+                                Text("+ Add tag", style = MaterialTheme.typography.labelSmall, color = muted)
+                            }
+                            BasicTextField(
+                                value = newTagInput,
+                                onValueChange = { newTagInput = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.labelSmall.copy(color = fg),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (newTagInput.isNotBlank()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add tag",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp).clickable {
+                                    onAddTag(newTagInput.trim())
+                                    newTagInput = ""
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (note.inTrash) "In Trash • ${note.date}" else "Saved • ${note.date}",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+            val checklistInfo = if (stats.checklistTotal > 0) " • ✓ ${stats.checklistDone}/${stats.checklistTotal}" else ""
+            Text(
+                text = "${stats.words} words • ${stats.characters} chars • ${stats.readingMinutes} min read$checklistInfo",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolbarFormatButton(
+    icon: ImageVector,
+    description: String,
+    tint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 

@@ -226,7 +226,7 @@ private data class LineFindMatch(
 fun NoteEditorScreen(
     noteId: Long,
     startInChecklist: Boolean,
-    mixedChecklistEnabled: Boolean = true,
+    mixedChecklistEnabled: Boolean = false,
     startWithVoice: Boolean = false,
     sessionId: Long = 0L,
     onAudioTrimmed: () -> Unit,
@@ -803,11 +803,30 @@ fun NoteEditorScreen(
             format.asSegment(lineText)
         }
         val updatedSegments = segments.toMutableList().apply { this[idx] = replacement }
-        updateSegmentsWithSpans(
-            renumberNumberedSegments(updatedSegments),
-            segmentInlineSpans,
-            segmentLinkSpans
-        )
+        val renumbered = renumberNumberedSegments(updatedSegments)
+        val hasAnyListLine = renumbered.any {
+            it is NoteSegment.Task || it is NoteSegment.Bullet || it is NoteSegment.Numbered
+        }
+        if (!hasAnyListLine) {
+            val plainDoc = RichTextCodec.assembleFromSegments(
+                renumbered,
+                segmentInlineSpans,
+                richDoc.blockSpans,
+                segmentLinkSpans
+            )
+            bodyTextFieldState.setTextAndPlaceCursorAtEnd(plainDoc.text)
+            lastPlainSelection = bodyTextFieldState.selection
+            activeTypingKinds = RichTextCodec.inlineKindsAtCursor(plainDoc, plainDoc.text.length)
+            richDoc = plainDoc
+            segments = renumbered
+            editorFormat = EditorFormat.PlainText
+        } else {
+            updateSegmentsWithSpans(
+                renumbered,
+                segmentInlineSpans,
+                segmentLinkSpans
+            )
+        }
     }
 
     /** Switches the body to [format], keeping each line's inline formatting spans. */

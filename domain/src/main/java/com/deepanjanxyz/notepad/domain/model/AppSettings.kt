@@ -25,5 +25,5 @@ data class AppSettings(
     val labelAppearanceEnabled: Boolean = false,
     val sortOption: String = "LAST_MODIFIED",
     val customOrder: List<Long> = emptyList(),
-    val mixedChecklistEnabled: Boolean = true
+    val mixedChecklistEnabled: Boolean = false
 )

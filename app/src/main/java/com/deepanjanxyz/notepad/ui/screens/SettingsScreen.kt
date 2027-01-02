@@ -706,7 +706,7 @@ fun SettingsScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.mixed_checklist_setting),
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -748,20 +748,11 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.app_language),
-                                modifier = Modifier.weight(1f, fill = false),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            NewFeatureBadge(
-                                modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 24.dp)
-                            )
-                        }
+                        Text(
+                            stringResource(R.string.app_language),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Text(
                             when (selectedLanguage) {
                                 "bn" -> "বাংলা"

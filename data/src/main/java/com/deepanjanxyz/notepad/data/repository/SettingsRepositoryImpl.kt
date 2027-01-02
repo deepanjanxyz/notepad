@@ -55,7 +55,7 @@ class SettingsRepositoryImpl(
                 lockEnabled = preferences[Keys.LOCK_ENABLED] ?: false,
                 autoBackup = preferences[Keys.AUTO_BACKUP] ?: false,
                 labelAppearanceEnabled = preferences[Keys.LABEL_APPEARANCE_ENABLED] ?: false,
-                mixedChecklistEnabled = preferences[Keys.MIXED_CHECKLIST_ENABLED] ?: true,
+                mixedChecklistEnabled = preferences[Keys.MIXED_CHECKLIST_ENABLED] ?: false,
                 sortOption = preferences[Keys.SORT_OPTION] ?: "LAST_MODIFIED",
                 customOrder = parsedOrder
             )

@@ -91,7 +91,7 @@ data class NotesUiState(
     val sortOption: NoteSortOption = NoteSortOption.LAST_MODIFIED,
     val autoBackup: Boolean = false,
     val labelAppearanceEnabled: Boolean = false,
-    val mixedChecklistEnabled: Boolean = true
+    val mixedChecklistEnabled: Boolean = false
 )
 
 /**

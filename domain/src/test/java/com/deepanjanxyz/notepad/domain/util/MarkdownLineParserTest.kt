@@ -75,4 +75,15 @@ class MarkdownLineParserTest {
             MarkdownLineParser.toggleLineListMarker(input, 1, "numbered")
         )
     }
+
+    @Test
+    fun continueOrExitListOnEnterFollowsStandardUx() {
+        assertEquals("- [ ] ", MarkdownLineParser.continueOrExitListOnEnter("- [ ] Buy milk"))
+        assertEquals("", MarkdownLineParser.continueOrExitListOnEnter("- [ ] "))
+        assertEquals("- ", MarkdownLineParser.continueOrExitListOnEnter("- Item"))
+        assertEquals("", MarkdownLineParser.continueOrExitListOnEnter("- "))
+        assertEquals("1. ", MarkdownLineParser.continueOrExitListOnEnter("1. First"))
+        assertEquals("", MarkdownLineParser.continueOrExitListOnEnter("1. "))
+        assertEquals("", MarkdownLineParser.continueOrExitListOnEnter("Normal paragraph"))
+    }
 }

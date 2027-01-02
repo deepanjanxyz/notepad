@@ -587,6 +587,10 @@ fun NoteEditorScreen(
         val task = segments.getOrNull(index) as? NoteSegment.Task ?: return
         val toggled = task.copy(item = task.item.copy(isChecked = !task.item.isChecked))
         val updatedSegments = segments.toMutableList().apply { this[index] = toggled }
+        if (mixedChecklistEnabled) {
+            updateSegmentsWithSpans(updatedSegments, segmentInlineSpans, segmentLinkSpans)
+            return
+        }
         val updatedSpans = segmentInlineSpans.toMutableList()
         val updatedLinks = segmentLinkSpans.toMutableList()
         while (updatedSpans.size < updatedSegments.size) updatedSpans.add(emptyList())
@@ -667,7 +671,12 @@ fun NoteEditorScreen(
     fun splitSegment(index: Int) {
         val current = segments.getOrNull(index) ?: return
         if (current.hasNoText()) {
-            deleteSegment(index)
+            if (mixedChecklistEnabled && current !is NoteSegment.Text) {
+                val updated = segments.toMutableList().apply { this[index] = NoteSegment.Text("") }
+                updateSegmentsWithSpans(renumberNumberedSegments(updated), segmentInlineSpans, segmentLinkSpans)
+            } else {
+                deleteSegment(index)
+            }
             return
         }
         val inserted = when (current) {
@@ -743,7 +752,7 @@ fun NoteEditorScreen(
         val (trimmed, trimmedSpans) = trimLeadingSpans(newItemText, newItemSpans)
         if (trimmed.isBlank()) return
         val trimmedLinks = trimLeadingLinkSpans(newItemText, newItemLinkSpans)
-        val appended = segments + editorFormat.asSegment(trimmed)
+        val appended = segments + if (mixedChecklistEnabled) NoteSegment.Text(trimmed) else editorFormat.asSegment(trimmed)
         val appendedSpans = segmentInlineSpans.toMutableList().apply {
             while (size < segments.size) add(emptyList())
             add(trimmedSpans)
@@ -2659,7 +2668,7 @@ fun NoteEditorScreen(
                         newItemState = newItemState,
                         newItemSpans = newItemSpans,
                         newItemLinkSpans = newItemLinkSpans,
-                        newItemFormat = editorFormat,
+                        newItemFormat = if (mixedChecklistEnabled) EditorFormat.PlainText else editorFormat,
                         findQuery = if (showFindBar) findQuery else "",
                         findHighlightColor = findHighlightColor,
                         findActiveColor = findActiveColor,

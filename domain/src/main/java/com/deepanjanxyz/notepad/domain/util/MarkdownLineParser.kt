@@ -180,4 +180,27 @@ object MarkdownLineParser {
     /** Appends a markdown snippet on a new line when non-empty. */
     fun appendLineSnippet(content: String, snippet: String): String =
         if (content.isBlank()) snippet else "$content\n$snippet"
+
+    /**
+     * Standard Notion / Apple Notes / Obsidian Enter behavior:
+     * - Empty list item exits back to plain text (`""`).
+     * - Non-empty list item continues with a new empty marker of the same kind.
+     * - Plain text stays plain text (`""`).
+     */
+    fun continueOrExitListOnEnter(currentLine: String): String = when {
+        checklistCheckedRegex.matches(currentLine) -> {
+            if (checklistCheckedRegex.find(currentLine)!!.groupValues[1].isBlank()) "" else "- [ ] "
+        }
+        checklistUncheckedRegex.matches(currentLine) -> {
+            if (checklistUncheckedRegex.find(currentLine)!!.groupValues[1].isBlank()) "" else "- [ ] "
+        }
+        numberedRegex.matches(currentLine) -> {
+            val m = numberedRegex.find(currentLine)!!
+            if (m.groupValues[2].isBlank()) "" else "1. "
+        }
+        bulletRegex.matches(currentLine) -> {
+            if (bulletRegex.find(currentLine)!!.groupValues[1].isBlank()) "" else "- "
+        }
+        else -> ""
+    }
 }
